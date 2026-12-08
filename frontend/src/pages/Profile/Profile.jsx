@@ -325,17 +325,19 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
     }
   };
 
-  const onCropComplete = async (croppedBlob) => {
+  const onCropComplete = async (croppedDataUrl) => {
     if (!isOwnProfile) return;
     try {
-      const formData = new FormData();
-      formData.append('profilePic', croppedBlob, 'avatar.jpg');
-      formData.append('userName', activeUserName);
-
       const res = await fetch('/api/users/profile-pic', {
         method: 'PUT',
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
-        body: formData
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({
+          profilePic: croppedDataUrl,
+          userName: activeUserName,
+        }),
       });
 
       const data = await res.json();

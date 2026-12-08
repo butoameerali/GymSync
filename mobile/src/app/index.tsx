@@ -320,6 +320,14 @@ export default function GymSyncWebApp() {
               setIsInitialLoading(false);
               setLoadError(description || 'Network error');
             }}
+            onHttpError={(syntheticEvent) => {
+              const { statusCode, description } = syntheticEvent.nativeEvent;
+              if (statusCode >= 400) {
+                hasLoadedOnceRef.current = true;
+                setIsInitialLoading(false);
+                setLoadError(`Server returned HTTP ${statusCode}${description ? `: ${description}` : ''}`);
+              }
+            }}
             onShouldStartLoadWithRequest={(request: ShouldStartLoadRequest) => {
               const { url } = request;
               if (

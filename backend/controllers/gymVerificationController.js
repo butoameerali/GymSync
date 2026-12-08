@@ -14,9 +14,15 @@ import { logAuditTrail } from '../middleware/securityMiddleware.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const PRIVATE_DOCS_DIR = path.resolve(__dirname, '..', 'uploads', 'private_docs');
-if (!fs.existsSync(PRIVATE_DOCS_DIR)) {
-  fs.mkdirSync(PRIVATE_DOCS_DIR, { recursive: true });
+const PRIVATE_DOCS_DIR = process.env.VERCEL
+  ? '/tmp/gymsync_private_docs'
+  : path.resolve(__dirname, '..', 'uploads', 'private_docs');
+try {
+  if (!fs.existsSync(PRIVATE_DOCS_DIR)) {
+    fs.mkdirSync(PRIVATE_DOCS_DIR, { recursive: true });
+  }
+} catch (err) {
+  console.warn('[gymVerificationController] Could not create private_docs dir:', err.message);
 }
 
 /**

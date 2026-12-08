@@ -34,6 +34,7 @@ import {
   Lock,
   Sparkles
 } from 'lucide-react';
+import './ProgramIndexView.css';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -126,6 +127,8 @@ const ProgramIndexView = ({
   const [viewState, setViewState] = useState('index');
   const [activeDayInfo, setActiveDayInfo] = useState(null); // { weekNum, dayObj }
   const [expandedWeeks, setExpandedWeeks] = useState(() => ({ [activeWk]: true }));
+  const [showWarmup, setShowWarmup] = useState(false);
+  const [showCooldown, setShowCooldown] = useState(false);
 
   if (!prog) return null;
 
@@ -153,6 +156,8 @@ const ProgramIndexView = ({
 
   const handleOpenDay = (weekNum, dayObj) => {
     setActiveDayInfo({ weekNum, dayObj });
+    setShowWarmup(false);
+    setShowCooldown(false);
     setViewState('day');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -166,7 +171,7 @@ const ProgramIndexView = ({
   };
 
   // ══════════════════════════════════════════════════════════════════════════
-  // VIEW 1: DEDICATED DAY DETAIL VIEW
+  // VIEW 1: DEDICATED DAY DETAIL VIEW (Compact, Essential Info, No Scroll Waste)
   // ══════════════════════════════════════════════════════════════════════════
   if (viewState === 'day' && activeDayInfo) {
     const { weekNum, dayObj: day } = activeDayInfo;
@@ -176,185 +181,93 @@ const ProgramIndexView = ({
     const warmup = day.warmup || [];
     const cooldown = day.cooldown || [];
 
-    // Find next and prev day for pagination
     const currentWk = weeks.find(w => w.weekNumber === weekNum);
     const dayIndexInWeek = (currentWk?.days || []).findIndex(d => d.dayNumber === day.dayNumber);
     const prevDay = dayIndexInWeek > 0 ? currentWk.days[dayIndexInWeek - 1] : null;
     const nextDay = dayIndexInWeek < (currentWk?.days || []).length - 1 ? currentWk.days[dayIndexInWeek + 1] : null;
 
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '1000px', margin: '0 auto', width: '100%' }}>
+    const goToRequiredDay = () => {
+      const reqWk = weeks.find(w => w.weekNumber === lockInfo.requiredWeek);
+      const reqDay = (reqWk?.days || []).find(d => d.dayNumber === lockInfo.requiredDay);
+      if (reqDay) handleOpenDay(lockInfo.requiredWeek, reqDay);
+    };
 
-        {/* ── BREADCRUMB NAVIGATION ───────────────────────────────────── */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '12px',
-          paddingBottom: '8px',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
-        }}>
+    return (
+      <div className="piv-container">
+        {/* ── COMPACT TOP BAR (Back + Day Switcher) ─────────────────── */}
+        <div className="piv-topbar">
           <button
             type="button"
+            className="piv-back-btn"
             onClick={() => setViewState('index')}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '8px',
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: '8px',
-              color: 'var(--text-primary)',
-              fontSize: '0.88rem',
-              fontWeight: 600,
-              padding: '8px 14px',
-              cursor: 'pointer',
-              transition: 'background 0.2s'
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)'}
           >
-            <ChevronLeft size={16} /> Back to Program Index
+            <ChevronLeft size={16} /> Plans
           </button>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-            <span>{prog.title}</span>
-            <span>&bull;</span>
-            <span>Week {weekNum}</span>
-            <span>&bull;</span>
-            <span style={{ color: 'var(--text-primary)', fontWeight: 600 }}>Day {day.dayNumber}</span>
+          <div className="piv-day-nav-group">
+            <span className="piv-day-badge">
+              W{weekNum} &bull; Day {day.dayNumber}
+            </span>
+            <button
+              type="button"
+              className="piv-icon-btn"
+              disabled={!prevDay}
+              onClick={() => prevDay && handleOpenDay(weekNum, prevDay)}
+              aria-label="Previous Day"
+            >
+              <ChevronLeft size={15} />
+            </button>
+            <button
+              type="button"
+              className="piv-icon-btn"
+              disabled={!nextDay}
+              onClick={() => nextDay && handleOpenDay(weekNum, nextDay)}
+              aria-label="Next Day"
+            >
+              <ChevronRight size={15} />
+            </button>
           </div>
         </div>
 
-        {/* ── DAY HERO HEADER ────────────────────────────────────────── */}
-        <div style={{
-          background: lockInfo.locked
-            ? 'linear-gradient(135deg, rgba(239, 68, 68, 0.06) 0%, rgba(30, 41, 59, 0.7) 100%)'
-            : 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(30, 41, 59, 0.7) 100%)',
-          border: lockInfo.locked
-            ? '1px solid rgba(239, 68, 68, 0.25)'
-            : '1px solid rgba(59, 130, 246, 0.25)',
-          borderRadius: '16px',
-          padding: '24px 28px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '16px'
-        }}>
+        {/* ── COMPACT DAY HERO ──────────────────────────────────────── */}
+        <div className={`piv-day-hero ${lockInfo.locked ? 'is-locked' : ''}`}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
-              <span style={{
-                fontSize: '0.75rem',
-                fontWeight: 700,
-                padding: '3px 10px',
-                borderRadius: '6px',
-                background: 'rgba(59, 130, 246, 0.2)',
-                color: '#60a5fa',
-                textTransform: 'uppercase',
-                letterSpacing: '0.5px'
-              }}>
-                Week {weekNum} &bull; Day {day.dayNumber}
-              </span>
-              {isDone ? (
-                <span style={{
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  padding: '3px 10px',
-                  borderRadius: '6px',
-                  background: 'rgba(16, 185, 129, 0.15)',
-                  color: '#34d399'
-                }}>
-                  ✓ Session Completed
-                </span>
-              ) : lockInfo.locked ? (
-                <span style={{
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  padding: '3px 10px',
-                  borderRadius: '6px',
-                  background: 'rgba(239, 68, 68, 0.12)',
-                  color: '#f87171',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px'
-                }}>
-                  <Lock size={12} /> Locked (Complete Week {lockInfo.requiredWeek}, Day {lockInfo.requiredDay} first)
-                </span>
-              ) : (
-                <span style={{
-                  fontSize: '0.75rem',
-                  fontWeight: 600,
-                  padding: '3px 10px',
-                  borderRadius: '6px',
-                  background: 'rgba(59, 130, 246, 0.15)',
-                  color: '#60a5fa'
-                }}>
-                  Scheduled Workout
-                </span>
-              )}
-            </div>
-            <h2 style={{ margin: '0 0 6px 0', fontSize: '1.6rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+            <h2 className="piv-day-hero-title">
               {day.focus || day.title || 'Workout Session'}
             </h2>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              <span><Dumbbell size={14} style={{ verticalAlign: 'middle', marginRight: '4px' }} />{exercises.length} Exercises</span>
+            <div className="piv-day-meta" style={{ marginTop: '4px' }}>
+              <span>{exercises.length} Exercise{exercises.length !== 1 ? 's' : ''}</span>
               {day.estimatedCalories > 0 && (
-                <span><Flame size={14} color="#f59e0b" style={{ verticalAlign: 'middle', marginRight: '4px' }} />~{day.estimatedCalories} kcal</span>
+                <span>&bull; ~{day.estimatedCalories} kcal</span>
+              )}
+              {isDone && (
+                <span className="piv-tag-done">&check; Done</span>
+              )}
+              {lockInfo.locked && (
+                <span style={{ color: '#ef4444', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Lock size={12} /> Complete W{lockInfo.requiredWeek} D{lockInfo.requiredDay} first
+                </span>
               )}
             </div>
           </div>
 
-          {/* Quick Action in Header */}
-          <div style={{ display: 'flex', gap: '10px' }}>
+          <div className="piv-day-actions">
             {lockInfo.locked ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const reqWk = weeks.find(w => w.weekNumber === lockInfo.requiredWeek);
-                    const reqDay = (reqWk?.days || []).find(d => d.dayNumber === lockInfo.requiredDay);
-                    if (reqDay) handleOpenDay(lockInfo.requiredWeek, reqDay);
-                  }}
-                  style={{
-                    padding: '11px 18px',
-                    borderRadius: '10px',
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-                    color: '#fff',
-                    fontWeight: 700,
-                    fontSize: '0.88rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
-                  }}
-                >
-                  <ArrowRight size={15} /> Go to Week {lockInfo.requiredWeek}, Day {lockInfo.requiredDay}
-                </button>
-              </div>
+              <button
+                type="button"
+                className="piv-start-btn"
+                onClick={goToRequiredDay}
+              >
+                <ArrowRight size={16} /> Go to W{lockInfo.requiredWeek} &bull; Day {lockInfo.requiredDay}
+              </button>
             ) : !isDone && (
               <>
                 {exercises.length > 0 && onStartDay && (
                   <button
                     type="button"
+                    className="piv-start-btn"
+                    style={{ flex: 1 }}
                     onClick={() => onStartDay(weekNum, day.dayNumber, exercises, day)}
-                    style={{
-                      padding: '12px 22px',
-                      borderRadius: '10px',
-                      border: 'none',
-                      background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-                      color: '#fff',
-                      fontWeight: 700,
-                      fontSize: '0.92rem',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      boxShadow: '0 4px 14px rgba(59, 130, 246, 0.35)'
-                    }}
                   >
                     <Play size={16} /> Start Workout
                   </button>
@@ -362,22 +275,10 @@ const ProgramIndexView = ({
                 {onCompleteDay && (
                   <button
                     type="button"
+                    className="piv-secondary-btn"
                     onClick={() => onCompleteDay(prog._id, weekNum, day.dayNumber)}
-                    style={{
-                      padding: '12px 18px',
-                      borderRadius: '10px',
-                      border: '1px solid rgba(255, 255, 255, 0.15)',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      color: 'var(--text-primary)',
-                      fontWeight: 600,
-                      fontSize: '0.88rem',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}
                   >
-                    <CheckCircle size={15} color="#34d399" /> Mark Complete
+                    <CheckCircle size={15} color="#10b981" /> Done
                   </button>
                 )}
               </>
@@ -385,418 +286,85 @@ const ProgramIndexView = ({
           </div>
         </div>
 
-        {/* Sequential Progression Warning Banner */}
-        {lockInfo.locked && (
-          <div style={{
-            background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.08) 0%, rgba(30, 41, 59, 0.6) 100%)',
-            border: '1px solid rgba(239, 68, 68, 0.25)',
-            borderRadius: '14px',
-            padding: '14px 18px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '12px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '8px',
-                background: 'rgba(239, 68, 68, 0.15)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0
-              }}>
-                <Lock size={18} color="#f87171" />
+        {/* ── ESSENTIAL WORKOUT MOVEMENTS ───────────────────────────── */}
+        <div className="piv-exercises-card">
+          <h3 className="piv-section-heading">
+            <Dumbbell size={16} color="#3b82f6" />
+            Exercises ({exercises.length})
+          </h3>
+
+          {exercises.map((ex, idx) => (
+            <div key={idx} className="piv-exercise-row">
+              <div className="piv-exercise-thumb">
+                {(ex.gifUrl || ex.mediaUrl) ? (
+                  <img
+                    src={ex.gifUrl || ex.mediaUrl}
+                    alt={ex.name}
+                    onError={e => { e.target.style.display = 'none'; }}
+                  />
+                ) : (
+                  <span>#{idx + 1}</span>
+                )}
               </div>
-              <div>
-                <div style={{ fontSize: '0.92rem', fontWeight: 700, color: '#fca5a5' }}>
-                  This workout is locked (Sequential Progression Required)
-                </div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  GymSync programs follow structured periodization. You can review this session's exercises and meal schedule below, but workout logging is locked until you complete <strong>Week {lockInfo.requiredWeek}, Day {lockInfo.requiredDay}</strong>.
+
+              <div className="piv-exercise-body">
+                <h4 className="piv-exercise-name">{ex.name}</h4>
+                <div className="piv-exercise-metrics">
+                  <strong>{ex.sets} sets &times; {ex.reps}</strong>
+                  {ex.restSeconds > 0 && <span>&bull; {ex.restSeconds}s rest</span>}
+                  {ex.targetMuscle && <span>&bull; {ex.targetMuscle}</span>}
                 </div>
               </div>
             </div>
+          ))}
+        </div>
+
+        {/* ── COLLAPSIBLE WARM-UP & COOL-DOWN (Zero scroll clutter) ─── */}
+        {warmup.length > 0 && (
+          <div className="piv-collapsible">
             <button
               type="button"
-              onClick={() => {
-                const reqWk = weeks.find(w => w.weekNumber === lockInfo.requiredWeek);
-                const reqDay = (reqWk?.days || []).find(d => d.dayNumber === lockInfo.requiredDay);
-                if (reqDay) handleOpenDay(lockInfo.requiredWeek, reqDay);
-              }}
-              style={{
-                padding: '9px 16px',
-                borderRadius: '8px',
-                border: 'none',
-                background: '#3b82f6',
-                color: '#fff',
-                fontWeight: 700,
-                fontSize: '0.84rem',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
+              className="piv-collapsible-trigger"
+              onClick={() => setShowWarmup(prev => !prev)}
             >
-              <ArrowRight size={14} /> Open Week {lockInfo.requiredWeek}, Day {lockInfo.requiredDay}
+              <span>Warm-Up ({warmup.length})</span>
+              {showWarmup ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
             </button>
-          </div>
-        )}
-
-        {/* Trainer / Day coaching notes */}
-        {day.notes && (
-          <div style={{
-            padding: '14px 18px',
-            borderRadius: '12px',
-            background: 'rgba(59, 130, 246, 0.06)',
-            border: '1px solid rgba(59, 130, 246, 0.2)',
-            fontSize: '0.88rem',
-            color: 'var(--text-secondary)',
-            display: 'flex',
-            gap: '10px',
-            alignItems: 'flex-start'
-          }}>
-            <Info size={16} color="#60a5fa" style={{ flexShrink: 0, marginTop: '2px' }} />
-            <div>
-              <strong style={{ color: '#60a5fa' }}>Trainer's Day Guidance:</strong> {day.notes}
-            </div>
-          </div>
-        )}
-
-
-        {/* ── SECTION 2: WARM-UP ─────────────────────────────────────── */}
-        {warmup.length > 0 && (
-          <div style={{
-            background: 'var(--card-bg, #0f172a)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '16px',
-            padding: '20px'
-          }}>
-            <h3 style={{ margin: '0 0 12px 0', fontSize: '1rem', fontWeight: 700, color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              🔥 Dynamic Warm-Up Routine
-            </h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {warmup.map((w, i) => (
-                <div key={i} style={{
-                  padding: '10px 14px',
-                  borderRadius: '8px',
-                  background: 'rgba(56, 189, 248, 0.04)',
-                  border: '1px solid rgba(56, 189, 248, 0.12)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  fontSize: '0.86rem',
-                  color: 'var(--text-primary)'
-                }}>
-                  <span>{w.text || w}</span>
-                  {w.duration && <span style={{ color: '#38bdf8', fontSize: '0.78rem', fontWeight: 600 }}>{w.duration} min</span>}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ── SECTION 3: EXERCISES ───────────────────────────────────── */}
-        <div style={{
-          background: 'var(--card-bg, #0f172a)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
-          borderRadius: '16px',
-          padding: '22px'
-        }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h3 style={{ margin: 0, fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Dumbbell size={18} color="#3b82f6" />
-              Workout Movements ({exercises.length})
-            </h3>
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Follow target sets, reps &amp; tempo
-            </span>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {exercises.map((ex, idx) => (
-              <div
-                key={idx}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.02)',
-                  border: '1px solid rgba(255, 255, 255, 0.06)',
-                  borderRadius: '12px',
-                  padding: '16px',
-                  display: 'flex',
-                  gap: '16px',
-                  alignItems: 'center',
-                  flexWrap: 'wrap'
-                }}
-              >
-                {/* Exercise GIF Preview */}
-                {(ex.gifUrl || ex.mediaUrl) && (
-                  <div style={{
-                    width: '74px',
-                    height: '74px',
-                    borderRadius: '10px',
-                    overflow: 'hidden',
-                    flexShrink: 0,
-                    background: '#020617',
-                    border: '1px solid rgba(255, 255, 255, 0.08)'
-                  }}>
-                    <img
-                      src={ex.gifUrl || ex.mediaUrl}
-                      alt={ex.name}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      onError={e => { e.target.style.display = 'none'; }}
-                    />
+            {showWarmup && (
+              <div className="piv-collapsible-body">
+                {warmup.map((w, i) => (
+                  <div key={i} className="piv-routine-item">
+                    <span>{w.text || w}</span>
+                    {w.duration && <span style={{ color: '#38bdf8', fontWeight: 600 }}>{w.duration}m</span>}
                   </div>
-                )}
-
-                {/* Exercise Details */}
-                <div style={{ flex: 1, minWidth: '200px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '4px' }}>
-                    <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                      #{idx + 1}
-                    </span>
-                    <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                      {ex.name}
-                    </h4>
-                    {ex.targetMuscle && (
-                      <span style={{
-                        fontSize: '0.7rem',
-                        padding: '1px 8px',
-                        borderRadius: '4px',
-                        background: 'rgba(59, 130, 246, 0.12)',
-                        color: '#60a5fa',
-                        fontWeight: 600
-                      }}>
-                        {ex.targetMuscle}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Sets / Reps / RPE metrics */}
-                  <div style={{ display: 'flex', gap: '14px', marginTop: '6px', flexWrap: 'wrap', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                    <span style={{ color: 'var(--text-primary)', fontWeight: 700 }}>
-                      Sets: {ex.sets} &bull; Reps: {ex.reps}
-                    </span>
-                    {ex.restSeconds > 0 && (
-                      <span>Rest: {ex.restSeconds}s</span>
-                    )}
-                    {ex.rpe > 0 && (
-                      <span>RPE: {ex.rpe}</span>
-                    )}
-                    {ex.intensity && (
-                      <span>{ex.intensity}</span>
-                    )}
-                  </div>
-
-                  {ex.notes && (
-                    <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '4px', fontStyle: 'italic' }}>
-                      Tip: {ex.notes}
-                    </div>
-                  )}
-                </div>
+                ))}
               </div>
-            ))}
+            )}
           </div>
-        </div>
+        )}
 
-        {/* ── SECTION 4: COOL-DOWN ───────────────────────────────────── */}
         {cooldown.length > 0 && (
-          <div style={{
-            background: 'var(--card-bg, #0f172a)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-            borderRadius: '16px',
-            padding: '20px'
-          }}>
-            <h3 style={{ margin: '0 0 12px 0', fontSize: '1rem', fontWeight: 700, color: '#a855f7', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              🧊 Cool-Down &amp; Flexibility
-            </h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {cooldown.map((c, i) => (
-                <div key={i} style={{
-                  padding: '10px 14px',
-                  borderRadius: '8px',
-                  background: 'rgba(168, 85, 247, 0.04)',
-                  border: '1px solid rgba(168, 85, 247, 0.12)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  fontSize: '0.86rem',
-                  color: 'var(--text-primary)'
-                }}>
-                  <span>{c.text || c}</span>
-                  {c.duration && <span style={{ color: '#a855f7', fontSize: '0.78rem', fontWeight: 600 }}>{c.duration} min</span>}
-                </div>
-              ))}
-            </div>
+          <div className="piv-collapsible">
+            <button
+              type="button"
+              className="piv-collapsible-trigger"
+              onClick={() => setShowCooldown(prev => !prev)}
+            >
+              <span>Cool-Down ({cooldown.length})</span>
+              {showCooldown ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+            </button>
+            {showCooldown && (
+              <div className="piv-collapsible-body">
+                {cooldown.map((c, i) => (
+                  <div key={i} className="piv-routine-item">
+                    <span>{c.text || c}</span>
+                    {c.duration && <span style={{ color: '#a855f7', fontWeight: 600 }}>{c.duration}m</span>}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
-
-        {/* ── BOTTOM ACTIONS & PAGINATION ────────────────────────────── */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '12px',
-          padding: '16px 0',
-          borderTop: '1px solid rgba(255, 255, 255, 0.08)'
-        }}>
-          <div>
-            {prevDay && (
-              <button
-                type="button"
-                onClick={() => handleOpenDay(weekNum, prevDay)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-secondary)',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '0.86rem',
-                  fontWeight: 600
-                }}
-              >
-                <ChevronLeft size={16} /> Day {prevDay.dayNumber}: {prevDay.focus || prevDay.title}
-              </button>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', gap: '10px' }}>
-            {lockInfo.locked ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <div style={{
-                  padding: '10px 16px',
-                  borderRadius: '10px',
-                  background: 'rgba(239, 68, 68, 0.1)',
-                  border: '1px solid rgba(239, 68, 68, 0.25)',
-                  color: '#fca5a5',
-                  fontSize: '0.86rem',
-                  fontWeight: 600,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}>
-                  <Lock size={15} color="#f87171" /> Locked Session
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const reqWk = weeks.find(w => w.weekNumber === lockInfo.requiredWeek);
-                    const reqDay = (reqWk?.days || []).find(d => d.dayNumber === lockInfo.requiredDay);
-                    if (reqDay) handleOpenDay(lockInfo.requiredWeek, reqDay);
-                  }}
-                  style={{
-                    padding: '11px 20px',
-                    borderRadius: '10px',
-                    border: 'none',
-                    background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-                    color: '#fff',
-                    fontWeight: 700,
-                    fontSize: '0.9rem',
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    boxShadow: '0 4px 14px rgba(59, 130, 246, 0.35)'
-                  }}
-                >
-                  <ArrowRight size={16} /> Complete Week {lockInfo.requiredWeek}, Day {lockInfo.requiredDay} First
-                </button>
-              </div>
-            ) : !isDone ? (
-              <>
-                {exercises.length > 0 && onStartDay && (
-                  <button
-                    type="button"
-                    onClick={() => onStartDay(weekNum, day.dayNumber, exercises, day)}
-                    style={{
-                      padding: '12px 24px',
-                      borderRadius: '10px',
-                      border: 'none',
-                      background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-                      color: '#fff',
-                      fontWeight: 700,
-                      fontSize: '0.92rem',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      boxShadow: '0 4px 14px rgba(59, 130, 246, 0.35)'
-                    }}
-                  >
-                    <Play size={16} /> Start This Workout
-                  </button>
-                )}
-
-                {onCompleteDay && (
-                  <button
-                    type="button"
-                    onClick={() => onCompleteDay(prog._id, weekNum, day.dayNumber)}
-                    style={{
-                      padding: '12px 18px',
-                      borderRadius: '10px',
-                      border: '1px solid rgba(255, 255, 255, 0.15)',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      color: 'var(--text-primary)',
-                      fontWeight: 600,
-                      fontSize: '0.88rem',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}
-                  >
-                    <CheckCircle size={15} color="#34d399" /> Mark as Complete
-                  </button>
-                )}
-              </>
-            ) : null}
-
-            {isDone && (
-              <div style={{
-                padding: '12px 20px',
-                borderRadius: '10px',
-                background: 'rgba(16, 185, 129, 0.1)',
-                border: '1px solid rgba(16, 185, 129, 0.25)',
-                color: '#34d399',
-                fontSize: '0.88rem',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}>
-                <CheckCircle size={16} /> Session Completed ✓
-              </div>
-            )}
-          </div>
-
-          <div>
-            {nextDay && (
-              <button
-                type="button"
-                onClick={() => handleOpenDay(weekNum, nextDay)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'var(--text-secondary)',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '0.86rem',
-                  fontWeight: 600
-                }}
-              >
-                Day {nextDay.dayNumber}: {nextDay.focus || nextDay.title} <ChevronRight size={16} />
-              </button>
-            )}
-          </div>
-        </div>
-
       </div>
     );
   }
@@ -805,202 +373,100 @@ const ProgramIndexView = ({
   // VIEW 2: PROGRAM INDEX / SYLLABUS TABLE OF CONTENTS VIEW (Default)
   // ══════════════════════════════════════════════════════════════════════════
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '1000px', margin: '0 auto', width: '100%' }}>
+    <div className="piv-container">
 
-      {/* ── BACK BUTTON ─────────────────────────────────────────── */}
-      {onBack && (
-        <button
-          type="button"
-          onClick={onBack}
-          style={{
-            alignSelf: 'flex-start',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            background: 'none',
-            border: 'none',
-            color: 'var(--text-secondary)',
-            fontSize: '0.88rem',
-            cursor: 'pointer',
-            fontWeight: 600,
-            padding: '4px 0',
-            transition: 'color 0.2s'
-          }}
-          onMouseEnter={e => e.currentTarget.style.color = '#60a5fa'}
-          onMouseLeave={e => e.currentTarget.style.color = 'var(--text-secondary)'}
-        >
-          <ChevronLeft size={16} /> Back to My Plans
-        </button>
-      )}
+      {/* ── TOP ACTION BAR (Back to Plans + Expand/Collapse) ───────── */}
+      <div className="piv-topbar">
+        {onBack ? (
+          <button
+            type="button"
+            className="piv-back-btn"
+            onClick={onBack}
+          >
+            <ChevronLeft size={16} /> Back to Plans
+          </button>
+        ) : <span />}
 
-      {/* ── PROGRAM HERO HEADER (Clean, Compact: Title + Progress + Actions) ─── */}
-      <div style={{
-        background: 'var(--card-bg, #0f172a)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        borderRadius: '16px',
-        padding: '18px 22px',
-        position: 'relative'
-      }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: 1, minWidth: 0 }}>
-            {/* Program Icon */}
-            <div style={{
-              width: '46px',
-              height: '46px',
-              borderRadius: '12px',
-              background: 'rgba(59, 130, 246, 0.12)',
-              border: '1px solid rgba(59, 130, 246, 0.25)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              color: '#60a5fa'
-            }}>
-              <Dumbbell size={24} />
-            </div>
+        {weeks.length > 1 && (
+          <button
+            type="button"
+            className="piv-text-btn"
+            onClick={toggleAllWeeks}
+          >
+            {allWeeksExpanded ? 'Collapse All' : 'Expand All'}
+          </button>
+        )}
+      </div>
 
-            <div style={{ minWidth: 0 }}>
-              <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.25 }}>
-                {prog.title}
-              </h2>
-            </div>
+      {/* ── PROGRAM HERO HEADER (Full-width Title + Progress + CTA) ── */}
+      <div className="piv-hero-card">
+        <div className="piv-hero-top">
+          <div className="piv-hero-icon">
+            <Dumbbell size={20} />
           </div>
-
-          {/* Progress stats */}
-          <div style={{ textAlign: 'right', flexShrink: 0 }}>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '2px' }}>Your Progress</div>
-            <div style={{ fontSize: '1.5rem', fontWeight: 900, color: progressPct === 100 ? '#34d399' : '#60a5fa', lineHeight: 1 }}>
-              {progressPct}%
-            </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
-              {completedCount} of {totalWorkout} sessions done
-            </div>
-          </div>
+          <h2 className="piv-hero-title">
+            {prog.title}
+          </h2>
         </div>
 
-        {/* Progress bar */}
-        <div style={{ marginTop: '14px' }}>
-          <div style={{
-            height: '6px',
-            borderRadius: '99px',
-            background: 'rgba(255, 255, 255, 0.08)',
-            overflow: 'hidden'
-          }}>
-            <div style={{
-              height: '100%',
-              width: `${progressPct}%`,
-              borderRadius: '99px',
-              background: progressPct === 100
-                ? '#10b981'
-                : 'linear-gradient(90deg, #3b82f6, #60a5fa)',
-              transition: 'width 0.4s ease'
-            }} />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
+        <div className="piv-progress-block">
+          <div className="piv-progress-meta">
             <span>Week {currentWeek} &bull; Day {currentDay}</span>
-            <span>{Math.max(0, totalWorkout - completedCount)} sessions remaining</span>
+            <span className={`piv-progress-pct ${progressPct === 100 ? 'is-done' : ''}`}>
+              {progressPct}% ({completedCount}/{totalWorkout})
+            </span>
+          </div>
+          <div className="piv-progress-track">
+            <div
+              className={`piv-progress-fill ${progressPct === 100 ? 'is-done' : ''}`}
+              style={{ width: `${progressPct}%` }}
+            />
           </div>
         </div>
 
-        {/* CTA Buttons: Continue & Discontinue */}
-        <div style={{ display: 'flex', gap: '10px', marginTop: '14px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="piv-cta-row">
           {nextIncomplete ? (
             <button
               type="button"
+              className="piv-start-btn"
               onClick={handleStartOrContinue}
-              style={{
-                padding: '9px 20px',
-                borderRadius: '10px',
-                border: 'none',
-                background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-                color: '#fff',
-                fontWeight: 700,
-                fontSize: '0.9rem',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '8px',
-                boxShadow: '0 4px 14px rgba(59, 130, 246, 0.35)'
-              }}
             >
               {completedCount === 0 ? (
-                <><Play size={16} /> Start Program (Week 1 &bull; Day 1)</>
+                <><Play size={16} /> Start Week {nextIncomplete.weekNum} &bull; Day {nextIncomplete.dayNum}</>
               ) : (
-                <><ArrowRight size={16} /> Continue — Week {nextIncomplete.weekNum}, Day {nextIncomplete.dayNum}</>
+                <><ArrowRight size={16} /> Continue Week {nextIncomplete.weekNum} &bull; Day {nextIncomplete.dayNum}</>
               )}
             </button>
           ) : (totalWorkout > 0 && completedCount >= totalWorkout) ? (
             <>
-            <div style={{
-              padding: '9px 16px',
-              borderRadius: '10px',
-              background: 'rgba(16, 185, 129, 0.1)',
-              border: '1px solid rgba(16, 185, 129, 0.25)',
-              color: '#34d399',
-              fontWeight: 700,
-              fontSize: '0.88rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}>
-              <Award size={16} /> All {totalWeeks} Weeks Completed! 🎉
-            </div>
-            {onOpenReview && (
-              <button
-                type="button"
-                onClick={() => onOpenReview(prog)}
-                style={{
-                  padding: '9px 18px',
-                  borderRadius: '10px',
-                  border: 'none',
-                  background: prog.outcomeReport?.successScore
-                    ? 'linear-gradient(135deg, #3b82f6, #2563eb)'
-                    : 'linear-gradient(135deg, #f59e0b, #d97706)',
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  fontSize: '0.86rem',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  boxShadow: prog.outcomeReport?.successScore
-                    ? '0 4px 12px rgba(59, 130, 246, 0.3)'
-                    : '0 4px 12px rgba(245, 158, 11, 0.3)'
-                }}
-              >
-                {prog.outcomeReport?.successScore ? (
-                  <><Award size={15} /> Outcome Report ({prog.outcomeReport.successScore}%)</>
-                ) : (
-                  <><Sparkles size={15} /> ✨ Review Results with AI</>
-                )}
-              </button>
-            )}
-          </>
+              <div className="piv-complete-pill">
+                <Award size={16} /> All {totalWeeks} Weeks Completed!
+              </div>
+              {onOpenReview && (
+                <button
+                  type="button"
+                  className="piv-review-btn"
+                  onClick={() => onOpenReview(prog)}
+                  style={{
+                    background: prog.outcomeReport?.successScore
+                      ? 'linear-gradient(135deg, #3b82f6, #2563eb)'
+                      : 'linear-gradient(135deg, #f59e0b, #d97706)',
+                  }}
+                >
+                  {prog.outcomeReport?.successScore ? (
+                    <><Award size={15} /> Report ({prog.outcomeReport.successScore}%)</>
+                  ) : (
+                    <><Sparkles size={15} /> Review Results</>
+                  )}
+                </button>
+              )}
+            </>
           ) : null}
-
-          </div>
+        </div>
       </div>
 
-      {/* ── WEEKS ACCORDION (Clickable Weeks) ─────────────── */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
-          <button
-            type="button"
-            onClick={toggleAllWeeks}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: '#60a5fa',
-              fontSize: '0.78rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              padding: '2px 6px'
-            }}
-          >
-            {allWeeksExpanded ? 'Collapse All Weeks' : 'Expand All Weeks'}
-          </button>
-        </div>
-
+      {/* ── WEEKS ACCORDION ─────────────────────────────────────────── */}
+      <div className="piv-weeks-list">
         {weeks.map((wk, wkIdx) => {
           const wNum = wk.weekNumber || wkIdx + 1;
           const wkDays = wk.days || [];
@@ -1013,91 +479,37 @@ const ProgramIndexView = ({
           return (
             <div
               key={wNum}
-              style={{
-                background: 'var(--card-bg, #0f172a)',
-                border: isCurrent
-                  ? '1px solid rgba(59, 130, 246, 0.35)'
-                  : '1px solid rgba(255, 255, 255, 0.07)',
-                borderRadius: '14px',
-                overflow: 'hidden'
-              }}
+              className={`piv-week-card ${isCurrent ? 'is-current' : ''}`}
             >
-              {/* Week Header (Clickable Accordion Trigger) */}
               <button
                 type="button"
+                className={`piv-week-trigger ${isExpanded ? 'is-expanded' : ''}`}
                 onClick={() => toggleWeek(wNum)}
-                style={{
-                  width: '100%',
-                  padding: '14px 18px',
-                  background: isExpanded ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 255, 255, 0.015)',
-                  border: 'none',
-                  borderBottom: isExpanded ? '1px solid rgba(255, 255, 255, 0.06)' : 'none',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  gap: '10px',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  transition: 'background 0.15s ease'
-                }}
-                onMouseEnter={e => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)'}
-                onMouseLeave={e => e.currentTarget.style.background = isExpanded ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 255, 255, 0.015)'}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '8px',
-                    background: isAllDone ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.12)',
-                    color: isAllDone ? '#34d399' : '#60a5fa',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontWeight: 800,
-                    fontSize: '0.82rem'
-                  }}>
-                    {isAllDone ? <CheckCircle size={16} /> : `W${wNum}`}
+                <div className="piv-week-left">
+                  <span className={`piv-week-badge ${isAllDone ? 'is-done' : ''}`}>
+                    {isAllDone ? <CheckCircle size={15} /> : `W${wNum}`}
                   </span>
-                  <div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                        Week {wNum}
-                      </span>
-                      {isCurrent && (
-                        <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', fontWeight: 700 }}>
-                          Current
-                        </span>
-                      )}
-                      {isAllDone && (
-                        <span style={{ fontSize: '0.68rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.12)', color: '#34d399', fontWeight: 600 }}>
-                          ✓ Completed
-                        </span>
-                      )}
+                  <div className="piv-week-info">
+                    <div className="piv-week-title-row">
+                      <span className="piv-week-title">Week {wNum}</span>
+                      {isCurrent && <span className="piv-tag-current">Current</span>}
+                      {isAllDone && <span className="piv-tag-done">&check; Done</span>}
                     </div>
                     {wk.focus && (
-                      <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                        {wk.focus}
-                      </div>
+                      <div className="piv-week-focus">{wk.focus}</div>
                     )}
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    {wkCompletedCount} of {wkTotalWorkout} sessions completed
-                  </span>
-                  {isExpanded ? (
-                    <ChevronDown size={18} color="var(--text-secondary)" />
-                  ) : (
-                    <ChevronRight size={18} color="var(--text-secondary)" />
-                  )}
+                <div className="piv-week-right">
+                  <span>{wkCompletedCount}/{wkTotalWorkout}</span>
+                  {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                 </div>
               </button>
 
-              {/* Day Index Links (Shown when week is expanded) */}
               {isExpanded && (
-                <div style={{ padding: '10px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="piv-days-wrap">
                   {wkDays.map(day => {
                     const isDone = !day.isRestDay && isSessionCompleted(prog, wNum, day.dayNumber);
                     const dayLock = !day.isRestDay ? isDayLocked(prog, weeks, wNum, day.dayNumber) : { locked: false };
@@ -1107,6 +519,7 @@ const ProgramIndexView = ({
                       <button
                         key={day.dayNumber}
                         type="button"
+                        className={`piv-day-row ${day.isRestDay ? 'is-rest' : ''}`}
                         onClick={() => {
                           if (day.isRestDay) {
                             if (nextIncomplete) {
@@ -1116,98 +529,37 @@ const ProgramIndexView = ({
                             handleOpenDay(wNum, day);
                           }
                         }}
-                        style={{
-                          width: '100%',
-                          padding: '12px 14px',
-                          borderRadius: '8px',
-                          background: day.isRestDay ? 'rgba(255, 255, 255, 0.01)' : 'rgba(255, 255, 255, 0.02)',
-                          border: day.isRestDay ? '1px dashed rgba(255, 255, 255, 0.08)' : '1px solid rgba(255, 255, 255, 0.04)',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '12px',
-                          textAlign: 'left',
-                          transition: 'background 0.15s, border-color 0.15s'
-                        }}
-                        onMouseEnter={e => {
-                          e.currentTarget.style.background = 'rgba(59, 130, 246, 0.06)';
-                          e.currentTarget.style.borderColor = 'rgba(59, 130, 246, 0.2)';
-                        }}
-                        onMouseLeave={e => {
-                          e.currentTarget.style.background = day.isRestDay ? 'rgba(255, 255, 255, 0.01)' : 'rgba(255, 255, 255, 0.02)';
-                          e.currentTarget.style.borderColor = day.isRestDay ? '1px dashed rgba(255, 255, 255, 0.08)' : '1px solid rgba(255, 255, 255, 0.04)';
-                        }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                          {/* Day indicator */}
-                          <div style={{
-                            width: '28px',
-                            height: '28px',
-                            borderRadius: '6px',
-                            background: isDone
-                              ? 'rgba(16, 185, 129, 0.15)'
-                              : day.isRestDay
-                                ? 'rgba(255, 255, 255, 0.04)'
-                                : dayLock.locked
-                                  ? 'rgba(255, 255, 255, 0.04)'
-                                  : 'rgba(59, 130, 246, 0.1)',
-                            color: isDone
-                              ? '#34d399'
-                              : day.isRestDay
-                                ? '#94a3b8'
-                                : dayLock.locked
-                                  ? '#94a3b8'
-                                  : '#60a5fa',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontWeight: 700,
-                            fontSize: '0.78rem',
-                            flexShrink: 0
-                          }}>
-                            {isDone ? <CheckCircle size={14} /> : dayLock.locked ? <Lock size={12} /> : day.dayNumber}
+                        <div className="piv-day-left">
+                          <div className={`piv-day-num ${isDone ? 'is-done' : (day.isRestDay || dayLock.locked) ? 'is-muted' : ''}`}>
+                            {isDone ? <CheckCircle size={13} /> : dayLock.locked ? <Lock size={11} /> : day.dayNumber}
                           </div>
 
-                          <div>
-                            <div style={{ fontSize: '0.9rem', fontWeight: 600, color: day.isRestDay ? '#94a3b8' : 'var(--text-primary)' }}>
-                              Day {day.dayNumber}: {day.focus || day.title || (day.isRestDay ? 'Rest & Active Recovery' : 'Workout Session')}
+                          <div className="piv-day-text">
+                            <div className="piv-day-title">
+                              Day {day.dayNumber}: {day.focus || day.title || (day.isRestDay ? 'Rest & Recovery' : 'Workout')}
                             </div>
-                            <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                            <div className="piv-day-sub">
                               {day.isRestDay
-                                ? 'Rest & Active Recovery'
-                                : `${exerciseCount} Exercise${exerciseCount !== 1 ? 's' : ''} scheduled`}
+                                ? 'Rest Day'
+                                : `${exerciseCount} Exercise${exerciseCount !== 1 ? 's' : ''}`}
                             </div>
                           </div>
                         </div>
 
-                        {/* Right Link arrow */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                          {isDone && (
-                            <span style={{ fontSize: '0.72rem', color: '#34d399', fontWeight: 600 }}>
-                              ✓ Completed
-                            </span>
-                          )}
-                          {!day.isRestDay && dayLock.locked && (
-                            <span style={{
-                              fontSize: '0.74rem',
-                              color: 'rgba(255, 255, 255, 0.45)',
-                              background: 'rgba(255, 255, 255, 0.04)',
-                              padding: '3px 8px',
-                              borderRadius: '4px',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '4px'
-                            }}>
-                              <Lock size={11} /> Locked (Preview) <ChevronRight size={12} />
-                            </span>
-                          )}
-                          {!day.isRestDay && !isDone && !dayLock.locked && (
-                            <span style={{ color: '#60a5fa', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 600 }}>
-                              Start Routine <ChevronRight size={14} />
-                            </span>
-                          )}
-                        </div>
+                        {isDone && (
+                          <span className="piv-tag-done">&check; Done</span>
+                        )}
+                        {!day.isRestDay && dayLock.locked && (
+                          <span className="piv-day-locked">
+                            <Lock size={11} /> Locked
+                          </span>
+                        )}
+                        {!day.isRestDay && !isDone && !dayLock.locked && (
+                          <span className="piv-day-action">
+                            Start <ChevronRight size={14} />
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1217,7 +569,6 @@ const ProgramIndexView = ({
           );
         })}
       </div>
-
 
     </div>
   );

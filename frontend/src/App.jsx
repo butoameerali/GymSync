@@ -40,6 +40,7 @@ const NotificationsPage = lazy(() => import('./pages/Notifications/Notifications
 const MessagesPage = lazy(() => import('./pages/Messages/MessagesPage'));
 const LegalPage = lazy(() => import('./pages/Legal/LegalPage'));
 const SearchPage = lazy(() => import('./pages/Search/SearchPage'));
+const RankingsPage = lazy(() => import('./pages/Rankings/RankingsPage'));
 const NotFound = lazy(() => import('./pages/NotFound/NotFound'));
 const RootRoute = () => {
   const token = localStorage.getItem('gymsync_token');
@@ -121,6 +122,7 @@ function App() {
         <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
         <Route path="/chat" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
         <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+        <Route path="/rankings" element={<ProtectedRoute><RankingsPage /></ProtectedRoute>} />
         
         {/* Settings & Privacy Deep Links */}
         <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />

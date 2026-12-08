@@ -1717,13 +1717,16 @@ body.light-mode .profile-main-content-card {
 
   /* Mobile Profile Slide 0 & 1 */
   .profile-page.profile-mobile-locked {
-    min-height: calc(100dvh - 55px);
+    height: calc(100dvh - 116px);
+    max-height: calc(100dvh - 116px);
+    overflow: hidden !important;
   }
 
   /* Sliding Track */
   .profile-mobile-slides-track {
     display: flex;
     width: 100%;
+    height: 100%;
     transition: transform 0.35s cubic-bezier(0.25, 1, 0.5, 1);
     will-change: transform;
   }
@@ -1734,15 +1737,18 @@ body.light-mode .profile-main-content-card {
     box-sizing: border-box;
   }
 
-  /* Slide 0: Athlete Card (Clean, Modern Profile Card on Mobile) */
+  /* Slide 0: Athlete Card (Fixed, Zero Vertical Scroll on Mobile) */
   .profile-card-slide {
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
-    padding: 12px 14px 28px 14px !important;
+    justify-content: space-between !important;
+    height: calc(100dvh - 116px) !important;
+    padding: 8px 12px 10px 12px !important;
+    gap: 8px !important;
     box-sizing: border-box !important;
     width: 100% !important;
-    overflow-y: auto !important;
+    overflow: hidden !important;
   }
 
   .profile-card-slide .profile-modern-card-container {

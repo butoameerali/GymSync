@@ -1,6 +1,32 @@
 import React, { useState, useEffect } from 'react';
-import { Flame, Dumbbell, Trophy, UserPlus, Check, MessageCircle, Loader2, Camera, Calendar, MapPin, Edit3 } from 'lucide-react';
+import {
+  Flame,
+  Dumbbell,
+  Trophy,
+  UserPlus,
+  Check,
+  MessageCircle,
+  Loader2,
+  Camera,
+  Calendar,
+  MapPin,
+  Edit3,
+  RotateCw,
+  Crown,
+  ChevronRight,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import './Profile.css';
+import './ProfileGamingCard.css';
+
+function computeFallbackLeague(points, streak) {
+  const score = (Number(points) || 0) + (Number(streak) || 0) * 10;
+  if (score >= 800) return { name: 'Diamond', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.18)' };
+  if (score >= 400) return { name: 'Platinum', color: '#a855f7', bg: 'rgba(168, 85, 247, 0.18)' };
+  if (score >= 200) return { name: 'Gold', color: '#eab308', bg: 'rgba(234, 179, 8, 0.18)' };
+  if (score >= 75) return { name: 'Silver', color: '#64748b', bg: 'rgba(148, 163, 184, 0.18)' };
+  return { name: 'Bronze', color: '#d97706', bg: 'rgba(217, 119, 6, 0.16)' };
+}
 
 const ProfileHeader = ({
   userName,
@@ -9,7 +35,6 @@ const ProfileHeader = ({
   profilePic,
   userData,
   stats,
-  isTrainee,
   fileInputRef,
   handlePicUpload,
   workoutProgress,
@@ -21,16 +46,35 @@ const ProfileHeader = ({
   handleFollowToggle,
   handleOpenMessage,
 }) => {
+  const navigate = useNavigate();
   const [imgError, setImgError] = useState(false);
+  const [isFlipped, setIsFlipped] = useState(false);
+  const [rankInfo, setRankInfo] = useState(null);
 
   useEffect(() => {
     setImgError(false);
   }, [profilePic]);
 
+  useEffect(() => {
+    if (!userName || userName === 'Guest User') return;
+    let active = true;
+    fetch(`/api/users/rankings?period=weekly&userName=${encodeURIComponent(userName)}`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (active && data?.currentUserRank) {
+          setRankInfo(data.currentUserRank);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [userName]);
+
   const points = stats?.points || userData?.points || 0;
   const streak = stats?.streak || userData?.streak || 0;
 
-  const totalExercises = 
+  const totalExercises =
     (workoutProgress?.completedExercises?.length) ||
     (history?.reduce((acc, h) => acc + (h.exercises?.length || 1), 0)) ||
     (points ? Math.floor(points / 10) : 0);
@@ -55,6 +99,12 @@ const ProfileHeader = ({
 
   const hasValidPic = Boolean(profilePic && typeof profilePic === 'string' && profilePic.trim() !== '' && !imgError);
 
+  const fallbackLeague = computeFallbackLeague(points, streak);
+  const displayLeague = rankInfo?.league || fallbackLeague.name;
+  const displayLeagueColor = rankInfo?.leagueColor || fallbackLeague.color;
+  const displayLeagueBg = rankInfo?.leagueBg || fallbackLeague.bg;
+  const displayRankLabel = rankInfo?.rank ? `#${rankInfo.rank}` : 'Unranked';
+
   const handleEditBio = () => {
     if (setActiveTab) {
       setActiveTab('settings');
@@ -64,168 +114,213 @@ const ProfileHeader = ({
   };
 
   return (
-    <div className="profile-modern-card-container">
-      <div className="profile-modern-card">
-        {/* Cover / Header Gradient Banner */}
-        <div className="profile-card-cover-banner">
-          <div className="profile-card-role-badge">
-            <span>{userRole || 'Member'}</span>
-          </div>
-        </div>
+    <div className="pgc-scene">
+      <div className={`pgc-card ${isFlipped ? 'is-flipped' : ''}`}>
 
-        {/* Avatar Section */}
-        <div className="profile-card-avatar-wrapper">
-          <div className="profile-card-avatar-frame">
-            {hasValidPic ? (
-              <img 
-                src={profilePic} 
-                alt={userName} 
-                onError={() => setImgError(true)} 
-                className="profile-card-avatar-img" 
+        {/* ── FRONT FACE: Full-Card Hero Photo + Nameplate + Rank + Rotate ── */}
+        <div className="pgc-face pgc-face-front">
+          {hasValidPic && (
+            <>
+              <img
+                src={profilePic}
+                alt={userName}
+                onError={() => setImgError(true)}
+                className="pgc-hero-photo"
               />
-            ) : (
-              <div className="profile-card-avatar-fallback">
-                <span className="avatar-fallback-initials">{initials}</span>
+              <div className="pgc-bottom-scrim" aria-hidden="true" />
+            </>
+          )}
+
+          <div className="pgc-content">
+            <div className="pgc-top-row">
+              <button
+                type="button"
+                className="pgc-rank-pill"
+                onClick={() => navigate('/rankings')}
+                style={{ background: displayLeagueBg, color: displayLeagueColor, cursor: 'pointer' }}
+                title="View League Rankings"
+              >
+                <Crown size={13} />
+                <span>{displayRankLabel} &bull; {displayLeague}</span>
+              </button>
+
+              <div className="pgc-top-actions">
+                {isOwnProfile && (
+                  <button
+                    type="button"
+                    className="pgc-icon-btn"
+                    onClick={() => fileInputRef?.current && fileInputRef.current.click()}
+                    title="Upload Profile Photo"
+                    aria-label="Upload Profile Photo"
+                  >
+                    <Camera size={16} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="pgc-icon-btn"
+                  onClick={() => setIsFlipped(true)}
+                  title="Flip Card for Stats"
+                  aria-label="Rotate Card to Stats"
+                >
+                  <RotateCw size={16} />
+                </button>
+              </div>
+            </div>
+
+            {!hasValidPic && (
+              <div className="pgc-empty-portrait">
+                <div className="pgc-avatar-initials-circle">{initials}</div>
               </div>
             )}
 
-            {isOwnProfile && (
-              <button 
-                type="button" 
-                className="profile-card-avatar-edit-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  fileInputRef?.current && fileInputRef.current.click();
-                }}
-                title="Change Profile Photo"
-                aria-label="Change Profile Photo"
-              >
-                <Camera size={14} />
-              </button>
-            )}
+            <div className="pgc-front-footer">
+              <div className="pgc-nameplate">
+                <h2 className="pgc-name" title={userName}>{userName}</h2>
+                <span className="pgc-handle">
+                  @{userName ? userName.toLowerCase().replace(/[^a-z0-9]/g, '') : 'user'}
+                </span>
+                <p className="pgc-goal">
+                  {bio?.fitnessGoals || (userRole === 'GymTrainer' ? 'Certified Gym Trainer' : 'GymSync Athlete')}
+                </p>
+              </div>
+
+              <div className="pgc-flip-hint">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <Calendar size={12} /> Since {joinDate}
+                </span>
+                <span>Tap rotate for stats &rarr;</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* User Identity */}
-        <div className="profile-card-identity">
-          <h2 className="profile-card-display-name" title={userName}>{userName}</h2>
-          <span className="profile-card-username-handle">
-            @{userName ? userName.toLowerCase().replace(/[^a-z0-9]/g, '') : 'user'}
-          </span>
-
-          <p className="profile-card-bio-tagline">
-            {bio?.fitnessGoals || (userRole === 'GymTrainer' ? 'Certified Gym Trainer & Fitness Coach' : userRole === 'GymOwner' ? 'Gym Owner & Facility Partner' : 'GymSync Community Member')}
-          </p>
-
-          {/* Measurements & Location Pills */}
-          {(heightVal || weightVal || locationVal) && (
-            <div className="profile-card-chips-row">
-              {heightVal && <span className="profile-chip">📏 {heightVal}</span>}
-              {weightVal && <span className="profile-chip">⚖️ {weightVal}</span>}
-              {locationVal && <span className="profile-chip"><MapPin size={12} /> {locationVal}</span>}
-            </div>
-          )}
-
-          {/* Athletic Performance Metric Boxes */}
-          {showStatsBoxes ? (
-            <div className="profile-card-metrics-grid">
-              <div className="profile-metric-box">
-                <div className="metric-icon streak-icon">
-                  <Flame size={16} />
+        {/* ── BACK FACE: Stats (Followers, Streak, Points, Height, Weight, Rank) ── */}
+        <div className="pgc-face pgc-face-back">
+          <div className="pgc-content">
+            <div className="pgc-top-row">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '0.96rem', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {userName}
                 </div>
-                <span className="metric-number">{streak}</span>
-                <span className="metric-label">DAY STREAK</span>
+                <div style={{ fontSize: '0.72rem', opacity: 0.7 }}>Athlete Card Stats</div>
               </div>
 
-              <div className="profile-metric-box">
-                <div className="metric-icon workout-icon">
-                  <Dumbbell size={16} />
+              <button
+                type="button"
+                className="pgc-icon-btn"
+                onClick={() => setIsFlipped(false)}
+                title="Flip Card to Front"
+                aria-label="Rotate Card to Front"
+              >
+                <RotateCw size={16} />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="pgc-rank-banner"
+              onClick={() => navigate('/rankings')}
+              style={{ borderColor: displayLeagueColor, background: displayLeagueBg }}
+            >
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: displayLeagueColor }}>
+                <Crown size={15} />
+                <span>{displayRankLabel} &bull; {displayLeague} League</span>
+              </span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', fontSize: '0.74rem', opacity: 0.85 }}>
+                Rankings <ChevronRight size={14} />
+              </span>
+            </button>
+
+            {showStatsBoxes ? (
+              <div className="pgc-back-stats-grid">
+                <div className="pgc-stat-tile">
+                  <Flame size={16} color="#f97316" />
+                  <span className="pgc-stat-val">{streak}</span>
+                  <span className="pgc-stat-lbl">STREAK</span>
                 </div>
-                <span className="metric-number">{totalExercises}</span>
-                <span className="metric-label">WORKOUTS</span>
-              </div>
-
-              <div className="profile-metric-box">
-                <div className="metric-icon xp-icon">
-                  <Trophy size={16} />
+                <div className="pgc-stat-tile">
+                  <Dumbbell size={16} color="#3b82f6" />
+                  <span className="pgc-stat-val">{totalExercises}</span>
+                  <span className="pgc-stat-lbl">WORKOUTS</span>
                 </div>
-                <span className="metric-number">{points.toLocaleString()}</span>
-                <span className="metric-label">XP POINTS</span>
-              </div>
-            </div>
-          ) : (
-            <div style={{ margin: '10px 0', padding: '8px 12px', borderRadius: '10px', background: 'var(--card-bg)', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              🔒 Performance stats are set to private by this member
-            </div>
-          )}
-
-          {/* Social Counts */}
-          <div className="profile-card-social-counts">
-            <div className="social-count-item">
-              <strong>{userData?.followers?.length || 0}</strong>
-              <span>Followers</span>
-            </div>
-            <div className="social-count-divider" />
-            <div className="social-count-item">
-              <strong>{userData?.following?.length || 0}</strong>
-              <span>Following</span>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="profile-card-actions-wrapper">
-            {!isOwnProfile ? (
-              <div className="profile-visitor-btn-group">
-                <button 
-                  type="button"
-                  className={`btn-profile-primary ${isFollowing ? 'following' : ''}`} 
-                  onClick={handleFollowToggle} 
-                  disabled={isFollowPending}
-                >
-                  {isFollowPending ? <Loader2 size={16} className="animate-spin" /> : isFollowing ? <Check size={16}/> : <UserPlus size={16}/>} 
-                  <span>{isFollowing ? 'Following' : 'Follow'}</span>
-                </button>
-                <button 
-                  type="button"
-                  className="btn-profile-secondary" 
-                  onClick={handleOpenMessage}
-                >
-                  <MessageCircle size={16}/>
-                  <span>Message</span>
-                </button>
+                <div className="pgc-stat-tile">
+                  <Trophy size={16} color="#10b981" />
+                  <span className="pgc-stat-val">{points.toLocaleString()}</span>
+                  <span className="pgc-stat-lbl">XP POINTS</span>
+                </div>
               </div>
             ) : (
-              <div className="profile-owner-btn-group">
-                <button 
+              <div style={{ padding: '10px', borderRadius: '10px', background: 'rgba(148,163,184,0.1)', fontSize: '0.76rem', textAlign: 'center' }}>
+                Performance stats are private
+              </div>
+            )}
+
+            {(heightVal || weightVal || locationVal) && (
+              <div className="pgc-body-chips">
+                {heightVal && <span className="pgc-chip">Height: {heightVal}</span>}
+                {weightVal && <span className="pgc-chip">Weight: {weightVal}</span>}
+                {locationVal && <span className="pgc-chip"><MapPin size={12} /> {locationVal}</span>}
+              </div>
+            )}
+
+            <div className="pgc-social-row">
+              <div className="pgc-social-item">
+                <strong>{userData?.followers?.length || 0}</strong>
+                <span style={{ opacity: 0.72 }}>Followers</span>
+              </div>
+              <span style={{ opacity: 0.25 }}>|</span>
+              <div className="pgc-social-item">
+                <strong>{userData?.following?.length || 0}</strong>
+                <span style={{ opacity: 0.72 }}>Following</span>
+              </div>
+            </div>
+
+            <div className="pgc-actions">
+              {!isOwnProfile ? (
+                <>
+                  <button
+                    type="button"
+                    className={`pgc-action-btn ${isFollowing ? '' : 'is-primary'}`}
+                    onClick={handleFollowToggle}
+                    disabled={isFollowPending}
+                  >
+                    {isFollowPending ? <Loader2 size={15} className="animate-spin" /> : isFollowing ? <Check size={15} /> : <UserPlus size={15} />}
+                    <span>{isFollowing ? 'Following' : 'Follow'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="pgc-action-btn"
+                    onClick={handleOpenMessage}
+                  >
+                    <MessageCircle size={15} />
+                    <span>Message</span>
+                  </button>
+                </>
+              ) : (
+                <button
                   type="button"
-                  className="btn-profile-secondary full-width" 
+                  className="pgc-action-btn"
                   onClick={handleEditBio}
                 >
                   <Edit3 size={15} />
                   <span>Edit Profile / Bio</span>
                 </button>
-              </div>
-            )}
-          </div>
-
-          {/* Join Date Footer */}
-          <div className="profile-card-footer-meta">
-            <Calendar size={13} />
-            <span>Member since {joinDate}</span>
+              )}
+            </div>
           </div>
         </div>
-
-        {/* Hidden File Input for Avatar Upload */}
-        {isOwnProfile && (
-          <input 
-            type="file" 
-            ref={fileInputRef} 
-            accept="image/*" 
-            style={{ display: 'none' }} 
-            onChange={handlePicUpload} 
-          />
-        )}
       </div>
+
+      {isOwnProfile && (
+        <input
+          type="file"
+          ref={fileInputRef}
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={handlePicUpload}
+        />
+      )}
     </div>
   );
 };

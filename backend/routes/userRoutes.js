@@ -29,9 +29,12 @@ import {
   recordUserMeasurementController,
   getUserMeasurementsController
 } from '../controllers/userController.js';
+import { getRankingsController } from '../controllers/rankingController.js';
 import { protect, optionalProtect, authorizeRoles } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+
+router.get('/rankings', optionalProtect, getRankingsController);
 
 router.route('/measurements')
   .post(protect, recordUserMeasurementController)

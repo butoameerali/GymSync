@@ -25,7 +25,8 @@ import {
   Search,
   X,
   Lock,
-  Calendar
+  Calendar,
+  Crown
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -352,6 +353,12 @@ const AppSidebar = ({ isRail = false }) => {
                     <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
                   </button>
 
+                  {/* League Rankings */}
+                  <Link to="/rankings" className="popover-item" onClick={() => setShowMenuPopover(false)}>
+                    <Crown size={18} color="#f59e0b" />
+                    <span>League Rankings</span>
+                  </Link>
+
                   {/* Community Events */}
                   <Link to="/events" className="popover-item" onClick={() => setShowMenuPopover(false)}>
                     <Calendar size={18} color="#10b981" />
@@ -580,6 +587,21 @@ const AppSidebar = ({ isRail = false }) => {
                     {theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                   </span>
                   <span className="mobile-menu-item-sub">Appearance and theme</span>
+                </div>
+              </button>
+
+              {/* League Rankings */}
+              <button
+                type="button"
+                className="mobile-menu-item"
+                onClick={() => handleMenuNavigate('/rankings')}
+              >
+                <div className="mobile-menu-item-icon">
+                  <Crown size={20} color="#f59e0b" />
+                </div>
+                <div className="mobile-menu-item-info">
+                  <span className="mobile-menu-item-title">League Rankings</span>
+                  <span className="mobile-menu-item-sub">Weekly, monthly &amp; yearly leaderboards</span>
                 </div>
               </button>
 
