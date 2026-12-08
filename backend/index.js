@@ -50,6 +50,7 @@ import weightLossRoutes from './routes/weightLossRoutes.js';
 import cronRoutes from './routes/cronRoutes.js';
 import foodRoutes from './routes/foodRoutes.js';
 import foodLogRoutes from './routes/foodLogRoutes.js';
+import searchRoutes from './routes/searchRoutes.js';
 import cron from 'node-cron';
 import { reminderScheduler } from './services/notifications/reminderScheduler.js';
 import { seedWeightLossTemplatesIfMissing } from './services/weightLoss/weightLossTemplates.js';
@@ -144,6 +145,7 @@ app.use('/api/weight-loss', weightLossRoutes);
 app.use('/api/cron', cronRoutes);
 app.use('/api/foods', foodRoutes);
 app.use('/api/food-log', foodLogRoutes);
+app.use('/api/search', searchRoutes);
 
 app.get('/', (req, res) => {
   res.send('GymSync API is running...');

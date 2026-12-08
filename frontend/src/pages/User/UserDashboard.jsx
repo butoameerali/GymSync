@@ -3,6 +3,7 @@ import { Activity, Dumbbell, Flame, MapPin, Calendar, Award, AlertTriangle, File
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
 import SkeletonLoader from '../../components/common/SkeletonLoader';
+import Modal from '../../components/common/Modal';
 import ComplaintModal from '../../components/common/ComplaintModal';
 import DashboardShell from '../../components/layout/DashboardShell';
 import StatCard from '../../components/ui/StatCard';
@@ -13,9 +14,11 @@ import './UserDashboard.css';
 const UserDashboard = () => {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'plans', 'complaints'
   const [userData, setUserData] = useState(null);
+  const [profileSummary, setProfileSummary] = useState(null);
   const [workoutProgress, setWorkoutProgress] = useState(null);
   const [gymData, setGymData] = useState(null);
   const [userComplaints, setUserComplaints] = useState([]);
+  const [todayEnergy, setTodayEnergy] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isComplaintModalOpen, setIsComplaintModalOpen] = useState(false);
   const [selectedComplaint, setSelectedComplaint] = useState(null);
@@ -33,44 +36,54 @@ const UserDashboard = () => {
     setLoading(true);
     const token = localStorage.getItem('gymsync_token') || '';
     const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+    const today = new Date().toISOString().split('T')[0];
 
     try {
-      // Fetch user dashboard analytics
-      const res = await fetch(`/api/users/dashboard/${userName}`, { headers });
-      if (res.ok) {
-        const data = await res.json();
-        setUserData(data);
+      const [userDashRes, progressRes, gymRes, complaintsRes, checkInRes, energyRes, profileRes] = await Promise.allSettled([
+        fetch(`/api/users/dashboard/${encodeURIComponent(userName)}`, { headers }),
+        fetch('/api/users/workout-progress', { headers }),
+        fetch(`/api/gyms/my-gym-data/${encodeURIComponent(userName)}`, { headers }),
+        fetch('/api/complaints', { headers }),
+        fetch('/api/wellbeing/check-in', { headers }),
+        fetch(`/api/activity/today-energy?date=${today}`, { headers }),
+        fetch(`/api/users/${encodeURIComponent(userName)}`, { headers })
+      ]);
+
+      if (userDashRes.status === 'fulfilled' && userDashRes.value.ok) {
+        const data = await userDashRes.value.json().catch(() => null);
+        if (data) setUserData(data);
       }
 
-      // Fetch server authoritative workout progress
-      const progressRes = await fetch('/api/users/workout-progress', { headers });
-      if (progressRes.ok) {
-        const pData = await progressRes.json();
-        setWorkoutProgress(pData);
+      if (progressRes.status === 'fulfilled' && progressRes.value.ok) {
+        const pData = await progressRes.value.json().catch(() => null);
+        if (pData) setWorkoutProgress(pData);
       }
 
-      // Fetch user gym membership data & assigned plans
-      const gymRes = await fetch(`/api/gyms/my-gym-data/${userName}`, { headers });
-      if (gymRes.ok) {
-        const gData = await gymRes.json();
-        setGymData(gData);
+      if (gymRes.status === 'fulfilled' && gymRes.value.ok) {
+        const gData = await gymRes.value.json().catch(() => null);
+        if (gData) setGymData(gData);
       }
 
-      // Fetch user submitted complaints
-      const complaintsRes = await fetch('/api/complaints', { headers });
-      if (complaintsRes.ok) {
-        const cData = await complaintsRes.json();
-        setUserComplaints(cData);
+      if (complaintsRes.status === 'fulfilled' && complaintsRes.value.ok) {
+        const cData = await complaintsRes.value.json().catch(() => null);
+        if (cData) setUserComplaints(cData);
       }
 
-      // Check if user needs to do daily check-in
-      const checkInRes = await fetch('/api/wellbeing/check-in', { headers });
-      if (checkInRes.ok) {
-        const checkIns = await checkInRes.json();
-        const today = new Date().toISOString().split('T')[0];
-        if (!checkIns.some(c => c.date === today)) {
+      if (checkInRes.status === 'fulfilled' && checkInRes.value.ok) {
+        const checkIns = await checkInRes.value.json().catch(() => []);
+        if (Array.isArray(checkIns) && !checkIns.some(c => c.date === today)) {
           setShowDailyCheckIn(true);
         }
+      }
+
+      if (energyRes.status === 'fulfilled' && energyRes.value.ok) {
+        const eData = await energyRes.value.json().catch(() => null);
+        if (eData) setTodayEnergy(eData);
+      }
+
+      if (profileRes.status === 'fulfilled' && profileRes.value.ok) {
+        const prof = await profileRes.value.json().catch(() => null);
+        if (prof) setProfileSummary(prof);
       }
     } catch (err) {
       console.error('Error fetching user dashboard:', err);
@@ -182,8 +195,14 @@ const UserDashboard = () => {
             {/* OVERVIEW TAB */}
             {activeTab === 'overview' && (() => {
               const totalWorkouts = workoutProgress?.completedDays?.length ?? userData?.stats?.totalWorkouts ?? 0;
-              const caloriesBurned = userData?.stats?.caloriesBurned ?? (totalWorkouts * 240);
-              const runningDistance = userData?.stats?.runningDistanceKm ?? 0;
+              const trackedCalories = todayEnergy?.energy?.actualBurnedCalories || 0;
+              const caloriesBurned = trackedCalories > 0 
+                ? trackedCalories 
+                : (userData?.stats?.caloriesBurned ?? (totalWorkouts * 240));
+              const trackedDistance = todayEnergy?.energy?.outdoorDistanceKm || 0;
+              const runningDistance = trackedDistance > 0 
+                ? trackedDistance 
+                : (userData?.stats?.runningDistanceKm ?? 0);
               const streak = workoutProgress?.streak ?? userData?.stats?.currentStreakDays ?? 0;
               
               const cachedPlan = (() => {
@@ -194,7 +213,15 @@ const UserDashboard = () => {
                   return null;
                 }
               })();
-              const todayDayItem = cachedPlan?.interactive_calendar?.[0];
+
+              const completedDays = workoutProgress?.completedDays || [];
+              const calendar = cachedPlan?.interactive_calendar || [];
+              // Dynamically pick first uncompleted day in the plan, or the latest available day
+              const activeDayItem = (calendar.length > 0 && calendar.find(d => !completedDays.includes(d.day_number))) 
+                || calendar[0] 
+                || null;
+              const activeDayNum = activeDayItem?.day_number || 1;
+              const isTodayCompleted = completedDays.includes(activeDayNum);
 
               return (
                 <div className="overview-container">
@@ -216,7 +243,7 @@ const UserDashboard = () => {
                     <div className="stat-card glass-panel">
                       <div className="stat-icon amber"><Flame size={24} /></div>
                       <div>
-                        <span className="stat-label">Est. Calories Burned</span>
+                        <span className="stat-label">Calories Burned</span>
                         <h3 className="stat-value">{caloriesBurned} kcal</h3>
                       </div>
                     </div>
@@ -244,16 +271,16 @@ const UserDashboard = () => {
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
                           <span className="badge" style={{ background: 'rgba(59,130,246,0.15)', color: '#60a5fa', padding: '4px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-                            TODAY'S MISSION
+                            {activeDayItem?.day_number ? `DAY ${activeDayItem.day_number} MISSION` : "TODAY'S MISSION"}
                           </span>
                         </div>
                         <h3 style={{ margin: '0 0 6px 0', fontSize: '1.25rem' }}>
-                          {todayDayItem?.workout_title || "Full Body Readiness & Hypertrophy"}
+                          {activeDayItem?.workout_title || "Full Body Readiness & Hypertrophy"}
                         </h3>
                         <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '0.88rem' }}>
-                          {workoutProgress?.completedDays?.includes(1)
-                            ? "✅ Today's workout completed! Great job on your consistency."
-                            : `${todayDayItem?.exercises?.length || 4} Exercises scheduled • AI form verification & sequential tracking enabled.`}
+                          {isTodayCompleted
+                            ? `✅ Day ${activeDayNum} workout completed! Great job on your consistency.`
+                            : `${activeDayItem?.exercises?.length || 4} Exercises scheduled • AI form verification & sequential tracking enabled.`}
                         </p>
                       </div>
                       <button 
@@ -262,10 +289,58 @@ const UserDashboard = () => {
                         onClick={() => navigate('/ai-trainer')}
                       >
                         <Dumbbell size={18} />
-                        {workoutProgress?.completedDays?.includes(1) ? "Review Today's Workout" : "Start Today's Workout"}
+                        {isTodayCompleted ? "Review Today's Workout" : "Start Today's Workout"}
                       </button>
                     </div>
                   </div>
+
+                  {/* Active / Last Program & Recent Exercises Snapshot */}
+                  {(profileSummary?.activeProgramSummary || profileSummary?.lastProgram || (profileSummary?.exerciseHistory?.length > 0)) && (
+                    <div className="glass-panel" style={{ padding: '22px', marginTop: '20px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '14px' }}>
+                        <div>
+                          <h3 style={{ margin: 0, fontSize: '1.1rem' }}>Training Program &amp; Record History</h3>
+                          <p style={{ margin: '2px 0 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                            Your saved active program, previous program completion, and logged exercises.
+                          </p>
+                        </div>
+                        <button className="btn btn-outline btn-sm" onClick={() => navigate('/profile')}>
+                          View Full History <ChevronRight size={15} />
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px' }}>
+                        {profileSummary?.activeProgramSummary && (
+                          <div style={{ padding: '12px 14px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.25)' }}>
+                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#60a5fa', textTransform: 'uppercase' }}>Active Program</div>
+                            <div style={{ fontWeight: 700, marginTop: '4px' }}>{profileSummary.activeProgramSummary.title}</div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                              {profileSummary.activeProgramSummary.goal || 'Fitness'} • {profileSummary.activeProgramSummary.completedDaysCount ?? 0}/{profileSummary.activeProgramSummary.totalScheduledDays || (profileSummary.activeProgramSummary.durationWeeks * (profileSummary.activeProgramSummary.daysPerWeek || 4))} days done
+                            </div>
+                          </div>
+                        )}
+                        {profileSummary?.lastProgram && (
+                          <div style={{ padding: '12px 14px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.08)', border: '1px solid rgba(16, 185, 129, 0.25)' }}>
+                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#34d399', textTransform: 'uppercase' }}>Last Program</div>
+                            <div style={{ fontWeight: 700, marginTop: '4px' }}>{profileSummary.lastProgram.title}</div>
+                            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                              {profileSummary.lastProgram.goal || 'Fitness'} • {profileSummary.lastProgram.completionPercent != null ? `${profileSummary.lastProgram.completionPercent}% complete` : 'Completed'}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {profileSummary?.exerciseHistory?.length > 0 && (
+                        <div style={{ marginTop: '12px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                          {profileSummary.exerciseHistory.slice(0, 6).map((ex, i) => (
+                            <span key={ex._id || i} style={{ padding: '5px 10px', borderRadius: '8px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', fontSize: '0.78rem' }}>
+                              <strong>{ex.exerciseName}</strong> ({ex.setsCompleted || 0}×{ex.repsPerSet || '—'})
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Quick Action Hub */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', marginTop: '20px' }}>
@@ -374,21 +449,21 @@ const UserDashboard = () => {
                         3 sets of Push-ups, Bodyweight Squats, Romanian Deadlifts, and 45s Planks.
                       </p>
                       <button className="btn btn-outline btn-sm" onClick={() => navigate('/ai-trainer')}>
-                        Generate AI Plan
+                        Browse Certified Programs
                       </button>
                     </div>
 
                     <div className="glass-panel" style={{ padding: '20px', background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                        <span className="feature-tag" style={{ background: '#10b981', color: 'var(--text-primary)' }}>Nutrition Plan</span>
-                        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>AI Prescription</span>
+                        <span className="feature-tag" style={{ background: '#10b981', color: 'var(--text-primary)' }}>Nutrition Guide</span>
+                        <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Daily Retrospective</span>
                       </div>
-                      <h4>High-Protein Recovery Diet</h4>
+                      <h4>Balanced Recovery Diet Guidelines</h4>
                       <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', margin: '10px 0' }}>
-                        Target: 2,200 kcal | 160g Protein. Oats, lean chicken breast, eggs, and electrolytes.
+                        Track your meals, log Pakistani foods, and view daily energy intake vs expenditure.
                       </p>
-                      <button className="btn btn-outline btn-sm" onClick={() => navigate('/ai-trainer')}>
-                        View Nutrition Guide
+                      <button className="btn btn-outline btn-sm" onClick={() => navigate('/food-log')}>
+                        Open Food Log
                       </button>
                     </div>
                   </div>

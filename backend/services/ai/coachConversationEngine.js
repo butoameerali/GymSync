@@ -255,7 +255,7 @@ export const coachConversationEngine = {
    */
   processTurn({
     message = '',
-    assistantPersona = 'workout_coach',
+    assistantPersona = 'unified',
     userContext = {},
     history = [],
     currentPlan = null,
@@ -300,7 +300,40 @@ export const coachConversationEngine = {
     const athleteName = effectiveProfile.name || effectiveProfile.userName || 'Athlete';
 
     // =====================================================================
-    // DEDICATED AI NUTRITIONIST PERSONA ROUTING
+    // UNIFIED GYMSYNC AI PERSONA ROUTING (All-in-One: Workout, Nutrition & Gym Support)
+    // =====================================================================
+    if (assistantPersona === 'unified' || !assistantPersona) {
+      // 1. Gym Facilities & Operational Inquiries
+      const isGymInfoQuery = /\b(?:gym\s*(?:ki\s*)?(?:timing|timings|hours|time|schedule|open|close|branch|facility|facilities|equipment|machines?|rules)|gym\s*facilities|facilities|equipment|machines?|locker|shower|where\s*is\s*the\s*gym|gym\s*kahan\s*hai|gym\s*kab\s*khulta|gym\s*kab\s*band)\b/i.test(raw);
+      if (isGymInfoQuery) {
+        const gymName = userContext.subscribedGymName || effectiveProfile.subscribedGymName || 'GymSync Partner Gym';
+        const city = userContext.city || effectiveProfile.city || 'your area';
+        responseContent = `🏢 **Gym Information & Facilities — ${gymName}**\n\n- ⏰ **Operating Hours**: Monday – Saturday: 6:00 AM – 11:00 PM | Sunday: 8:00 AM – 8:00 PM\n- 🏋️ **Available Facilities**: Free weights & dumbbells, heavy-duty squat racks, cardio zone (treadmills, rowing machines), dedicated functional fitness turf, and locker & shower amenities.\n- 📍 **Location**: Serving members in **${city}**.\n- 👨‍🏫 **Trainers**: Certified fitness instructors on-floor for form correction and personal training guidance.\n\nNeed to submit a maintenance inquiry or speak to reception? You can type your request here or ask for a support ticket!`;
+        const suggestions = ['🏋️ Today\'s Workout', '🥗 Check Diet & Macros', '🎫 Request Support Ticket'];
+        structuredAction.type = 'GYM_INFO';
+        structuredAction.suggestions = suggestions;
+        structuredAction.explanation = 'Provided gym branch and operational facilities information.';
+        return { role: 'assistant', content: responseContent, suggestions, structuredAction };
+      }
+
+      // 2. Greeting for unified GymSync AI
+      const isPureGreeting = !raw ||
+        /^(?:hi|hello|hey|salam|assalam\s*o\s*alaikum|start)[!.\s]*$/i.test(raw) ||
+        (/^(?:hi|hello|hey|salam)\s+(?:there|coach|ai|gymsync|buddy)[!.\s]*$/i.test(raw));
+
+      if (isPureGreeting) {
+        responseContent = `Hi **${athleteName}**! 👋 I'm **GymSync AI**.\n\nI can assist you with your personalized workout routines, nutrition & macros, gym facilities, and support requests. What would you like to focus on today?`;
+        const suggestions = ['🏋️ Today\'s Workout', '🥗 Check Diet & Macros', '⚡ Build Workout Plan', '🏢 Gym Info & Support'];
+        structuredAction.type = 'GREETING';
+        structuredAction.persona = 'unified';
+        structuredAction.suggestions = suggestions;
+        structuredAction.explanation = 'Concise GymSync AI greeting.';
+        return { role: 'assistant', content: responseContent, suggestions, structuredAction };
+      }
+    }
+
+    // =====================================================================
+    // DEDICATED AI NUTRITIONIST PERSONA ROUTING (Legacy backward compatibility)
     // =====================================================================
     if (assistantPersona === 'nutritionist') {
       // 1. If user asks workout/exercise training questions, refer to AI Workout Coach
@@ -2018,10 +2051,10 @@ ${session.cooldown.cooldownExercises.map(c => `• **${c.name}** — ${c.duratio
       text.startsWith('hi ') || text.startsWith('hello ') || text.startsWith('hey ') || (history || []).length === 0;
 
     if (isGreeting) {
-      const suggestions = ['🏋️ Build Workout Plan', '⚡ Today\'s Workout', '🥗 Open AI Nutritionist', '📊 View My Progress'];
-      responseContent = `Hi **${athleteName}**! 👋 What are we training today?
+      const suggestions = ['🏋️ Build Workout Plan', '⚡ Today\'s Workout', '🥗 Check Diet & Macros', '📊 View My Progress'];
+      responseContent = `Hi **${athleteName}**! 👋 What are we working on today?
 
-I can design your customized workout program, adapt today's exercises, or check your recovery.`;
+I can design your customized workout program, adapt today's exercises, calculate macros, or assist with gym support.`;
       structuredAction.type = 'GREETING';
       structuredAction.explanation = 'Concise greeting.';
       structuredAction.suggestions = suggestions;
@@ -2029,8 +2062,8 @@ I can design your customized workout program, adapt today's exercises, or check 
     }
 
     // Smart conversational guidance
-    const suggestions = ['🏋️ Build Workout Plan', '⚡ Today\'s Workout', '🥗 Open AI Nutritionist', '💬 Ask a Question'];
-    responseContent = `I'm here to coach your training, splits, and workout routines.
+    const suggestions = ['🏋️ Build Workout Plan', '⚡ Today\'s Workout', '🥗 Check Diet & Macros', '🏢 Gym Support'];
+    responseContent = `I'm here to assist with your workout routines, nutrition guidance, and gym support.
 What would you like to work on today?`;
     structuredAction.type = 'GUIDANCE';
     structuredAction.explanation = 'Concise actionable guidance.';

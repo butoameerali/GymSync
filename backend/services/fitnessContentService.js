@@ -2,6 +2,7 @@ import PreMadePlan from '../models/PreMadePlan.js';
 import Article from '../models/Article.js';
 import Exercise from '../models/Exercise.js';
 import { expandTemplateWeeks } from './weightLoss/weightLossTemplates.js';
+import { escapeRegex } from '../utils/validation.js';
 
 /**
  * fitnessContentService
@@ -9,9 +10,6 @@ import { expandTemplateWeeks } from './weightLoss/weightLossTemplates.js';
  * workout programs, diet templates, and educational articles to the AI Trainer (Qwen)
  * and trainee catalogues.
  */
-
-// Helper to escape regex special characters
-const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
  * 1. Find relevant published workout programs
@@ -54,9 +52,9 @@ export const findRelevantPrograms = async ({
 
     if (query && query.trim()) {
       const qClean = query.trim();
-      const stopWords = /^(the|and|for|with|this|that|from|have|what|when|where|which|who|whom|whose|why|how|all|any|both|each|few|more|most|other|some|such|than|too|very|can|will|just|should|now|kal|aaj|hai|hain|mujhe|chahiye|mera|meri|karo|batao|bata|dena|karna|mein|par|koi|acha|kuch|give|need|want)$/i;
+      const stopWords = /^(the|and|for|with|this|that|from|have|what|when|where|which|who|whom|whose|why|how|all|any|both|each|few|more|most|other|some|such|than|too|very|can|will|just|should|now|kal|aaj|hai|hain|mujhe|chahiye|mera|meri|karo|batao|bata|dena|karna|mein|par|koi|acha|kuch|give|need|want|find|search|look|looking|recommend|suggest|please|help|assist|program|programs|fitness|workout|workouts|routine|plan|plans|trainer|available|make|build|create)$/i;
       const words = qClean.split(/[\s,?.!]+/).filter(w => w.length >= 3 && !stopWords.test(w));
-      
+
       const queryOrBranches = [
         { title: new RegExp(escapeRegex(qClean), 'i') },
         { description: new RegExp(escapeRegex(qClean), 'i') }

@@ -101,7 +101,11 @@ export const fetchAllPosts = async () => {
   return mongoPosts;
 };
 
-export const insertPost = async ({ authorId, authorName, authorRole, content, mediaUrl, gymId, gymName, isGymPost, postType }) => {
+export const insertPost = async ({ authorId, authorName, authorRole, title, tags, locationTag, content, mediaUrl, gymId, gymName, isGymPost, postType }) => {
+  const normalizedTags = Array.isArray(tags)
+    ? tags.map(t => String(t).trim()).filter(Boolean)
+    : (typeof tags === 'string' ? tags.split(',').map(t => t.trim()).filter(Boolean) : []);
+
   // Always save to MongoDB (authoritative primary store)
   const post = new Post({
     author: authorId,
@@ -111,6 +115,9 @@ export const insertPost = async ({ authorId, authorName, authorRole, content, me
     gymName: gymName || '',
     isGymPost: Boolean(isGymPost || gymId),
     postType: postType || 'announcement',
+    title: title ? String(title).trim() : '',
+    tags: normalizedTags,
+    locationTag: locationTag ? String(locationTag).trim() : '',
     content: content || '',
     mediaUrl: mediaUrl || '',
     likes: [],

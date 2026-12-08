@@ -1,0 +1,409 @@
+import User from '../models/User.js';
+import Gym from '../models/Gym.js';
+import Post from '../models/Post.js';
+import PreMadePlan from '../models/PreMadePlan.js';
+import { escapeRegex } from '../utils/validation.js';
+import { sanitizePublicProfile } from '../services/ai/workoutBuddyFinder.js';
+
+const DEFAULT_TRAINING_TAGS = [
+  { label: 'Cardio', category: 'training' },
+  { label: 'Strength', category: 'training' },
+  { label: 'Weight Loss', category: 'training' },
+  { label: 'HIIT', category: 'training' },
+  { label: 'Yoga', category: 'training' },
+  { label: 'Muscle Gain', category: 'training' },
+  { label: 'Beginner', category: 'training' },
+  { label: 'Home Workout', category: 'training' }
+];
+
+const DEFAULT_AREA_TAGS = [
+  { label: 'Lines Area', category: 'location' },
+  { label: 'Clifton', category: 'location' },
+  { label: 'Gulshan', category: 'location' },
+  { label: 'DHA', category: 'location' },
+  { label: 'Saddar', category: 'location' },
+  { label: 'Johar', category: 'location' }
+];
+
+/**
+ * @desc    Unified Global Search across Users, Gyms, Posts, and Programs with tag & popup filters
+ * @route   GET /api/search?q=...&type=all|users|gyms|posts|programs&limit=20
+ * @access  Public (respects privacy & moderation flags)
+ */
+export const globalSearch = async (req, res) => {
+  try {
+    const rawQuery = String(req.query.q || req.query.query || '').trim();
+    const type = String(req.query.type || 'all').toLowerCase();
+    const limit = Math.max(1, Math.min(50, parseInt(req.query.limit, 10) || 20));
+
+    // Optional structured filters from Filter Modal & Tag chips
+    const tagFilter = String(req.query.tag || req.query.trainingType || '').trim();
+    const areaFilter = String(req.query.area || req.query.location || '').trim();
+    const genderAccess = String(req.query.genderAccess || '').toLowerCase(); // 'women' | 'coed' | ''
+    const femaleTrainer = String(req.query.femaleTrainer || '').toLowerCase() === 'true';
+    const hasTrainer = String(req.query.hasTrainer || '').toLowerCase() === 'true';
+    const minPrice = req.query.minPrice !== undefined && req.query.minPrice !== '' ? Number(req.query.minPrice) : null;
+    const maxPrice = req.query.maxPrice !== undefined && req.query.maxPrice !== '' ? Number(req.query.maxPrice) : null;
+    const postTypeFilter = String(req.query.postType || '').trim();
+    const difficultyFilter = String(req.query.difficulty || '').trim();
+    const roleFilter = String(req.query.role || '').trim();
+
+    const hasActiveFilters = Boolean(
+      tagFilter ||
+      areaFilter ||
+      genderAccess ||
+      femaleTrainer ||
+      hasTrainer ||
+      (Number.isFinite(minPrice) && minPrice >= 0) ||
+      (Number.isFinite(maxPrice) && maxPrice > 0) ||
+      postTypeFilter ||
+      difficultyFilter ||
+      roleFilter
+    );
+
+    // Build dynamic tag suggestions from live Gyms/Posts/Programs + defaults
+    const buildSuggestedTags = async (qStr) => {
+      const seen = new Set();
+      const collected = [];
+      const addTag = (label, category) => {
+        const clean = String(label || '').trim();
+        if (!clean || clean.length > 32) return;
+        const key = clean.toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        collected.push({ label: clean, category });
+      };
+
+      try {
+        const [recentPosts, liveGyms] = await Promise.all([
+          Post.find({ isModerated: { $ne: true } })
+            .select('tags locationTag postType')
+            .sort({ createdAt: -1 })
+            .limit(40)
+            .lean(),
+          Gym.find({ approvalStatus: 'Approved', isOnline: true, subscriptionPaid: true })
+            .select('city location facilities')
+            .limit(40)
+            .lean()
+        ]);
+
+        recentPosts.forEach(p => {
+          (p.tags || []).forEach(t => addTag(t, 'tag'));
+          if (p.locationTag) addTag(p.locationTag, 'location');
+        });
+        liveGyms.forEach(g => {
+          if (g.city) addTag(g.city, 'location');
+          if (g.location && g.location !== 'Location Pending') addTag(g.location, 'location');
+          (g.facilities || []).forEach(f => addTag(f, 'training'));
+        });
+      } catch {
+        // Fallback silently to default tags
+      }
+
+      DEFAULT_TRAINING_TAGS.forEach(t => addTag(t.label, t.category));
+      DEFAULT_AREA_TAGS.forEach(t => addTag(t.label, t.category));
+
+      if (!qStr) return collected.slice(0, 14);
+      const qLow = qStr.toLowerCase();
+      return collected
+        .filter(t => t.label.toLowerCase().includes(qLow))
+        .slice(0, 12);
+    };
+
+    const suggestedTags = await buildSuggestedTags(rawQuery);
+
+    if (!rawQuery && !hasActiveFilters) {
+      return res.json({
+        query: '',
+        users: [],
+        gyms: [],
+        posts: [],
+        programs: [],
+        suggestedTags,
+        totalCount: 0
+      });
+    }
+
+    const rx = rawQuery ? new RegExp(escapeRegex(rawQuery), 'i') : null;
+    const tagRx = tagFilter ? new RegExp(escapeRegex(tagFilter), 'i') : null;
+    const areaRx = areaFilter ? new RegExp(escapeRegex(areaFilter), 'i') : null;
+
+    const shouldSearch = (target) => type === 'all' || type === target;
+
+    // ── Users Query ────────────────────────────────────────────────────────
+    const userFilter = {
+      isDeleted: { $ne: true },
+      isBanned: { $ne: true },
+      isDeactivated: { $ne: true },
+      accountStatus: { $nin: ['Suspended', 'Deactivated', 'Deleted'] },
+      'privacySettings.isProfilePublic': { $ne: false }
+    };
+    if (rx) {
+      userFilter.$or = [
+        { name: rx },
+        { username: rx },
+        { city: rx },
+        { fitnessGoal: rx },
+        { bio: rx }
+      ];
+    }
+    if (areaRx) {
+      userFilter.city = areaRx;
+    }
+    if (tagRx) {
+      userFilter.$and = userFilter.$and || [];
+      userFilter.$and.push({
+        $or: [{ fitnessGoal: tagRx }, { bio: tagRx }, { city: tagRx }]
+      });
+    }
+    if (roleFilter) {
+      userFilter.role = new RegExp(`^${escapeRegex(roleFilter)}$`, 'i');
+    }
+
+    // ── Gyms Query ─────────────────────────────────────────────────────────
+    const gymFilter = {
+      approvalStatus: 'Approved',
+      isOnline: true,
+      subscriptionPaid: true
+    };
+    const gymAnd = [];
+    if (rx) {
+      gymAnd.push({
+        $or: [
+          { name: rx },
+          { branchName: rx },
+          { location: rx },
+          { city: rx },
+          { address: rx },
+          { description: rx },
+          { facilities: rx }
+        ]
+      });
+    }
+    if (areaRx) {
+      gymAnd.push({
+        $or: [{ location: areaRx }, { address: areaRx }, { city: areaRx }, { branchName: areaRx }]
+      });
+    }
+    if (tagRx) {
+      gymAnd.push({
+        $or: [
+          { facilities: tagRx },
+          { description: tagRx },
+          { location: tagRx },
+          { city: tagRx },
+          { 'equipmentStatus.category': tagRx },
+          { 'equipmentStatus.name': tagRx }
+        ]
+      });
+    }
+    if (genderAccess === 'women') {
+      gymAnd.push({
+        $or: [
+          { femaleFriendly: true },
+          { femaleTrainerAvailable: true },
+          { ladiesHours: { $nin: ['', null] } },
+          { name: /ladies|women|female/i },
+          { description: /ladies|women|female/i }
+        ]
+      });
+    } else if (genderAccess === 'coed') {
+      gymAnd.push({
+        name: { $not: /ladies\s*only|women\s*only|female\s*only/i },
+        description: { $not: /ladies\s*only|women\s*only|female\s*only/i }
+      });
+    }
+    if (femaleTrainer) {
+      gymAnd.push({ femaleTrainerAvailable: true });
+    }
+    if (hasTrainer) {
+      gymAnd.push({
+        $or: [
+          { trainerIncluded: true },
+          { 'trainerPolicy.guidanceTrainer': true },
+          { 'trainerPolicy.personalTrainer': true }
+        ]
+      });
+    }
+    if (Number.isFinite(minPrice) && minPrice >= 0) {
+      gymAnd.push({ monthlyFee: { $gte: minPrice } });
+    }
+    if (Number.isFinite(maxPrice) && maxPrice > 0) {
+      gymAnd.push({ monthlyFee: { $lte: maxPrice } });
+    }
+    if (gymAnd.length > 0) {
+      gymFilter.$and = gymAnd;
+    }
+
+    // ── Posts Query ────────────────────────────────────────────────────────
+    const postFilter = {
+      isModerated: { $ne: true },
+      approvalStatus: { $in: ['published', 'approved', null] }
+    };
+    const postAnd = [];
+    if (rx) {
+      postAnd.push({
+        $or: [
+          { title: rx },
+          { content: rx },
+          { tags: rx },
+          { locationTag: rx },
+          { authorName: rx },
+          { gymName: rx },
+          { postType: rx }
+        ]
+      });
+    }
+    if (tagRx) {
+      postAnd.push({
+        $or: [{ tags: tagRx }, { postType: tagRx }, { locationTag: tagRx }, { title: tagRx }, { content: tagRx }]
+      });
+    }
+    if (areaRx) {
+      postAnd.push({
+        $or: [{ locationTag: areaRx }, { gymName: areaRx }, { content: areaRx }]
+      });
+    }
+    if (postTypeFilter) {
+      postAnd.push({ postType: new RegExp(`^${escapeRegex(postTypeFilter)}$`, 'i') });
+    }
+    if (postAnd.length > 0) {
+      postFilter.$and = postAnd;
+    }
+
+    // ── Programs Query ─────────────────────────────────────────────────────
+    const programFilter = {
+      status: 'published',
+      type: { $in: ['Workout', 'workout'] }
+    };
+    const progAnd = [];
+    if (rx) {
+      progAnd.push({
+        $or: [
+          { title: rx },
+          { goal: rx },
+          { category: rx },
+          { description: rx },
+          { createdBy: rx },
+          { tags: rx },
+          { sportTags: rx }
+        ]
+      });
+    }
+    if (tagRx) {
+      progAnd.push({
+        $or: [{ tags: tagRx }, { sportTags: tagRx }, { goal: tagRx }, { category: tagRx }, { title: tagRx }]
+      });
+    }
+    if (difficultyFilter) {
+      progAnd.push({ difficulty: new RegExp(`^${escapeRegex(difficultyFilter)}$`, 'i') });
+    }
+    if (progAnd.length > 0) {
+      programFilter.$and = progAnd;
+    }
+
+    const [usersRaw, gymsRaw, postsRaw, programsRaw] = await Promise.all([
+      shouldSearch('users')
+        ? User.find(userFilter)
+            .select('_id name username role profilePic city subscribedGymName fitnessGoal bio privacySettings')
+            .limit(limit)
+            .lean()
+        : Promise.resolve([]),
+
+      shouldSearch('gyms')
+        ? Gym.find(gymFilter)
+            .select('_id name branchName location address city coordinates monthlyFee rating equipmentImages facilities trainerIncluded trainerPolicy femaleFriendly femaleTrainerAvailable ladiesHours')
+            .limit(limit)
+            .lean()
+        : Promise.resolve([]),
+
+      shouldSearch('posts')
+        ? Post.find(postFilter)
+            .select('_id title tags locationTag authorName authorRole gymName postType content mediaUrl likes comments createdAt')
+            .sort({ createdAt: -1 })
+            .limit(limit)
+            .lean()
+        : Promise.resolve([]),
+
+      shouldSearch('programs')
+        ? PreMadePlan.find(programFilter)
+            .select('_id title goal category difficulty durationWeeks daysPerWeek equipmentTrack createdBy description tags sportTags')
+            .sort({ createdAt: -1 })
+            .limit(limit)
+            .lean()
+        : Promise.resolve([])
+    ]);
+
+    const users = usersRaw.map(u => {
+      const safe = sanitizePublicProfile(u);
+      safe.role = u.role || 'User';
+      if (u.privacySettings?.showGymMembership === false) {
+        delete safe.subscribedGymName;
+      }
+      return safe;
+    });
+
+    const gyms = gymsRaw.map(g => ({
+      _id: g._id,
+      id: g._id,
+      name: g.name,
+      branchName: g.branchName || g.name,
+      location: g.location || g.address || g.city,
+      city: g.city || '',
+      coordinates: g.coordinates || null,
+      monthlyFee: Number(g.monthlyFee) || 0,
+      rating: g.rating || 0,
+      trainerIncluded: Boolean(g.trainerIncluded || g.trainerPolicy?.guidanceTrainer || g.trainerPolicy?.personalTrainer),
+      femaleFriendly: Boolean(g.femaleFriendly),
+      femaleTrainerAvailable: Boolean(g.femaleTrainerAvailable),
+      ladiesHours: g.ladiesHours || '',
+      facilities: Array.isArray(g.facilities) ? g.facilities : [],
+      image: Array.isArray(g.equipmentImages) && g.equipmentImages.length > 0 ? g.equipmentImages[0] : null
+    }));
+
+    const posts = postsRaw.map(p => ({
+      _id: p._id,
+      id: p._id,
+      title: p.title || '',
+      tags: Array.isArray(p.tags) ? p.tags : [],
+      locationTag: p.locationTag || '',
+      authorName: p.authorName || 'Member',
+      authorRole: p.authorRole || 'User',
+      gymName: p.gymName || '',
+      postType: p.postType || 'announcement',
+      content: p.content || '',
+      mediaUrl: p.mediaUrl || null,
+      likesCount: Array.isArray(p.likes) ? p.likes.length : 0,
+      commentsCount: Array.isArray(p.comments) ? p.comments.length : 0,
+      createdAt: p.createdAt
+    }));
+
+    const programs = programsRaw.map(p => ({
+      _id: p._id,
+      id: p._id,
+      title: p.title,
+      goal: p.goal || p.category || 'Fitness',
+      category: p.category || p.goal || 'Fitness',
+      difficulty: p.difficulty || 'Beginner',
+      durationWeeks: p.durationWeeks || 4,
+      daysPerWeek: p.daysPerWeek || 4,
+      equipmentTrack: p.equipmentTrack || 'Full Gym',
+      tags: Array.isArray(p.tags) ? p.tags : [],
+      createdBy: p.createdBy || 'Certified Fitness Instructor',
+      description: p.description || ''
+    }));
+
+    return res.json({
+      query: rawQuery,
+      users,
+      gyms,
+      posts,
+      programs,
+      suggestedTags,
+      totalCount: users.length + gyms.length + posts.length + programs.length
+    });
+  } catch (error) {
+    console.error('globalSearch error:', error);
+    return res.status(500).json({ message: 'Failed to execute global search' });
+  }
+};

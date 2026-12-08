@@ -1,5 +1,18 @@
 import React from 'react';
-import { Camera, CheckCircle, FileText, Video } from 'lucide-react';
+import {
+  Camera,
+  CheckCircle,
+  FileText,
+  Video,
+  AlertTriangle,
+  Wind,
+  Zap,
+  Repeat,
+  ShieldAlert,
+  ArrowUpRight,
+  ArrowDownRight,
+  Layers
+} from 'lucide-react';
 import AIDetectorContainer from '../../ai-detectors/AIDetectorContainer';
 import MedicalDisclaimer from '../../components/common/MedicalDisclaimer';
 
@@ -598,6 +611,215 @@ const ExerciseDetailView = ({
             </div>
           </div>
         )}
+
+        {/* ── 21-POINT COMPREHENSIVE EXERCISE ANATOMY & TUTORIAL BREAKDOWN ── */}
+        <div style={{ marginTop: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+
+          {/* Movement, Force, Joints, & Aliases Grid */}
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: '12px'
+            }}
+          >
+            <div style={{ background: 'var(--card-bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                Movement Pattern &amp; Force
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
+                <Zap size={16} color="#f59e0b" />
+                <strong style={{ fontSize: '0.92rem', color: 'var(--text-primary)' }}>
+                  {currentExercise.movementPattern || (Array.isArray(currentExercise.movementPatterns) && currentExercise.movementPatterns[0]) || 'Dynamic Movement'}
+                  {' '}({currentExercise.forceType || 'Dynamic'})
+                </strong>
+              </div>
+            </div>
+
+            <div style={{ background: 'var(--card-bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
+              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                Joints Involved
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
+                <Layers size={16} color="#60a5fa" />
+                <strong style={{ fontSize: '0.92rem', color: 'var(--text-primary)' }}>
+                  {Array.isArray(currentExercise.jointsInvolved) && currentExercise.jointsInvolved.length > 0
+                    ? currentExercise.jointsInvolved.join(', ')
+                    : 'Major Functional Joints'}
+                </strong>
+              </div>
+            </div>
+
+            {Array.isArray(currentExercise.aliases) && currentExercise.aliases.length > 0 && (
+              <div style={{ background: 'var(--card-bg-light)', padding: '14px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  Alternative Names
+                </span>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginTop: '4px' }}>
+                  {currentExercise.aliases.join(', ')}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Setup Instructions */}
+          {currentExercise.setup && (
+            <div style={{ background: 'rgba(59, 130, 246, 0.06)', padding: '16px', borderRadius: '10px', border: '1px solid rgba(59, 130, 246, 0.2)' }}>
+              <h5 style={{ margin: '0 0 6px 0', color: '#60a5fa', fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                📌 Setup &amp; Stance
+              </h5>
+              <p style={{ margin: 0, fontSize: '0.9rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
+                {currentExercise.setup}
+              </p>
+            </div>
+          )}
+
+          {/* Step-by-Step Execution Steps */}
+          {Array.isArray(currentExercise.executionSteps) && currentExercise.executionSteps.length > 0 && (
+            <div style={{ background: 'var(--card-bg-light)', padding: '18px', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+              <h5 style={{ margin: '0 0 12px 0', color: 'var(--text-primary)', fontSize: '0.98rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <CheckCircle size={18} color="#10b981" /> Step-by-Step Execution Guide
+              </h5>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {currentExercise.executionSteps.map((step, idx) => (
+                  <div key={idx} style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
+                    <span
+                      style={{
+                        background: 'rgba(16, 185, 129, 0.15)',
+                        color: '#10b981',
+                        width: '24px',
+                        height: '24px',
+                        borderRadius: '50%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        flexShrink: 0,
+                        marginTop: '2px'
+                      }}
+                    >
+                      {idx + 1}
+                    </span>
+                    <span style={{ fontSize: '0.9rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
+                      {step.replace(/^[0-9]+[\.\)]\s*/, '')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Breathing Pattern */}
+          {(currentExercise.breathingPattern || currentExercise.breathing) && (
+            <div style={{ background: 'rgba(6, 182, 212, 0.08)', padding: '14px 16px', borderRadius: '10px', border: '1px solid rgba(6, 182, 212, 0.25)', display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{ background: 'rgba(6, 182, 212, 0.2)', padding: '8px', borderRadius: '50%', color: '#06b6d4', flexShrink: 0 }}>
+                <Wind size={20} />
+              </div>
+              <div>
+                <strong style={{ fontSize: '0.85rem', color: '#06b6d4', display: 'block' }}>
+                  Breathing Pattern
+                </strong>
+                <span style={{ fontSize: '0.88rem', color: 'var(--text-primary)', lineHeight: 1.4 }}>
+                  {currentExercise.breathingPattern || currentExercise.breathing}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Form Cues & Common Mistakes Grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px' }}>
+            {/* Form Cues */}
+            {Array.isArray(currentExercise.coachingCues || currentExercise.formCues) && (currentExercise.coachingCues || currentExercise.formCues).length > 0 && (
+              <div style={{ background: 'var(--card-bg-light)', padding: '16px', borderRadius: '10px', border: '1px solid var(--card-border)' }}>
+                <h5 style={{ margin: '0 0 10px 0', color: '#10b981', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  💡 Key Form Cues
+                </h5>
+                <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                  {(currentExercise.coachingCues || currentExercise.formCues).map((cue, cIdx) => (
+                    <li key={cIdx}>{cue}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Common Mistakes */}
+            {Array.isArray(currentExercise.commonMistakes) && currentExercise.commonMistakes.length > 0 && (
+              <div style={{ background: 'rgba(239, 68, 68, 0.06)', padding: '16px', borderRadius: '10px', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                <h5 style={{ margin: '0 0 10px 0', color: '#f87171', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <AlertTriangle size={16} /> Common Mistakes to Avoid
+                </h5>
+                <ul style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                  {currentExercise.commonMistakes.map((mis, mIdx) => (
+                    <li key={mIdx}>{mis}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {/* Safety / Injury Notes */}
+          {Array.isArray(currentExercise.safetyNotes || currentExercise.precautions) && (currentExercise.safetyNotes || currentExercise.precautions).length > 0 && (
+            <div style={{ background: 'rgba(245, 158, 11, 0.08)', padding: '14px 16px', borderRadius: '10px', border: '1px solid rgba(245, 158, 11, 0.25)', display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+              <ShieldAlert size={20} color="#f59e0b" style={{ flexShrink: 0, marginTop: '2px' }} />
+              <div>
+                <strong style={{ fontSize: '0.85rem', color: '#f59e0b', display: 'block', marginBottom: '4px' }}>
+                  Safety &amp; Injury Prevention Notes
+                </strong>
+                <ul style={{ margin: 0, paddingLeft: '16px', fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                  {(currentExercise.safetyNotes || currentExercise.precautions).map((note, nIdx) => (
+                    <li key={nIdx}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {/* Variations & Alternatives */}
+          <div style={{ background: 'var(--card-bg-light)', padding: '16px', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+            <h5 style={{ margin: '0 0 12px 0', color: 'var(--text-primary)', fontSize: '0.92rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Repeat size={16} color="var(--primary-accent)" /> Exercise Progressions &amp; Alternatives
+            </h5>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+              {/* Easier Variation */}
+              <div style={{ background: 'var(--card-bg)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--card-border)' }}>
+                <span style={{ fontSize: '0.72rem', color: '#10b981', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <ArrowDownRight size={13} /> Easier Variation (Regression)
+                </span>
+                <span style={{ fontSize: '0.84rem', color: 'var(--text-primary)', display: 'block', marginTop: '4px' }}>
+                  {Array.isArray(currentExercise.easierVariation || currentExercise.regressions)
+                    ? (currentExercise.easierVariation || currentExercise.regressions).join(', ')
+                    : 'Light weight or wall assisted'}
+                </span>
+              </div>
+
+              {/* Harder Variation */}
+              <div style={{ background: 'var(--card-bg)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--card-border)' }}>
+                <span style={{ fontSize: '0.72rem', color: '#f59e0b', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <ArrowUpRight size={13} /> Harder Variation (Progression)
+                </span>
+                <span style={{ fontSize: '0.84rem', color: 'var(--text-primary)', display: 'block', marginTop: '4px' }}>
+                  {Array.isArray(currentExercise.harderVariation || currentExercise.progressions)
+                    ? (currentExercise.harderVariation || currentExercise.progressions).join(', ')
+                    : 'Weighted or tempo pause reps'}
+                </span>
+              </div>
+
+              {/* Alternative Exercise */}
+              <div style={{ background: 'var(--card-bg)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--card-border)' }}>
+                <span style={{ fontSize: '0.72rem', color: '#60a5fa', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Repeat size={13} /> Alternative Exercises
+                </span>
+                <span style={{ fontSize: '0.84rem', color: 'var(--text-primary)', display: 'block', marginTop: '4px' }}>
+                  {Array.isArray(currentExercise.alternativeExercise || currentExercise.alternatives)
+                    ? (currentExercise.alternativeExercise || currentExercise.alternatives).join(', ')
+                    : 'Equivalent compound or dumbbell variation'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+        </div>
 
         {/* PROGRESSIVE SETS LOGGING SECTION */}
         {isAssigned && (

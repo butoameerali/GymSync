@@ -26,11 +26,11 @@ import foodLogService from './foodLogService';
 const PAGE_SIZE = 9; // 9 items per page (Google-style fast pagination)
 
 const MEAL_SLOT_OPTIONS = [
-  { id: 'all', label: 'Sab Khane (All Meal Times)', icon: '🍽️', urdu: 'تمام اوقات' },
-  { id: 'breakfast', label: 'Subah Ka Nashta (Breakfast)', icon: '🌅', urdu: 'صبح کا ناشتہ' },
-  { id: 'lunch', label: 'Dopahar Ka Khana (Lunch)', icon: '☀️', urdu: 'دوپہر کا کھانا' },
-  { id: 'snack', label: 'Sham Ka Khana / Snacks', icon: '☕', urdu: 'شام کا کھانا و اسنیکس' },
-  { id: 'dinner', label: 'Raat Ka Khana (Dinner)', icon: '🌙', urdu: 'رات کا کھانا' }
+  { id: 'all', label: 'All Meal Times', icon: '🍽️' },
+  { id: 'breakfast', label: 'Breakfast', icon: '🌅' },
+  { id: 'lunch', label: 'Lunch', icon: '☀️' },
+  { id: 'snack', label: 'Evening Snack', icon: '☕' },
+  { id: 'dinner', label: 'Dinner', icon: '🌙' }
 ];
 
 const HEALTH_GOAL_OPTIONS = [
@@ -133,9 +133,9 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
     if (!slots || slots.length === 0) return null;
 
     const slotMap = {
-      breakfast: { label: 'Nashta', icon: '🌅', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.12)' },
+      breakfast: { label: 'Breakfast', icon: '🌅', color: '#f59e0b', bg: 'rgba(245, 158, 11, 0.12)' },
       lunch: { label: 'Lunch', icon: '☀️', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.12)' },
-      snack: { label: 'Sham Ka Khana', icon: '☕', color: '#a855f7', bg: 'rgba(168, 85, 247, 0.12)' },
+      snack: { label: 'Snack', icon: '☕', color: '#a855f7', bg: 'rgba(168, 85, 247, 0.12)' },
       dinner: { label: 'Dinner', icon: '🌙', color: '#6366f1', bg: 'rgba(99, 102, 241, 0.12)' }
     };
 
@@ -742,7 +742,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                 marginLeft: '4px'
               }}
             >
-              <RotateCcw size={12} /> Saaf Karein (Clear All)
+              <RotateCcw size={12} /> Clear All
             </button>
           </div>
         )}
@@ -796,10 +796,10 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
               </button>
             </div>
 
-            {/* 1. Khane Ka Waqt (Meal Time): Breakfast, Lunch, Sham Ka Khana, Dinner */}
+            {/* 1. Meal Timing Filter */}
             <div>
               <span style={{ fontSize: '0.85rem', color: '#38bdf8', fontWeight: 800, display: 'block', marginBottom: '8px' }}>
-                🕒 Khane Ka Waqt (Meal Timing):
+                🕒 Meal Timing:
               </span>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(1, 1fr)', gap: '6px' }}>
                 {MEAL_SLOT_OPTIONS.map((slot) => {
@@ -829,7 +829,6 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                         <span>{slot.label}</span>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '0.78rem', color: '#94a3b8', direction: 'rtl' }}>{slot.urdu}</span>
                         {isSelected && <Check size={16} color="#10b981" />}
                       </div>
                     </button>
@@ -838,10 +837,10 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
               </div>
             </div>
 
-            {/* 2. Fitness & Sehat (Health Focus) */}
+            {/* 2. Fitness & Health Preference */}
             <div>
               <span style={{ fontSize: '0.85rem', color: '#10b981', fontWeight: 800, display: 'block', marginBottom: '8px' }}>
-                💪 Sehat & Fitness Preference:
+                💪 Health &amp; Fitness Goal:
               </span>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(1, 1fr)', gap: '6px' }}>
                 {HEALTH_GOAL_OPTIONS.map((goal) => {
@@ -878,7 +877,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
             {/* 3. Category Filter */}
             <div>
               <span style={{ fontSize: '0.85rem', color: '#c084fc', fontWeight: 800, display: 'block', marginBottom: '8px' }}>
-                🍲 Khane Ki Category:
+                🍲 Food Category:
               </span>
               <select
                 value={selectedCategory}
@@ -919,7 +918,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                   cursor: 'pointer'
                 }}
               >
-                Reset (Saaf Karein)
+                Reset Filters
               </button>
               <button
                 type="button"
@@ -936,7 +935,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                   cursor: 'pointer'
                 }}
               >
-                Dishes Dekhein ({totalItems})
+                View Dishes ({totalItems})
               </button>
             </div>
           </div>
@@ -956,20 +955,20 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
         {/* Count & Info */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-            Kul {totalItems} dishes daryaft huin (Showing page {currentPage} of {totalPages})
+            Found {totalItems} dishes (Showing page {currentPage} of {totalPages})
           </span>
           <span style={{ fontSize: '0.75rem', color: '#10b981', fontWeight: 600 }}>
-            💪 Top Gym & Healthy Dishes Priority Mode
+            💪 Top Gym &amp; Healthy Dishes Priority Mode
           </span>
         </div>
 
         {isLoading ? (
           <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
-            Dishes load ho rahi hain...
+            Loading dishes...
           </div>
         ) : displayedFoods.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
-            Koi dish nahi mili. Search ya filter reset karein.
+            No dishes found. Please adjust your search or reset filters.
           </div>
         ) : viewMode === 'table' ? (
           /* Table View (Actions column removed, Recipe & Info button only!) */
@@ -977,12 +976,12 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.85rem' }}>
               <thead>
                 <tr style={{ borderBottom: '2px solid var(--card-border)', color: 'var(--text-secondary)' }}>
-                  <th style={{ padding: '12px 14px' }}>Dish Ka Naam & Category</th>
-                  <th style={{ padding: '12px 10px' }}>Khane Ka Waqt (Timing)</th>
+                  <th style={{ padding: '12px 14px' }}>Dish Name &amp; Category</th>
+                  <th style={{ padding: '12px 10px' }}>Meal Timing</th>
                   <th style={{ padding: '12px 10px' }}>Qty Per Plate</th>
-                  <th style={{ padding: '12px 10px' }}>Kcal & Macros</th>
-                  <th style={{ padding: '12px 10px' }}>Kon Log Kha Sakte Hain</th>
-                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Recipe & Tafseelat</th>
+                  <th style={{ padding: '12px 10px' }}>Kcal &amp; Macros</th>
+                  <th style={{ padding: '12px 10px' }}>Dietary Suitability</th>
+                  <th style={{ padding: '12px 14px', textAlign: 'right' }}>Recipe &amp; Details</th>
                 </tr>
               </thead>
               <tbody>
@@ -1345,7 +1344,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                 gap: '4px'
               }}
             >
-              <ChevronLeft size={16} /> Pehla (Prev)
+              <ChevronLeft size={16} /> Previous
             </button>
 
             {/* Page number buttons */}
@@ -1402,7 +1401,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                 gap: '4px'
               }}
             >
-              Agla (Next) <ChevronRight size={16} />
+              Next <ChevronRight size={16} />
             </button>
           </div>
         )}

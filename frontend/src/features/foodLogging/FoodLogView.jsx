@@ -1548,7 +1548,7 @@ export const FoodLogView = ({ onLogUpdated }) => {
             {/* Section 2: Pakistani Food Categories Grid */}
             <div>
               <h5 style={{ margin: '0 0 10px', fontSize: '0.85rem', fontWeight: 700, color: '#38bdf8' }}>
-                🍲 Pakistani Food Category (Khana Type)
+                🍲 Food Category
               </h5>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: '8px' }}>
                 <button

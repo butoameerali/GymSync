@@ -31,64 +31,73 @@ const YourGym = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [isSubscribed, setIsSubscribed] = useState(() => Boolean(localStorage.getItem('gymsync_user_gym')));
+  const [isSubscribed, setIsSubscribed] = useState(() => 
+    Boolean(localStorage.getItem('gymsync_user_gym') || user?.subscribedGymName)
+  );
 
   useEffect(() => {
     let isMounted = true;
-    if (isSubscribed) {
-      const userName = user?.name || localStorage.getItem('gymsync_user_name');
-      
-      const timeoutId = setTimeout(() => {
-        if (isMounted) {
-          setError("Request timed out while fetching gym data.");
-          setLoading(false);
-        }
-      }, 10000);
+    const userName = user?.name || localStorage.getItem('gymsync_user_name');
+    const token = localStorage.getItem('gymsync_token');
 
-      const token = localStorage.getItem('gymsync_token');
-      fetch(`/api/gyms/my-gym-data/${encodeURIComponent(userName || '')}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      })
-        .then(async res => {
-          if (!res.ok) {
-            const body = await res.json().catch(() => ({}));
-            throw new Error(body.message || "Failed to fetch gym data");
-          }
-          return res.json();
-        })
-        .then(data => {
-          clearTimeout(timeoutId);
-          if (isMounted) {
-            if (!data.message && data.gym) {
-              setGymData(data.gym);
-              setPlans(data.plans || []);
-              setAttendance(data.attendanceLogs || []);
-              setPosts(data.posts || []);
-              setMembership(data.membership || null);
-            } else {
-              setError("No active gym data found for your account.");
-            }
-            setLoading(false);
-          }
-        })
-        .catch(err => {
-          clearTimeout(timeoutId);
-          if (isMounted) {
-            if (err.message === 'No active gym membership was found for this account.') {
-              localStorage.removeItem('gymsync_user_gym');
-              setIsSubscribed(false);
-              return;
-            }
-            setError(err.message || "Failed to load gym data");
-            setLoading(false);
-          }
-        });
-    } else {
+    if (!userName || !token) {
       setLoading(false);
+      setIsSubscribed(false);
+      return;
     }
 
+    const timeoutId = setTimeout(() => {
+      if (isMounted) {
+        setError("Request timed out while fetching gym data.");
+        setLoading(false);
+      }
+    }, 10000);
+
+    fetch(`/api/gyms/my-gym-data/${encodeURIComponent(userName)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then(async res => {
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.message || "Failed to fetch gym data");
+        }
+        return res.json();
+      })
+      .then(data => {
+        clearTimeout(timeoutId);
+        if (isMounted) {
+          if (!data.message && data.gym) {
+            setGymData(data.gym);
+            setPlans(data.plans || []);
+            setAttendance(data.attendanceLogs || []);
+            setPosts(data.posts || []);
+            setMembership(data.membership || null);
+            setIsSubscribed(true);
+            if (data.gym.name) {
+              localStorage.setItem('gymsync_user_gym', data.gym.name);
+            }
+          } else {
+            setIsSubscribed(false);
+            localStorage.removeItem('gymsync_user_gym');
+          }
+          setLoading(false);
+        }
+      })
+      .catch(err => {
+        clearTimeout(timeoutId);
+        if (isMounted) {
+          if (err.message === 'No active gym membership was found for this account.' || err.message?.includes('not found')) {
+            localStorage.removeItem('gymsync_user_gym');
+            setIsSubscribed(false);
+          } else {
+            setError(err.message || "Failed to load gym data");
+          }
+          setLoading(false);
+        }
+      });
+
     return () => { isMounted = false; };
-  }, [isSubscribed, user]);
+  }, [user]);
 
   if (!isSubscribed) {
     return (

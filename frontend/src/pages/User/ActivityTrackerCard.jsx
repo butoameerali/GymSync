@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Footprints, Play, Square } from 'lucide-react';
 import createStepDetector from '../../ai-detectors/steps-v1';
 import { toast } from 'react-toastify';
@@ -9,36 +9,9 @@ export const ActivityTrackerCard = () => {
   const detectorRef = useRef(null);
   const syncIntervalRef = useRef(null);
   const lastSyncCountRef = useRef(0);
+  const wakeLockRef = useRef(null);
 
-  const startTracking = async () => {
-    try {
-      if (!detectorRef.current) {
-        detectorRef.current = createStepDetector({
-          onStepCount: (count) => setSteps(count)
-        });
-      }
-      await detectorRef.current.start();
-      setIsTracking(true);
-      
-      // Flush every 60s
-      syncIntervalRef.current = setInterval(flushSteps, 60000);
-      toast.success('Activity tracking started.');
-    } catch (err) {
-      console.error(err);
-      toast.error('Could not start tracking. Please ensure device motion sensors are permitted.');
-    }
-  };
-
-  const stopTracking = () => {
-    if (detectorRef.current) {
-      detectorRef.current.stop();
-    }
-    setIsTracking(false);
-    clearInterval(syncIntervalRef.current);
-    flushSteps();
-  };
-
-  const flushSteps = async () => {
+  const flushSteps = useCallback(async () => {
     const currentSteps = detectorRef.current?.getCount() || steps;
     const delta = currentSteps - lastSyncCountRef.current;
     
@@ -74,6 +47,45 @@ export const ActivityTrackerCard = () => {
         console.error('Failed to sync steps', err);
       }
     }
+  }, [steps]);
+
+  const stopTracking = useCallback(() => {
+    if (detectorRef.current) {
+      detectorRef.current.stop();
+    }
+    if (wakeLockRef.current) {
+      wakeLockRef.current.release().catch(() => {});
+      wakeLockRef.current = null;
+    }
+    setIsTracking(false);
+    clearInterval(syncIntervalRef.current);
+    flushSteps();
+  }, [flushSteps]);
+
+  const startTracking = async () => {
+    try {
+      if (!detectorRef.current) {
+        detectorRef.current = createStepDetector({
+          onStepCount: (count) => setSteps(count)
+        });
+      }
+      await detectorRef.current.start();
+      if (navigator.wakeLock?.request) {
+        try {
+          wakeLockRef.current = await navigator.wakeLock.request('screen');
+        } catch {
+          // Wake lock not permitted or unsupported; continue tracking
+        }
+      }
+      setIsTracking(true);
+      
+      // Flush every 60s
+      syncIntervalRef.current = setInterval(flushSteps, 60000);
+      toast.success('Activity tracking started.');
+    } catch (err) {
+      console.error(err);
+      toast.error('Could not start tracking. Please ensure device motion sensors are permitted.');
+    }
   };
 
   // Cleanup on unmount
@@ -83,7 +95,7 @@ export const ActivityTrackerCard = () => {
         stopTracking();
       }
     };
-  }, [isTracking]);
+  }, [isTracking, stopTracking]);
 
   // Flush on visibility change (backgrounding)
   useEffect(() => {
@@ -94,7 +106,7 @@ export const ActivityTrackerCard = () => {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [isTracking, steps]);
+  }, [isTracking, flushSteps]);
 
   return (
     <div style={{ background: 'var(--panel-bg, #1e293b)', borderRadius: '12px', padding: '20px', border: '1px solid rgba(255,255,255,0.05)', marginBottom: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

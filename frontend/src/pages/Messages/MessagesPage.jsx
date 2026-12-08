@@ -4,6 +4,8 @@ import { Send, ArrowLeft, MessageSquare, Search, UserCheck, Trash2, Sparkles, Ex
 import { toast } from 'react-toastify';
 import { useAuth } from '../../context/AuthContext';
 import { messageService } from '../../features/messages/services/messageService';
+import { isStaffRole, getAuthHeaders } from '../../utils/roleUtils';
+import ProgramDiscoveryCards from '../../components/chat/ProgramDiscoveryCards';
 import './MessagesPage.css';
 
 const formatTime = (dateString) => {
@@ -87,6 +89,8 @@ const MessagesPage = () => {
   const [loadingConvs, setLoadingConvs] = useState(true);
   const [loadingMsgs, setLoadingMsgs] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [globalUserResults, setGlobalUserResults] = useState([]);
+  const [searchingUsers, setSearchingUsers] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [clickedSuggestions, setClickedSuggestions] = useState(new Set());
 
@@ -95,20 +99,28 @@ const MessagesPage = () => {
   const currentUserName = user?.name || localStorage.getItem('gymsync_user_name') || 'User';
 
   const userRole = user?.role || localStorage.getItem('gymsync_role') || '';
-  const normalizedRole = String(userRole || '').toLowerCase().replace(/[\s_]/g, '');
-  const isConsumer = normalizedRole === 'user' || normalizedRole === 'member' || !normalizedRole;
-  const isStaffOrAdmin = !isConsumer;
+  const isStaffOrAdmin = isStaffRole(userRole);
+  const normalizeContactName = (c) => {
+    if (!c) return '';
+    const lower = String(c).toLowerCase().trim();
+    if (['gymsync ai', 'gymsync_ai', 'ai', 'diet_ai', 'ai workout coach', 'ai nutritionist', 'workout coach', 'nutritionist', 'ai trainer', 'gym support', 'gymsupport', 'support desk'].includes(lower)) {
+      return 'GymSync AI';
+    }
+    return c;
+  };
+
+  const effectiveInitial = normalizeContactName(initialContact);
 
   const isExcludedForStaff = (contactName) => {
     const n = String(contactName || '').toLowerCase().trim();
     return [
-      'ai', 'diet_ai', 'ai workout coach', 'ai nutritionist', 'workout coach', 'nutritionist',
+      'gymsync ai', 'gymsync_ai', 'ai', 'diet_ai', 'ai workout coach', 'ai nutritionist', 'workout coach', 'nutritionist',
       'ai trainer', 'gym support', 'gymsupport', 'support desk'
     ].includes(n);
   };
 
   const [activeContact, setActiveContact] = useState(
-    isStaffOrAdmin && isExcludedForStaff(initialContact) ? '' : initialContact
+    isStaffOrAdmin && isExcludedForStaff(effectiveInitial) ? '' : effectiveInitial
   );
 
   const scrollToBottom = (behavior = 'smooth') => {
@@ -199,6 +211,37 @@ const MessagesPage = () => {
       loadMessages(activeContact);
     }
   }, [activeContact]);
+
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed.length < 2) {
+      setGlobalUserResults([]);
+      setSearchingUsers(false);
+      return;
+    }
+    let cancelled = false;
+    setSearchingUsers(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?type=users&limit=8&q=${encodeURIComponent(trimmed)}`, {
+          headers: getAuthHeaders(false)
+        });
+        if (!res.ok) throw new Error('Search failed');
+        const data = await res.json();
+        if (!cancelled) {
+          setGlobalUserResults(Array.isArray(data.users) ? data.users : []);
+        }
+      } catch {
+        if (!cancelled) setGlobalUserResults([]);
+      } finally {
+        if (!cancelled) setSearchingUsers(false);
+      }
+    }, 260);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [searchQuery]);
 
   // Periodic polling for chat messages & active conversation update
   useEffect(() => {
@@ -301,19 +344,6 @@ const MessagesPage = () => {
       if (clickedSuggestions.has(chipKey)) return;
       setClickedSuggestions(prev => new Set(prev).add(chipKey));
     }
-    const lower = (sugText || '').toLowerCase();
-    if (lower.includes('switch to ai nutritionist') || lower.includes('open ai nutritionist') || lower.includes('talk to ai nutritionist') || lower.includes('switch to nutritionist')) {
-      if (!isStaffOrAdmin) {
-        setActiveContact('AI Nutritionist');
-      }
-      return;
-    }
-    if (lower.includes('switch to ai workout coach') || lower.includes('open ai workout coach') || lower.includes('talk to ai workout coach') || lower.includes('switch to workout coach')) {
-      if (!isStaffOrAdmin) {
-        setActiveContact('AI Workout Coach');
-      }
-      return;
-    }
     handleSendMessage(null, sugText, chipKey);
   };
 
@@ -345,12 +375,19 @@ const MessagesPage = () => {
         {/* LEFT SIDEBAR: Conversation List */}
         <div className={`portal-sidebar ${activeContact ? 'hide-on-mobile' : ''}`}>
           <div className="sidebar-header">
-            <h3>Messages</h3>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <h3>Messages</h3>
+              {conversations.filter(c => typeof c === 'object' && (c.unreadCount || 0) > 0).length > 0 && (
+                <span style={{ fontSize: '0.72rem', background: 'var(--primary-accent)', color: '#fff', padding: '2px 8px', borderRadius: '12px', fontWeight: 700 }}>
+                  {conversations.filter(c => typeof c === 'object' && (c.unreadCount || 0) > 0).reduce((acc, c) => acc + (c.unreadCount || 0), 0)} new
+                </span>
+              )}
+            </div>
             <div className="search-bar-wrapper">
-              <Search size={16} className="search-icon" />
+              <Search size={15} className="search-icon" />
               <input
                 type="text"
-                placeholder="Search conversations..."
+                placeholder="Search chats or people..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -360,39 +397,76 @@ const MessagesPage = () => {
           <div className="sidebar-conv-list">
             {loadingConvs ? (
               <div className="conv-loading"><p>Loading chat list...</p></div>
-            ) : filteredConversations.length === 0 ? (
+            ) : filteredConversations.length === 0 && globalUserResults.length === 0 ? (
               <div className="conv-empty">
                 <MessageSquare size={32} />
-                <p>No conversations found</p>
+                <p>{searchingUsers ? 'Searching people...' : 'No conversations or users found'}</p>
               </div>
             ) : (
-              filteredConversations.map(conv => {
-                const contactName = typeof conv === 'string' ? conv : (conv.name || conv.id);
-                const lastMsg = typeof conv === 'object' ? conv.lastMessage : '';
-                const unread = typeof conv === 'object' ? (conv.unreadCount || 0) : 0;
-                const isActive = contactName === activeContact;
+              <>
+                {filteredConversations.map(conv => {
+                  const contactName = typeof conv === 'string' ? conv : (conv.name || conv.id);
+                  const lastMsg = typeof conv === 'object' ? conv.lastMessage : '';
+                  const unread = typeof conv === 'object' ? (conv.unreadCount || 0) : 0;
+                  const isActive = contactName === activeContact;
 
-                return (
-                  <div
-                    key={contactName}
-                    className={`sidebar-conv-item ${isActive ? 'active' : ''} ${unread > 0 ? 'has-unread' : ''}`}
-                    onClick={() => setActiveContact(contactName)}
-                    role="button"
-                    tabIndex={0}
-                  >
-                    <div className="conv-avatar">
-                      {String(contactName).toLowerCase().includes('nutrition') ? '🥗' : String(contactName).toLowerCase().includes('workout') || String(contactName).toLowerCase() === 'ai' || String(contactName).toLowerCase().includes('trainer') ? '🏋️' : String(contactName).toLowerCase().includes('support') || String(contactName).toLowerCase().includes('gym') ? '🏢' : contactName.charAt(0).toUpperCase()}
-                    </div>
-                    <div className="conv-info">
-                      <div className="conv-name-row">
-                        <span className="conv-name">{contactName}</span>
+                  return (
+                    <div
+                      key={contactName}
+                      className={`sidebar-conv-item ${isActive ? 'active' : ''} ${unread > 0 ? 'has-unread' : ''}`}
+                      onClick={() => setActiveContact(contactName)}
+                      role="button"
+                      tabIndex={0}
+                    >
+                      <div className="conv-avatar">
+                        {String(contactName).toLowerCase().includes('nutrition') ? '🥗' : String(contactName).toLowerCase().includes('workout') || String(contactName).toLowerCase() === 'ai' || String(contactName).toLowerCase().includes('trainer') ? '🏋️' : String(contactName).toLowerCase().includes('support') || String(contactName).toLowerCase().includes('gym') ? '🏢' : contactName.charAt(0).toUpperCase()}
                       </div>
-                      {lastMsg && <p className="conv-last-msg">{lastMsg}</p>}
+                      <div className="conv-info">
+                        <div className="conv-name-row">
+                          <span className="conv-name">{contactName}</span>
+                        </div>
+                        {lastMsg && <p className="conv-last-msg">{lastMsg}</p>}
+                      </div>
+                      {unread > 0 && <span className="conv-unread-badge">{unread}</span>}
                     </div>
-                    {unread > 0 && <span className="conv-unread-badge">{unread}</span>}
-                  </div>
-                );
-              })
+                  );
+                })}
+
+                {searchQuery.trim().length >= 2 && globalUserResults.length > 0 && (
+                  <>
+                    <div className="global-search-section-label">People on GymSync</div>
+                    {globalUserResults
+                      .filter(u => {
+                        const target = (u.name || u.username || '').trim();
+                        if (!target || target.toLowerCase() === currentUserName.toLowerCase()) return false;
+                        return !filteredConversations.some(c => {
+                          const existingName = typeof c === 'string' ? c : (c.name || c.id || '');
+                          return existingName.toLowerCase() === target.toLowerCase();
+                        });
+                      })
+                      .map(u => {
+                        const target = u.name || u.username;
+                        return (
+                          <div
+                            key={`global-${u._id || target}`}
+                            className={`sidebar-conv-item ${target === activeContact ? 'active' : ''}`}
+                            onClick={() => setActiveContact(target)}
+                            role="button"
+                            tabIndex={0}
+                          >
+                            <div className="conv-avatar">{target.charAt(0).toUpperCase()}</div>
+                            <div className="conv-info">
+                              <div className="conv-name-row">
+                                <span className="conv-name">{target}</span>
+                              </div>
+                              <p className="conv-last-msg">{[u.role, u.city].filter(Boolean).join(' • ') || 'Start direct chat'}</p>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -402,8 +476,8 @@ const MessagesPage = () => {
           {activeContact ? (
             <>
               {/* Chat Header */}
-              <div className="chat-area-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div className="chat-area-header">
+                <div className="header-left-group">
                   <button className="mobile-back-btn" onClick={() => setActiveContact('')}>
                     <ArrowLeft size={20} />
                   </button>
@@ -416,26 +490,16 @@ const MessagesPage = () => {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleClearChat}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-secondary)',
-                    cursor: 'pointer',
-                    padding: '8px',
-                    borderRadius: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    transition: 'color 0.2s'
-                  }}
-                  title="Clear chat history"
-                  onMouseEnter={e => { e.currentTarget.style.color = '#ef4444'; e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)'; }}
-                  onMouseLeave={e => { e.currentTarget.style.color = 'var(--text-secondary)'; e.currentTarget.style.background = 'transparent'; }}
-                >
-                  <Trash2 size={18} />
-                </button>
+                <div className="chat-header-actions">
+                  <button
+                    type="button"
+                    className="chat-header-btn danger"
+                    onClick={handleClearChat}
+                    title="Clear chat history"
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                </div>
               </div>
 
               {/* Chat History Messages */}
@@ -458,26 +522,6 @@ const MessagesPage = () => {
                             {isMine && msg.isRead && <UserCheck size={14} className="read-receipt-icon" title="Read" />}
                           </div>
                         </div>
-
-                        {/* SWITCH_TO_NUTRITIONIST Action Card */}
-                        {!isMine && !isStaffOrAdmin && msg.structuredAction?.type === 'SWITCH_TO_NUTRITIONIST' && (
-                          <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.3)', maxWidth: '85%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#34d399' }}>🥗 Sports Nutritionist Available</span>
-                            <button type="button" onClick={() => setActiveContact('AI Nutritionist')} style={{ padding: '7px 14px', borderRadius: '8px', background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', fontWeight: 700, fontSize: '0.8rem', border: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', alignSelf: 'flex-start' }}>
-                              🥗 Open AI Nutritionist
-                            </button>
-                          </div>
-                        )}
-
-                        {/* SWITCH_TO_WORKOUT_COACH Action Card */}
-                        {!isMine && !isStaffOrAdmin && msg.structuredAction?.type === 'SWITCH_TO_WORKOUT_COACH' && (
-                          <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', maxWidth: '85%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#60a5fa' }}>🏋️ Workout Coach Available</span>
-                            <button type="button" onClick={() => setActiveContact('AI Workout Coach')} style={{ padding: '7px 14px', borderRadius: '8px', background: 'linear-gradient(135deg, #3b82f6, #2563eb)', color: '#fff', fontWeight: 700, fontSize: '0.8rem', border: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px', alignSelf: 'flex-start' }}>
-                              🏋️ Open AI Workout Coach
-                            </button>
-                          </div>
-                        )}
 
                         {/* Plan Action Card if generated */}
                         {msg.structuredAction?.plan && (
@@ -620,6 +664,15 @@ const MessagesPage = () => {
                               🎯 Set Next Goal
                             </button>
                           </div>
+                        )}
+
+                        {/* Program Discovery Ask / Match / Forwarded Cards */}
+                        {!isMine && (
+                          <ProgramDiscoveryCards
+                            structuredAction={msg.structuredAction}
+                            onNavigate={navigate}
+                            onSelectSuggestion={handleSendSuggested}
+                          />
                         )}
 
                         {/* Navigate Action Indicator */}
@@ -955,15 +1008,17 @@ const MessagesPage = () => {
 
               {/* Chat Input Form */}
               <form className="chat-input-form" onSubmit={(e) => handleSendMessage(e)}>
-                <input
-                  type="text"
-                  placeholder={isSending ? "Sending message..." : `Write a message to ${activeContact}...`}
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  disabled={isSending}
-                />
-                <button type="submit" disabled={!inputText.trim() || isSending} className="btn-send-msg" title={isSending ? "Sending..." : "Send message"}>
-                  {isSending ? <span style={{ fontSize: '0.75rem', fontWeight: 700 }}>...</span> : <Send size={18} />}
+                <div className="chat-input-wrapper">
+                  <input
+                    type="text"
+                    placeholder={isSending ? 'Sending...' : `Write a message to ${activeContact}...`}
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    disabled={isSending}
+                  />
+                </div>
+                <button type="submit" disabled={!inputText.trim() || isSending} className="btn-send-msg" title={isSending ? 'Sending...' : 'Send message'}>
+                  {isSending ? <span style={{ fontSize: '0.75rem', fontWeight: 700 }}>···</span> : <Send size={18} />}
                 </button>
               </form>
             </>

@@ -9,9 +9,12 @@ const postSchema = new mongoose.Schema({
   isGymPost: { type: Boolean, default: false },
   postType: { 
     type: String, 
-    enum: ['announcement', 'tip', 'offer', 'update'], 
+    enum: ['announcement', 'tip', 'offer', 'update', 'cardio', 'strength', 'workout', 'nutrition', 'transformation', 'event', 'achievement'], 
     default: 'announcement' 
   },
+  title: { type: String, default: '' },
+  tags: [{ type: String }],
+  locationTag: { type: String, default: '' },
   content: { type: String, default: '' },
   mediaUrl: { type: String },
   isCashback: { type: Boolean, default: false },

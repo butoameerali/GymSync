@@ -24,6 +24,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { can } from '../../config/permissions';
+import { getAuthHeaders } from '../../utils/roleUtils';
 
 const FITNESS_GOALS = [
   'Muscle Hypertrophy & Strength',
@@ -62,7 +63,59 @@ const ProfileSettingsPanel = ({
   setIsVerifyModalOpen,
   onProfileUpdate,
   toast,
+  hideLeftNav = false,
 }) => {
+  const [privacyPrefs, setPrivacyPrefs] = useState({
+    isProfilePublic: userData?.privacySettings?.isProfilePublic ?? true,
+    showActivityHistory: userData?.privacySettings?.showActivityHistory ?? true,
+    showStats: userData?.privacySettings?.showStats ?? true,
+    showHealthBio: userData?.privacySettings?.showHealthBio ?? !hideHealthData,
+    showGymMembership: userData?.privacySettings?.showGymMembership ?? true,
+    showPrograms: userData?.privacySettings?.showPrograms ?? true
+  });
+  const [savingPrivacyKey, setSavingPrivacyKey] = useState('');
+
+  useEffect(() => {
+    if (userData?.privacySettings) {
+      setPrivacyPrefs({
+        isProfilePublic: userData.privacySettings.isProfilePublic ?? true,
+        showActivityHistory: userData.privacySettings.showActivityHistory ?? true,
+        showStats: userData.privacySettings.showStats ?? true,
+        showHealthBio: userData.privacySettings.showHealthBio ?? true,
+        showGymMembership: userData.privacySettings.showGymMembership ?? true,
+        showPrograms: userData.privacySettings.showPrograms ?? true
+      });
+    }
+  }, [userData?.privacySettings]);
+
+  const handlePrivacyToggle = async (key, nextVal, label) => {
+    const prevVal = privacyPrefs[key];
+    setPrivacyPrefs(prev => ({ ...prev, [key]: nextVal }));
+    if (key === 'showHealthBio') {
+      const nextHide = !nextVal;
+      setHideHealthData(nextHide);
+      localStorage.setItem('gymsync_privacy_hideHealth', nextHide ? 'true' : 'false');
+    }
+    setSavingPrivacyKey(key);
+    try {
+      const res = await fetch('/api/users/privacy', {
+        method: 'PUT',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({ [key]: nextVal })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || data.message || 'Privacy update failed');
+      if (onProfileUpdate && data.privacySettings) {
+        onProfileUpdate({ privacySettings: data.privacySettings });
+      }
+      toast.success(`${label} updated (${nextVal ? 'Public' : 'Private'}).`);
+    } catch (err) {
+      setPrivacyPrefs(prev => ({ ...prev, [key]: prevVal }));
+      toast.error(err.message || 'Failed to save privacy preference.');
+    } finally {
+      setSavingPrivacyKey('');
+    }
+  };
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [formName, setFormName] = useState(userName || '');
   const [formCity, setFormCity] = useState(userData?.city || '');
@@ -79,10 +132,12 @@ const ProfileSettingsPanel = ({
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(userData?.twoFactorEnabled || false);
   const [togglingTwoFactor, setTogglingTwoFactor] = useState(false);
+  const [showTwoFactorVerify, setShowTwoFactorVerify] = useState(false);
+  const [twoFactorConfirmText, setTwoFactorConfirmText] = useState('');
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [revokingSessionId, setRevokingSessionId] = useState(null);
   const [revokingOthers, setRevokingOthers] = useState(false);
 
-  const isAdminRole = ['Admin', 'SuperAdmin', 'ComplaintModerator'].includes(userRole);
   const isTrainee = userRole === 'User' || userRole === 'Guest';
 
   useEffect(() => {
@@ -324,34 +379,39 @@ const ProfileSettingsPanel = ({
   };
 
   return (
-    <div className="fb-settings-container">
+    <div
+      className="fb-settings-container"
+      style={hideLeftNav ? { gridTemplateColumns: '1fr' } : undefined}
+    >
       {/* Left Settings Nav */}
-      <div className="glass-panel fb-settings-nav">
-        <button
-          className={`fb-settings-nav-btn ${activeSettingSection === 'general' ? 'active' : ''}`}
-          onClick={() => setActiveSettingSection('general')}
-        >
-          <User size={18} /> General Account
-        </button>
-        <button
-          className={`fb-settings-nav-btn ${activeSettingSection === 'security' ? 'active' : ''}`}
-          onClick={() => setActiveSettingSection('security')}
-        >
-          <Lock size={18} /> Security &amp; Password
-        </button>
-        <button
-          className={`fb-settings-nav-btn ${activeSettingSection === 'privacy' ? 'active' : ''}`}
-          onClick={() => setActiveSettingSection('privacy')}
-        >
-          <Shield size={18} /> Privacy &amp; GDPR
-        </button>
-        <button
-          className={`fb-settings-nav-btn ${activeSettingSection === 'delete' ? 'active' : ''}`}
-          onClick={() => setActiveSettingSection('delete')}
-        >
-          <UserX size={18} /> Deactivate or Delete
-        </button>
-      </div>
+      {!hideLeftNav && (
+        <div className="glass-panel fb-settings-nav">
+          <button
+            className={`fb-settings-nav-btn ${activeSettingSection === 'general' ? 'active' : ''}`}
+            onClick={() => setActiveSettingSection('general')}
+          >
+            <User size={18} /> General Account
+          </button>
+          <button
+            className={`fb-settings-nav-btn ${activeSettingSection === 'security' ? 'active' : ''}`}
+            onClick={() => setActiveSettingSection('security')}
+          >
+            <Lock size={18} /> Security &amp; Password
+          </button>
+          <button
+            className={`fb-settings-nav-btn ${activeSettingSection === 'privacy' ? 'active' : ''}`}
+            onClick={() => setActiveSettingSection('privacy')}
+          >
+            <Shield size={18} /> Privacy &amp; GDPR
+          </button>
+          <button
+            className={`fb-settings-nav-btn ${activeSettingSection === 'delete' ? 'active' : ''}`}
+            onClick={() => setActiveSettingSection('delete')}
+          >
+            <UserX size={18} /> Deactivate or Delete
+          </button>
+        </div>
+      )}
 
       {/* Right Settings Content Card */}
       <div className="glass-panel fb-settings-card">
@@ -671,14 +731,75 @@ const ProfileSettingsPanel = ({
 
                 <button
                   type="button"
-                  onClick={handleToggleTwoFactor}
+                  onClick={() => {
+                    setTwoFactorConfirmText('');
+                    setShowTwoFactorVerify((v) => !v);
+                  }}
                   disabled={togglingTwoFactor}
                   className={twoFactorEnabled ? 'btn btn-outline' : 'btn btn-primary'}
-                  style={{ minWidth: '130px' }}
+                  style={{ minWidth: '150px' }}
                 >
-                  {togglingTwoFactor ? 'Updating...' : (twoFactorEnabled ? 'Disable 2FA' : 'Enable 2FA')}
+                  {togglingTwoFactor
+                    ? 'Updating...'
+                    : twoFactorEnabled
+                      ? 'Disable 2-Step Verification'
+                      : 'Enable 2-Step Verification'}
                 </button>
               </div>
+
+              {showTwoFactorVerify && (
+                <div
+                  style={{
+                    marginTop: '16px',
+                    padding: '16px',
+                    borderRadius: '12px',
+                    background: 'rgba(15, 23, 42, 0.55)',
+                    border: '1px solid rgba(59, 130, 246, 0.35)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#fff' }}>
+                    Verify to {twoFactorEnabled ? 'Disable' : 'Enable'} 2-Step Verification
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                    Type <strong style={{ color: '#fff' }}>CONFIRM</strong> below to verify this security change.
+                  </div>
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <input
+                      type="text"
+                      value={twoFactorConfirmText}
+                      onChange={(e) => setTwoFactorConfirmText(e.target.value)}
+                      placeholder="Type CONFIRM"
+                      className="input-field"
+                      style={{ maxWidth: '220px' }}
+                    />
+                    <button
+                      type="button"
+                      disabled={togglingTwoFactor || twoFactorConfirmText.trim().toUpperCase() !== 'CONFIRM'}
+                      onClick={async () => {
+                        await handleToggleTwoFactor();
+                        setShowTwoFactorVerify(false);
+                        setTwoFactorConfirmText('');
+                      }}
+                      className="btn btn-primary btn-sm"
+                    >
+                      {togglingTwoFactor ? 'Verifying...' : 'Verify & Apply'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowTwoFactorVerify(false);
+                        setTwoFactorConfirmText('');
+                      }}
+                      className="btn btn-outline btn-sm"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* CHANGE PASSWORD */}
@@ -688,46 +809,72 @@ const ProfileSettingsPanel = ({
               borderRadius: '14px',
               border: '1px solid rgba(255, 255, 255, 0.08)'
             }}>
-              <h3 className="section-title" style={{ marginBottom: '16px', fontSize: '1.1rem' }}>
-                <Lock size={18} /> Change Account Password
-              </h3>
-              <form onSubmit={handleChangePassword} style={{ display: 'grid', gap: '16px', maxWidth: '500px' }}>
-                <label>
-                  Current Password
-                  <input
-                    type="password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter current password"
-                    className="input-field"
-                  />
-                </label>
-                <label>
-                  New Password
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Enter new password (min 6 characters)"
-                    className="input-field"
-                  />
-                </label>
-                <label>
-                  Confirm New Password
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Confirm new password"
-                    className="input-field"
-                  />
-                </label>
-                {passwordError && <p style={{ color: '#ef4444', margin: 0, fontSize: '0.85rem' }}>{passwordError}</p>}
-                {passwordMessage && <p style={{ color: '#10b981', margin: 0, fontSize: '0.85rem' }}>{passwordMessage}</p>}
-                <button type="submit" className="btn btn-primary" style={{ width: 'fit-content' }}>
-                  Update Password
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                <div>
+                  <h3 className="section-title" style={{ margin: 0, fontSize: '1.1rem' }}>
+                    <Lock size={18} /> Change Account Password
+                  </h3>
+                  <p style={{ margin: '6px 0 0 0', color: 'var(--text-secondary)', fontSize: '0.84rem' }}>
+                    Verify your current password before setting a new password.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPasswordForm((v) => !v)}
+                  className={showPasswordForm ? 'btn btn-outline btn-sm' : 'btn btn-primary btn-sm'}
+                >
+                  {showPasswordForm ? 'Close' : 'Change Password'}
                 </button>
-              </form>
+              </div>
+
+              {showPasswordForm && (
+                <form onSubmit={handleChangePassword} style={{ display: 'grid', gap: '16px', maxWidth: '500px', marginTop: '18px' }}>
+                  <label>
+                    Current Password (Verification)
+                    <input
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="Enter current password to verify"
+                      className="input-field"
+                    />
+                  </label>
+                  <label>
+                    New Password
+                    <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Enter new password (min 6 characters)"
+                      className="input-field"
+                    />
+                  </label>
+                  <label>
+                    Confirm New Password
+                    <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Confirm new password"
+                      className="input-field"
+                    />
+                  </label>
+                  {passwordError && <p style={{ color: '#ef4444', margin: 0, fontSize: '0.85rem' }}>{passwordError}</p>}
+                  {passwordMessage && <p style={{ color: '#10b981', margin: 0, fontSize: '0.85rem' }}>{passwordMessage}</p>}
+                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                    <button type="submit" className="btn btn-primary" style={{ width: 'fit-content' }}>
+                      Verify &amp; Update Password
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowPasswordForm(false)}
+                      className="btn btn-outline"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
             </div>
 
             {/* RECOGNIZED SESSIONS & ACTIVE DEVICES */}
@@ -845,31 +992,51 @@ const ProfileSettingsPanel = ({
         {activeSettingSection === 'privacy' && (
           <div>
             <h3 className="section-title" style={{ marginBottom: '16px' }}><Shield size={20} color="var(--primary-accent)" /> Privacy &amp; GDPR Controls</h3>
-            <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>Manage what others can view and export your stored data.</p>
+            <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>Manage what other members can view on your public profile and export your stored data.</p>
 
-            {can(userRole, 'profile', 'health_bio_privacy') && (
-              <div style={{ background: 'var(--card-bg)', padding: '20px', borderRadius: '12px', marginBottom: '20px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ background: 'var(--card-bg)', padding: '20px', borderRadius: '12px', marginBottom: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {[
+                { key: 'isProfilePublic', label: 'Public Profile Visibility', desc: 'Allow other users to find your profile in Global Search and view your public records.' },
+                { key: 'showActivityHistory', label: 'Public Workout & Exercise History', desc: 'Let visitors see your completed exercises, daily sessions, and workout records.' },
+                { key: 'showPrograms', label: 'Public Active & Last Program', desc: 'Display your active and most recently completed workout program on your profile.' },
+                { key: 'showStats', label: 'Public Stats & Streak', desc: 'Display your points, streak days, and total completed workouts.' },
+                { key: 'showGymMembership', label: 'Show Gym Membership', desc: 'Display your joined gym name on your profile.' }
+              ].map((item) => (
+                <div key={item.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', paddingBottom: '12px', borderBottom: '1px solid var(--card-border)' }}>
                   <div>
-                    <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><Lock size={16}/> Private Health Bio</h4>
-                    <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '5px 0 0 0' }}>Hide your Height and Weight from your public profile.</p>
+                    <h4 style={{ margin: 0, fontSize: '0.96rem' }}>{item.label}</h4>
+                    <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>{item.desc}</p>
                   </div>
-                  <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}>
+                  <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', flexShrink: 0 }}>
                     <input
                       type="checkbox"
-                      checked={hideHealthData}
-                      onChange={(e) => {
-                        const isChecked = e.target.checked;
-                        setHideHealthData(isChecked);
-                        localStorage.setItem('gymsync_privacy_hideHealth', isChecked ? 'true' : 'false');
-                        toast.success(`Health data is now ${isChecked ? 'PRIVATE' : 'PUBLIC'} on your profile.`);
-                      }}
-                      style={{ transform: 'scale(1.5)', cursor: 'pointer' }}
+                      checked={Boolean(privacyPrefs[item.key])}
+                      disabled={savingPrivacyKey === item.key}
+                      onChange={(e) => handlePrivacyToggle(item.key, e.target.checked, item.label)}
+                      style={{ transform: 'scale(1.4)', cursor: 'pointer' }}
                     />
                   </label>
                 </div>
-              </div>
-            )}
+              ))}
+
+              {can(userRole, 'profile', 'health_bio_privacy') && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+                  <div>
+                    <h4 style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: 0 }}><Lock size={16}/> Private Health Bio</h4>
+                    <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '4px 0 0 0' }}>Hide your Height, Weight, and Health Bio data from your public profile.</p>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', cursor: 'pointer', flexShrink: 0 }}>
+                    <input
+                      type="checkbox"
+                      checked={!privacyPrefs.showHealthBio}
+                      disabled={savingPrivacyKey === 'showHealthBio'}
+                      onChange={(e) => handlePrivacyToggle('showHealthBio', !e.target.checked, 'Health Bio Privacy')}
+                      style={{ transform: 'scale(1.4)', cursor: 'pointer' }}
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
 
             <div style={{ background: 'var(--card-bg)', padding: '20px', borderRadius: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>

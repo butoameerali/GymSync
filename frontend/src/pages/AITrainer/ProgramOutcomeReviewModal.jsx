@@ -3,7 +3,7 @@
  *
  * Interactive AI Program Outcome & Performance Evaluation Modal.
  * Prompts the trainee upon program completion with debrief questions:
- *   - Did you achieve your goal? (Zabardast kaam hua / Theek tha aas paas tha / etc.)
+ *   - Did you achieve your goal? (Fully achieved / Near target / Needs refinement / Incomplete)
  *   - What results were felt/measured?
  *   - Difficulty perception & movement feedback
  *
@@ -39,7 +39,7 @@ import { toast } from 'react-toastify';
 const GOAL_OPTIONS = [
   {
     id: 'fully_achieved',
-    title: 'Goal Fully Achieved (Zabardast Kaam Hua!)',
+    title: 'Goal Fully Achieved',
     desc: 'Hit target lifts/measurements, felt strong progress throughout the 4 weeks.',
     color: '#10b981',
     bgColor: 'rgba(16, 185, 129, 0.1)',
@@ -48,7 +48,7 @@ const GOAL_OPTIONS = [
   },
   {
     id: 'near_target',
-    title: 'Near Target (Theek tha, aas paas tha)',
+    title: 'Near Target',
     desc: 'Solid improvements, very close to goal with minor recovery/schedule gaps.',
     color: '#3b82f6',
     bgColor: 'rgba(59, 130, 246, 0.1)',
@@ -57,7 +57,7 @@ const GOAL_OPTIONS = [
   },
   {
     id: 'needs_refinement',
-    title: 'Needs Refinement (Aas paas tha lekin theek nahi)',
+    title: 'Needs Refinement',
     desc: 'Partial results; struggled with some movements, fatigue or volume mismatch.',
     color: '#f59e0b',
     bgColor: 'rgba(245, 158, 11, 0.1)',
@@ -66,7 +66,7 @@ const GOAL_OPTIONS = [
   },
   {
     id: 'low_impact',
-    title: 'Incomplete Impact (Kaam pura nahi hua)',
+    title: 'Incomplete Impact',
     desc: 'Did not achieve the primary objective; routine was too tough or missed targets.',
     color: '#ef4444',
     bgColor: 'rgba(239, 68, 68, 0.1)',

@@ -489,57 +489,65 @@ body.light-mode .hub-header-coach-btn {
 }
 
 .hub-plan-card {
-  border-radius: 16px;
-  padding: 22px;
+  border-radius: 14px;
+  padding: 18px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
   position: relative;
   box-sizing: border-box;
+  overflow: hidden;
+  background: var(--bg-secondary);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-sm);
 }
 
 .hub-plan-card:hover {
   transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
 }
 
 /* --- Dark Mode Card Themes (Default) --- */
 .hub-plan-card.active-program {
-  background: linear-gradient(135deg, rgba(30, 58, 138, 0.25) 0%, rgba(15, 23, 42, 0.85) 100%);
-  border: 1px solid rgba(59, 130, 246, 0.4);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  background: var(--bg-secondary);
+  border: 1px solid rgba(59, 130, 246, 0.32);
+  border-top: 3px solid #2563eb;
 }
 
 .hub-plan-card.completed-program {
-  background: linear-gradient(135deg, rgba(6, 78, 59, 0.25) 0%, rgba(15, 23, 42, 0.85) 100%);
-  border: 1px solid rgba(16, 185, 129, 0.4);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  background: var(--bg-secondary);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  border-top: 3px solid #10b981;
 }
 
 .hub-plan-card.ai-program {
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(139, 92, 246, 0.08) 100%);
-  border: 1px solid rgba(59, 130, 246, 0.35);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+  background: var(--bg-secondary);
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  border-top: 3px solid #0ea5e9;
 }
 
 /* --- Light Mode Card Themes --- */
 body.light-mode .hub-plan-card.active-program {
-  background: linear-gradient(135deg, #f0f7ff 0%, #ffffff 100%) !important;
-  border: 1.5px solid #93c5fd !important;
-  box-shadow: 0 4px 18px rgba(37, 99, 235, 0.08) !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-top: 3px solid #1d4ed8 !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
 }
 
 body.light-mode .hub-plan-card.completed-program {
-  background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%) !important;
-  border: 1.5px solid #86efac !important;
-  box-shadow: 0 4px 18px rgba(16, 185, 129, 0.08) !important;
+  background: #ffffff !important;
+  border: 1px solid #bbf7d0 !important;
+  border-top: 3px solid #10b981 !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
 }
 
 body.light-mode .hub-plan-card.ai-program {
-  background: linear-gradient(135deg, #f8faff 0%, #ffffff 100%) !important;
-  border: 1.5px solid #cbd5e1 !important;
-  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.06) !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  border-top: 3px solid #0284c7 !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05) !important;
 }
 
 /* --- Card Header Badges --- */
@@ -811,5 +819,417 @@ body.light-mode .hub-btn-ai-edit {
   font-weight: 700 !important;
 }
 
+/* ==========================================================================
+   WORKOUT HUB — COMPACT ATHLETIC BENTO LAUNCHER & INNER STAGE POLISH
+   ========================================================================== */
 
+@media (max-width: 640px) {
+  .ai-trainer-page .container {
+    padding: 0 12px;
+  }
+}
+
+.hub-hero-header {
+  padding: 12px 2px 14px;
+  text-align: left;
+  border-bottom: 1px solid var(--card-border);
+  margin-bottom: 14px;
+}
+
+.hub-hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--primary-accent);
+  margin-bottom: 4px;
+}
+
+.hub-hero-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: clamp(1.45rem, 3.6vw, 2.1rem);
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.workout-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hub-box-btn.is-featured {
+  grid-column: span 2;
+}
+
+@media (min-width: 768px) {
+  .workout-hub-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .hub-box-btn.is-featured {
+    grid-column: span 2;
+  }
+}
+
+@media (min-width: 1100px) {
+  .workout-hub-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .hub-box-btn.is-featured {
+    grid-column: span 2;
+  }
+}
+
+.hub-box-btn {
+  --box-accent: var(--primary-accent);
+  --box-accent-soft: rgba(37, 99, 235, 0.14);
+  --box-accent-border: rgba(37, 99, 235, 0.35);
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 13px;
+  border-radius: 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.18s ease,
+              box-shadow 0.18s ease;
+  animation: hubBoxEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@media (min-width: 768px) {
+  .hub-box-btn {
+    padding: 16px;
+    gap: 12px;
+    border-radius: 16px;
+  }
+}
+
+.hub-box-btn:nth-child(1) { animation-delay: 0.02s; }
+.hub-box-btn:nth-child(2) { animation-delay: 0.05s; }
+.hub-box-btn:nth-child(3) { animation-delay: 0.08s; }
+.hub-box-btn:nth-child(4) { animation-delay: 0.11s; }
+.hub-box-btn:nth-child(5) { animation-delay: 0.14s; }
+.hub-box-btn:nth-child(6) { animation-delay: 0.17s; }
+.hub-box-btn:nth-child(7) { animation-delay: 0.20s; }
+
+@keyframes hubBoxEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hub-box-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  background: var(--box-accent);
+  opacity: 0.85;
+}
+
+.hub-box-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--box-accent-border);
+  box-shadow: var(--shadow-md);
+}
+
+.hub-box-btn:active {
+  transform: scale(0.98);
+}
+
+.hub-box-btn:focus-visible {
+  outline: 2px solid var(--box-accent);
+  outline-offset: 2px;
+}
+
+/* Tone accents per module */
+.hub-box-btn.tone-cobalt {
+  --box-accent: #2563eb;
+  --box-accent-soft: rgba(37, 99, 235, 0.15);
+  --box-accent-border: rgba(59, 130, 246, 0.45);
+}
+
+.hub-box-btn.tone-emerald {
+  --box-accent: #10b981;
+  --box-accent-soft: rgba(16, 185, 129, 0.14);
+  --box-accent-border: rgba(16, 185, 129, 0.45);
+}
+
+.hub-box-btn.tone-amber {
+  --box-accent: #f59e0b;
+  --box-accent-soft: rgba(245, 158, 11, 0.14);
+  --box-accent-border: rgba(245, 158, 11, 0.45);
+}
+
+.hub-box-btn.tone-rose {
+  --box-accent: #f43f5e;
+  --box-accent-soft: rgba(244, 63, 94, 0.14);
+  --box-accent-border: rgba(244, 63, 94, 0.45);
+}
+
+.hub-box-btn.tone-sky {
+  --box-accent: #0ea5e9;
+  --box-accent-soft: rgba(14, 165, 233, 0.14);
+  --box-accent-border: rgba(14, 165, 233, 0.45);
+}
+
+.hub-box-btn.tone-indigo {
+  --box-accent: #6366f1;
+  --box-accent-soft: rgba(99, 102, 241, 0.14);
+  --box-accent-border: rgba(99, 102, 241, 0.45);
+}
+
+.hub-box-btn.tone-slate {
+  --box-accent: #64748b;
+  --box-accent-soft: rgba(100, 116, 139, 0.15);
+  --box-accent-border: rgba(148, 163, 184, 0.45);
+}
+
+.hub-box-btn.is-featured {
+  background: linear-gradient(135deg, rgba(37, 99, 235, 0.12) 0%, var(--card-bg) 68%);
+  border-color: rgba(59, 130, 246, 0.32);
+}
+
+body.light-mode .hub-box-btn {
+  background: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+body.light-mode .hub-box-btn:hover {
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.09);
+}
+
+body.light-mode .hub-box-btn.is-featured {
+  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 72%);
+  border-color: #bfdbfe;
+}
+
+.hub-box-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hub-box-icon-wrap {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--box-accent-soft);
+  color: var(--box-accent);
+  border: 1px solid var(--box-accent-border);
+}
+
+.hub-box-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hub-box-index {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--box-accent);
+}
+
+.hub-box-arrow {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--card-bg-light);
+  color: var(--text-secondary);
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.hub-box-btn:hover .hub-box-arrow {
+  background: var(--box-accent);
+  color: #ffffff;
+  transform: translate(1px, -1px);
+}
+
+.hub-box-copy {
+  min-width: 0;
+}
+
+.hub-box-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 3px 0;
+  line-height: 1.25;
+}
+
+@media (min-width: 768px) {
+  .hub-box-title {
+    font-size: 1.04rem;
+  }
+}
+
+.hub-box-desc {
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.hub-box-active-pill {
+  display: inline-block;
+  margin-top: 7px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: var(--box-accent-soft);
+  color: var(--box-accent);
+  border: 1px solid var(--box-accent-border);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── OPENED MODULE TOPBAR & INNER STAGE POLISH ─────────────────────────── */
+
+.hub-module-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.hub-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: var(--card-bg-light);
+  border: 1px solid var(--card-border);
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.18s ease, color 0.18s ease;
+  flex-shrink: 0;
+}
+
+.hub-back-btn:hover {
+  border-color: var(--primary-accent);
+  color: var(--primary-accent);
+}
+
+.hub-module-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hub-module-index {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--primary-accent);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(37, 99, 235, 0.12);
+  flex-shrink: 0;
+}
+
+.hub-module-name {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hub-module-stage {
+  animation: hubBoxEnter 0.24s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* Refine inner .ai-plan-view so it doesn't feel double-boxed or cramped on mobile */
+.hub-module-stage .ai-plan-view.glass-panel {
+  border-radius: 14px;
+  padding: 14px !important;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: none;
+}
+
+@media (min-width: 768px) {
+  .hub-module-stage .ai-plan-view.glass-panel {
+    padding: 22px !important;
+    border-radius: 16px;
+  }
+}
+
+.hub-module-stage .hub-plan-card button {
+  min-width: 0;
+}
+
+.hub-loading-state {
+  text-align: center;
+  padding: 40px 16px;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-box-btn,
+  .hub-module-stage {
+    animation: none;
+    transition: none;
+  }
+}
 

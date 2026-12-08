@@ -5,6 +5,8 @@
 .app-sidebar {
   width: 100%;
   height: 100vh;
+  max-height: 100vh;
+  box-sizing: border-box;
   position: sticky;
   top: 0;
   display: flex;
@@ -12,8 +14,8 @@
   justify-content: space-between;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--sidebar-border);
-  padding: 16px 14px;
-  overflow: visible !important; /* No scrollbar */
+  padding: 12px 12px;
+  overflow: visible !important; /* Keep popovers visible */
   z-index: 1050;
   transition: all 0.25s ease;
 }
@@ -22,7 +24,9 @@
 .sidebar-top {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
+  flex: 1;
+  min-height: 0;
 }
 
 /* Sidebar Brand Header */
@@ -30,12 +34,13 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 10px;
-  margin-bottom: 8px;
+  padding: 6px 10px;
+  margin-bottom: 2px;
   text-decoration: none;
   color: var(--text-primary);
   border-radius: 12px;
   transition: transform 0.2s ease;
+  flex-shrink: 0;
 }
 
 .sidebar-brand:hover {
@@ -44,8 +49,8 @@
 }
 
 .sidebar-brand-icon {
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   background: var(--accent-gradient);
   display: flex;
@@ -58,7 +63,7 @@
 
 .sidebar-brand-title {
   font-family: 'Outfit', sans-serif;
-  font-size: 1.35rem;
+  font-size: 1.3rem;
   font-weight: 800;
   letter-spacing: -0.5px;
   background: var(--accent-gradient);
@@ -74,16 +79,16 @@
 .sidebar-nav-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .sidebar-link {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 10px;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-secondary);
   text-decoration: none;
@@ -92,6 +97,7 @@
   border: 1px solid transparent;
   background: none;
   width: 100%;
+  box-sizing: border-box;
   cursor: pointer;
   text-align: left;
 }
@@ -122,8 +128,8 @@
 }
 
 .sidebar-icon svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   stroke-width: 2.1px;
 }
 
@@ -231,8 +237,9 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 10px;
+  padding-top: 8px;
   border-top: 1px solid var(--sidebar-border);
+  flex-shrink: 0;
 }
 
 /* Profile Trigger Card */

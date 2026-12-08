@@ -49,9 +49,20 @@ const Profile = () => {
     }
   }
 
+  return (
+    <TraineeProfileView
+      isOwnProfile={isOwnProfile}
+      activeUserName={activeUserName}
+      loggedInUserName={loggedInUserName}
+      loggedInRole={loggedInRole}
+    />
+  );
+};
+
+const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, loggedInRole }) => {
   const [userData, setUserData] = useState(null);
   const profileRole = isOwnProfile ? loggedInRole : (userData?.role || 'User');
-  const isTrainee = profileRole === 'User' || profileRole === 'Guest';
+  const isTrainee = ['user', 'guest', 'member'].includes(String(profileRole || '').toLowerCase());
 
   const [activeTab, setActiveTab] = useState('posts');
   const [activeSettingSection, setActiveSettingSection] = useState('general');
@@ -63,10 +74,28 @@ const Profile = () => {
 
   useEffect(() => {
     document.body.style.overflow = '';
+    const onGuestBioUpdated = () => {
+      try {
+        const raw =
+          localStorage.getItem('gymsync_Guest_User_bio_data') ||
+          localStorage.getItem('gymsync_Guest_User_bio');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          setBio(parsed);
+          if (activeUserName === 'Guest User') {
+            setUserData({ name: 'Guest User', role: 'Guest (Local)', bioData: parsed });
+          }
+        }
+      } catch {
+        // ignore
+      }
+    };
+    window.addEventListener('gymsync-guest-bio-updated', onGuestBioUpdated);
     return () => {
       document.body.style.overflow = '';
+      window.removeEventListener('gymsync-guest-bio-updated', onGuestBioUpdated);
     };
-  }, []);
+  }, [activeUserName]);
 
   const handleMobileTouchStart = (e) => {
     touchStartXRef.current = e.targetTouches[0].clientX;
@@ -93,7 +122,7 @@ const Profile = () => {
 
   // Stats
   const [stats, setStats] = useState({ points: 0, streak: 0 });
-  const [instructorStats, setInstructorStats] = useState({
+  const [instructorStats] = useState({
     programs: 0, diets: 0, articles: 0, tasksCompleted: 0
   });
   const [history, setHistory] = useState([]);
@@ -416,7 +445,13 @@ const Profile = () => {
       if (bioFilled) {
         const storedBio = localStorage.getItem(`gymsync_${userKey}_bio_data`) || localStorage.getItem(`gymsync_${userKey}_bio`);
         if (storedBio) {
-          try { setBio(JSON.parse(storedBio)); } catch (e) {}
+          try {
+            const parsedBio = JSON.parse(storedBio);
+            setBio(parsedBio);
+            if (activeUserName === 'Guest User') {
+              setUserData({ name: 'Guest User', role: 'Guest (Local)', bioData: parsedBio });
+            }
+          } catch (e) { console.warn('Invalid stored bio:', e); }
         }
       }
 
@@ -429,12 +464,12 @@ const Profile = () => {
             const nextWorkout = parsedPlan.interactive_calendar.find(d => d.isWorkoutDay);
             if (nextWorkout) setUpcoming([{ id: 'u1', name: `Day ${nextWorkout.dayNumber}: ${nextWorkout.focusArea || 'Workout Session'}`, date: 'Scheduled Workout' }]);
           }
-        } catch (e) {}
+        } catch (e) { console.warn('Invalid stored plan:', e); }
       }
 
       const storedProgress = localStorage.getItem(`gymsync_${userKey}_workout_progress`);
       if (storedProgress) {
-        try { setWorkoutProgress(JSON.parse(storedProgress)); } catch (e) {}
+        try { setWorkoutProgress(JSON.parse(storedProgress)); } catch (e) { console.warn('Invalid stored progress:', e); }
       }
     }
 
@@ -443,19 +478,26 @@ const Profile = () => {
     // 1. Fetch user data from DB
     if (activeUserName !== 'Guest User') {
       fetches.push(
-        fetch(`/api/users/${encodeURIComponent(activeUserName)}`)
+        fetch(`/api/users/${encodeURIComponent(activeUserName)}`, {
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
+        })
           .then(res => res.ok ? res.json() : null)
           .then(user => {
-            if (user && !user.message && user._id) {
+            if (user && !user.message && (user._id || user.name)) {
               setUserData(user);
               if (user.profilePic) {
                 setProfilePic(user.profilePic);
                 if (isOwnProfile) localStorage.setItem(`gymsync_${userKey}_pic`, user.profilePic);
               }
               setStats({
-                points: Number(user.points) || 0,
-                streak: Number(user.streak) || 0
+                points: Number(user.stats?.points ?? user.points) || 0,
+                streak: Number(user.stats?.currentStreakDays ?? user.streak) || 0
               });
+              if (user.privacySettings && typeof user.privacySettings.showHealthBio === 'boolean') {
+                const isHidden = !user.privacySettings.showHealthBio;
+                setHideHealthData(isHidden);
+                if (isOwnProfile) localStorage.setItem('gymsync_privacy_hideHealth', isHidden ? 'true' : 'false');
+              }
 
               if (user.bioData || user.bio || user.location || user.city) {
                 const b = user.bioData || {};
@@ -526,6 +568,9 @@ const Profile = () => {
       );
     }
 
+    if (activeUserName === 'Guest User' || String(loggedInRole || '').toLowerCase() === 'guest') {
+      setIsLoading(false);
+    }
     Promise.allSettled(fetches).then(() => setIsLoading(false));
   }, [activeUserName, isOwnProfile, loggedInUserName]);
 
@@ -573,7 +618,7 @@ const Profile = () => {
   );
 
   const renderMainFeedContent = () => (
-    <>
+    <div className="profile-main-content-card">
       {/* Today's Energy & Unified Calorie Tracker (Own Profile Only) */}
       {isTrainee && isOwnProfile && (
         <TodaysEnergyCard bio={bio} currentWeight={userData?.bioData?.weight} />
@@ -638,6 +683,8 @@ const Profile = () => {
         )}
         {activeTab === 'history' && isTrainee && (
           <ProfileHistoryTab
+            isOwnProfile={isOwnProfile}
+            userData={userData}
             upcoming={upcoming}
             todayHistory={todayHistory}
             safeHistory={safeHistory}
@@ -646,7 +693,12 @@ const Profile = () => {
           />
         )}
         {activeTab === 'bio' && isTrainee && (
-          <ProfileBioTab bio={bio} userName={activeUserName} isOwnProfile={isOwnProfile} />
+          <ProfileBioTab
+            bio={bio}
+            userName={activeUserName}
+            isOwnProfile={isOwnProfile}
+            privacySettings={userData?.privacySettings}
+          />
         )}
         {isOwnProfile && activeTab === 'settings' && (
           <ProfileSettingsPanel
@@ -687,7 +739,7 @@ const Profile = () => {
         )}
         {isOwnProfile && activeTab === 'gig' && <ProfileGigTab myGymGig={myGymGig} />}
       </div>
-    </>
+    </div>
   );
 
   return (

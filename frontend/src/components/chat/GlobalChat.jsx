@@ -4,21 +4,28 @@ import { MessageCircle, X, Send, Bot, Building2, Trash2, Sparkles, ExternalLink,
 import ReactMarkdown from 'react-markdown';
 import { toast } from 'react-toastify';
 import UserAvatar from '../common/UserAvatar';
+import ProgramDiscoveryCards from './ProgramDiscoveryCards';
 import './GlobalChat.css';
 
 const SYSTEM_CONTACTS = [
-  { id: 'ai', name: 'AI Workout Coach', role: 'Personal Coach', avatar: '🏋️', isSystem: true, isPremium: true, persona: 'workout_coach' },
-  { id: 'diet_ai', name: 'Nutrition Assistant', role: 'Diet Guidance', avatar: '🥗', isSystem: true, isPremium: true, persona: 'nutritionist' }
+  { id: 'gymsync_ai', name: 'GymSync AI', role: 'Coach, Nutrition & Gym Support', avatar: '⚡', isSystem: true, isPremium: true, persona: 'unified' }
 ];
 
 const SYSTEM_IDENTIFIERS = new Set([
+  'gymsync_ai',
+  'gymsync ai',
+  'gymsync',
   'ai',
   'diet_ai',
   'ai trainer',
   'ai workout coach',
   'workout coach',
   'ai nutritionist',
-  'nutritionist'
+  'nutritionist',
+  'gym support',
+  'gymsupport',
+  'support desk',
+  'ai assistant'
 ]);
 
 const isSystemContact = (name) => {
@@ -71,35 +78,42 @@ const GlobalChat = () => {
     scrollToBottom();
   }, [messages, activeContact]);
 
-  const getWelcomeMessage = (contactId) => {
-    if (contactId === 'diet_ai') {
+  const getWelcomeMessage = () => {
+    if (isGuest) {
       return {
-        id: 'diet-ai-welcome',
-        text: `Hi **${userName || 'Athlete'}**! 👋 I'm your **Nutrition Coach**.\n\nI can't create diet plans. You can pick a trainer-made diet plan or build your own from the food list in the Diet section.`,
+        id: 'gymsync-ai-welcome',
+        text: `Hi **${userName || 'Guest'}**! 👋 I'm your **GymSync Guest Guide**.\n\n*Note: In Guest Mode, I help you **find the best workout programs** and explain **how to use GymSync features** (no heavy LLM used). Sign in to unlock full AI coaching & direct chat with people.*`,
         sender: 'other',
         timestamp: new Date().toISOString(),
-        suggestions: ['📋 Browse Trainer Diets', '🥗 Build My Own Diet', '⚡ Today\'s Workout'],
-        structuredAction: { type: 'GREETING', persona: 'nutritionist' }
+        suggestions: [
+          '🏋️ Find Fat Loss Program',
+          '💪 Find Muscle Gain Program',
+          '🚶 How to use NEAT Tracker?',
+          '⚙️ Where are Settings & Profile?',
+        ],
+        structuredAction: { type: 'GREETING' }
       };
     }
     return {
-      id: 'ai-welcome',
-      text: `Hi **${userName || 'Athlete'}**! 👋 I'm your **AI Workout Coach**.\n\nReady to train? I can build your periodized workout routine, adapt today's exercises, or check your recovery.`,
+      id: 'gymsync-ai-welcome',
+      text: `Hi **${userName || 'Athlete'}**! 👋 I'm **GymSync AI**.\n\nI can assist you with your personalized workout routines, exercise guidance, sports nutrition & macros, gym facilities, and support requests. What would you like to focus on today?`,
       sender: 'other',
       timestamp: new Date().toISOString(),
-      suggestions: ['🏋️ Build Workout Plan', '⚡ Today\'s Workout', '📋 Browse Trainer Diets', '📊 View Progress'],
+      suggestions: ['🏋️ Today\'s Workout', '🥗 Check Diet & Macros', '⚡ Build Workout Plan', '🏢 Gym Info & Support'],
       structuredAction: { type: 'GREETING' }
     };
   };
 
   const fetchConversation = async (contactId) => {
     try {
+      const isSystem = contactId === 'gymsync_ai' || isSystemContact(contactId);
+      const targetContactName = isSystem ? 'GymSync AI' : contactId;
       const token = localStorage.getItem('gymsync_token') || '';
-      const res = await fetch(`/api/chat/${encodeURIComponent(userName)}/${encodeURIComponent(contactId)}`, {
+      const res = await fetch(`/api/chat/${encodeURIComponent(userName)}/${encodeURIComponent(targetContactName)}`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (!res.ok) {
-        if (contactId === 'ai' || contactId === 'diet_ai') {
+        if (isSystem) {
           setMessages(prev => ({
             ...prev,
             [contactId]: [getWelcomeMessage(contactId)]
@@ -119,7 +133,7 @@ const GlobalChat = () => {
         structuredAction: msg.structuredAction || null
       }));
 
-      if (formattedMessages.length === 0 && (contactId === 'ai' || contactId === 'diet_ai')) {
+      if (formattedMessages.length === 0 && isSystem) {
         formattedMessages.push(getWelcomeMessage(contactId));
       }
 
@@ -129,7 +143,7 @@ const GlobalChat = () => {
       }));
     } catch (err) {
       console.error("fetchConversation error:", err);
-      if (contactId === 'ai' || contactId === 'diet_ai') {
+      if (contactId === 'gymsync_ai' || isSystemContact(contactId)) {
         setMessages(prev => ({
           ...prev,
           [contactId]: [getWelcomeMessage(contactId)]
@@ -140,11 +154,9 @@ const GlobalChat = () => {
 
   const handleContactClick = (contact) => {
     let effectiveContact = contact;
-    const lower = (contact.name || contact.id || '').toLowerCase().trim();
-    if (lower === 'ai' || lower === 'ai trainer' || lower === 'ai workout coach' || lower === 'workout coach') {
+    const lower = (contact?.name || contact?.id || '').toLowerCase().trim();
+    if (isSystemContact(lower)) {
       effectiveContact = SYSTEM_CONTACTS[0];
-    } else if (lower === 'diet_ai' || lower === 'ai nutritionist' || lower === 'nutritionist') {
-      effectiveContact = SYSTEM_CONTACTS[1];
     }
     setActiveContact(effectiveContact);
     if (!messages[effectiveContact.id]) {
@@ -282,7 +294,7 @@ const GlobalChat = () => {
     const handleOpenCoach = (e) => {
       setIsOpen(true);
       handleContactClick(SYSTEM_CONTACTS[0]);
-      const initial = e?.detail?.initialMessage || e?.detail?.command;
+      const initial = e?.detail?.prefillPrompt || e?.detail?.initialMessage || e?.detail?.command;
       if (initial) {
         setInput(initial);
       }
@@ -294,7 +306,7 @@ const GlobalChat = () => {
     const handleOpenChat = (e) => {
       setIsOpen(true);
       const targetName = e.detail?.userName;
-      const initial = e?.detail?.initialMessage || e?.detail?.command;
+      const initial = e.detail?.prefillPrompt || e.detail?.initialMessage || e.detail?.command;
       if (initial) {
         setInput(initial);
       }
@@ -308,12 +320,8 @@ const GlobalChat = () => {
       }
 
       const lower = targetName.toLowerCase().trim();
-      if (lower === 'ai' || lower === 'ai trainer' || lower === 'ai coach' || lower === 'coach') {
+      if (isSystemContact(lower)) {
         handleContactClick(SYSTEM_CONTACTS[0]);
-        return;
-      }
-      if (lower === 'diet_ai' || lower === 'nutritionist' || lower === 'ai nutritionist') {
-        handleContactClick(SYSTEM_CONTACTS[1]);
         return;
       }
 
@@ -338,8 +346,8 @@ const GlobalChat = () => {
 
     const handleOpenNutritionist = (e) => {
       setIsOpen(true);
-      handleContactClick(SYSTEM_CONTACTS[1]);
-      const initial = e?.detail?.initialMessage || e?.detail?.command;
+      handleContactClick(SYSTEM_CONTACTS[0]);
+      const initial = e?.detail?.prefillPrompt || e?.detail?.initialMessage || e?.detail?.command;
       if (initial) {
         setInput(initial);
       }
@@ -350,12 +358,14 @@ const GlobalChat = () => {
 
     window.addEventListener('open_chat', handleOpenChat);
     window.addEventListener('gymsync_open_coach', handleOpenCoach);
+    window.addEventListener('gymsync_open_ai_coach', handleOpenCoach);
     window.addEventListener('gymsync_open_coach_command', handleOpenCoach);
     window.addEventListener('gymsync_open_nutritionist', handleOpenNutritionist);
 
     return () => {
       window.removeEventListener('open_chat', handleOpenChat);
       window.removeEventListener('gymsync_open_coach', handleOpenCoach);
+      window.removeEventListener('gymsync_open_ai_coach', handleOpenCoach);
       window.removeEventListener('gymsync_open_coach_command', handleOpenCoach);
       window.removeEventListener('gymsync_open_nutritionist', handleOpenNutritionist);
     };
@@ -383,12 +393,77 @@ const GlobalChat = () => {
       [activeContact.id]: [...(prev[activeContact.id] || []), newMsg]
     }));
 
-    const isAI = activeContact.id === 'ai' || activeContact.id === 'diet_ai';
+    const isAI = activeContact.id === 'gymsync_ai' || isSystemContact(activeContact.id) || isSystemContact(activeContact.name);
     try {
+      if (isAI && isGuest) {
+        const lower = trimmed.toLowerCase();
+        const isFeatureHelp =
+          /\b(neat|walk|steps|map|setting|settings|profile|how to|kaisa|use|guest|login|chat|buy|store)\b/i.test(lower);
+
+        let replyText = '';
+        let discoveredPrograms = [];
+
+        if (/\b(neat|walk|step|steps|run|map|calories)\b/i.test(lower)) {
+          replyText =
+            '**How to use NEAT Walk & Run Tracker:**\n1. Open **Menu → App Settings** and turn **Walk & NEAT Tracking** to **ON**.\n2. Go to **Workout Hub (My Plan)** and tap **Start** — GPS & motion sensors auto-detect Walk vs Run.\n3. Tap **Stop** to see your route summary, and check **Profile** anytime for daily records!';
+        } else if (/\b(setting|settings|profile|bio|height|weight)\b/i.test(lower)) {
+          replyText =
+            '**Profile & Settings in Guest Mode:**\n- Open **Menu → My Profile (Guest User)** to view your Health Bio, NEAT daily steps, and workout history.\n- Open **Menu → App Settings** to toggle **NEAT Tracking** and **Notifications**. (Security & Password settings are locked 🔒 until you Sign In.)';
+        } else {
+          // Clean natural language / Roman-Urdu / typo-friendly keywords for fast program search
+          const cleanedQuery = lower
+            .replace(/\b(find|me|show|search|best|exercise|workout|program|programs|plan|plans|of|for|please|mujhe|batao|do|karne|ka|ki|ke|hai|chahiye)\b/gi, ' ')
+            .replace(/\bwazan\b|\bweight\s*kam\b|\bmotapa\b|\bfat\b/gi, 'weight loss')
+            .replace(/\bbody\b|\bmuscle\b|\bgain\b|\btakat\b|\bstrength\b/gi, 'muscle')
+            .replace(/\bghar\b|\bhome\b/gi, 'home')
+            .replace(/\bdorna\b|\bcardio\b|\bstamina\b/gi, 'cardio')
+            .replace(/\bpet\b|\babs\b|\bcore\b/gi, 'abs')
+            .replace(/\bseena\b|\bchest\b/gi, 'chest')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+          try {
+            const searchRes = await fetch(
+              `/api/plans/programs/search?query=${encodeURIComponent(cleanedQuery || 'fitness')}`
+            );
+            if (searchRes.ok) {
+              const sData = await searchRes.json();
+              discoveredPrograms = Array.isArray(sData.programs) ? sData.programs.slice(0, 4) : [];
+            }
+          } catch {
+            // fallback gracefully
+          }
+
+          if (discoveredPrograms.length > 0) {
+            replyText = `Here are the best matching **Workout Programs** for **"${cleanedQuery || trimmed}"** (no LLM used — fast search):`;
+          } else if (isFeatureHelp) {
+            replyText =
+              'In **Guest Mode**, you can use **Home Workouts**, **NEAT Walk Tracker**, **Explore Gyms**, **Search**, **Profile**, and **App Settings** locally. Sign in with Google or Email to unlock direct chat, posting, and store purchases!';
+          } else {
+            replyText = `I searched our library for **"${cleanedQuery || trimmed}"** but didn't find an exact program match. Try keywords like **Fat Loss**, **Muscle Gain**, **Home Workout**, **Cardio**, or **Abs** — or open **Search**!`;
+          }
+        }
+
+        const aiMsg = {
+          id: generateMessageId() + 1,
+          text: replyText,
+          sender: 'other',
+          timestamp: new Date().toISOString(),
+          suggestions: ['🏋️ Fat Loss Program', '💪 Muscle Gain', '🏠 Home Workout', '🚶 NEAT Tracker Guide'],
+          structuredAction: discoveredPrograms.length > 0 ? { type: 'PROGRAM_DISCOVERY', programs: discoveredPrograms } : null
+        };
+        setMessages(prev => ({
+          ...prev,
+          [activeContact.id]: [...(prev[activeContact.id] || []), aiMsg]
+        }));
+        setIsSending(false);
+        return;
+      }
+
       if (isAI) {
         const token = localStorage.getItem('gymsync_token') || localStorage.getItem('token') || '';
-        const receiver = activeContact.id === 'diet_ai' ? 'AI Nutritionist' : 'AI Workout Coach';
-        const persona = activeContact.persona || (activeContact.id === 'diet_ai' ? 'nutritionist' : 'workout_coach');
+        const receiver = 'GymSync AI';
+        const persona = 'unified';
 
         const response = await fetch('/api/chat', {
           method: 'POST',
@@ -522,15 +597,6 @@ const GlobalChat = () => {
       if (clickedSuggestions.has(chipKey)) return;
       setClickedSuggestions(prev => new Set(prev).add(chipKey));
     }
-    const lower = (sugText || '').toLowerCase();
-    if (lower.includes('switch to ai nutritionist') || lower.includes('open ai nutritionist') || lower.includes('talk to ai nutritionist') || lower.includes('switch to nutritionist')) {
-      handleContactClick(SYSTEM_CONTACTS[1]);
-      return;
-    }
-    if (lower.includes('switch to ai workout coach') || lower.includes('open ai workout coach') || lower.includes('talk to ai workout coach') || lower.includes('switch to workout coach')) {
-      handleContactClick(SYSTEM_CONTACTS[0]);
-      return;
-    }
     await handleSendMessageText(sugText, chipKey);
   };
 
@@ -589,16 +655,18 @@ const GlobalChat = () => {
     ['/messages', '/chat', '/reels'].includes(location.pathname)
   );
 
-  if (isGuest || isStaffRole || isStaffPath) {
+  if (isStaffRole || isStaffPath) {
     return null;
   }
 
-  const visibleMemberContacts = memberContacts.filter(c => {
-    if (!isAdmin) return true;
-    const n = String(c.name || c.id || '').toLowerCase().trim();
-    if (isSystemContact(n) || n === 'gym support' || n === 'gymsupport' || n === 'support desk') return false;
-    return true;
-  });
+  const visibleMemberContacts = isGuest
+    ? []
+    : memberContacts.filter(c => {
+        if (!isAdmin) return true;
+        const n = String(c.name || c.id || '').toLowerCase().trim();
+        if (isSystemContact(n) || n === 'gym support' || n === 'gymsupport' || n === 'support desk') return false;
+        return true;
+      });
 
   return (
     <div className="global-chat-wrapper">
@@ -764,35 +832,15 @@ const GlobalChat = () => {
                 {(messages[activeContact.id] || []).map((msg, idx) => (
                   <div key={idx} className={`chat-message-group ${msg.sender === 'user' ? 'outgoing' : 'incoming'}`} style={{ display: 'flex', flexDirection: 'column', alignItems: msg.sender === 'user' ? 'flex-end' : 'flex-start', margin: '4px 0' }}>
                     <div className={`chat-bubble ${msg.sender === 'user' ? 'outgoing' : 'incoming'}`}>
-                      {(activeContact.id === 'ai' || activeContact.id === 'diet_ai') && msg.sender === 'other' ? (
+                      {(activeContact.id === 'gymsync_ai' || isSystemContact(activeContact.id) || isSystemContact(activeContact.name)) && msg.sender === 'other' ? (
                         <ReactMarkdown>{msg.text}</ReactMarkdown>
                       ) : (
                         msg.text
                       )}
                     </div>
 
-                    {/* SWITCH_TO_NUTRITIONIST Action Card */}
-                    {msg.structuredAction?.type === 'SWITCH_TO_NUTRITIONIST' && (
-                      <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.3)', maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#34d399' }}>🥗 Sports Nutritionist Available</span>
-                        <button type="button" onClick={() => handleContactClick(SYSTEM_CONTACTS[1])} style={{ padding: '7px 14px', borderRadius: '8px', background: 'linear-gradient(135deg, #10b981, #059669)', color: '#fff', fontWeight: 700, fontSize: '0.8rem', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', alignSelf: 'flex-start' }}>
-                          🥗 Open AI Nutritionist
-                        </button>
-                      </div>
-                    )}
-
-                    {/* SWITCH_TO_WORKOUT_COACH Action Card */}
-                    {msg.structuredAction?.type === 'SWITCH_TO_WORKOUT_COACH' && (
-                      <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'rgba(59,130,246,0.12)', border: '1px solid rgba(59,130,246,0.3)', maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#60a5fa' }}>🏋️ Workout Coach Available</span>
-                        <button type="button" onClick={() => handleContactClick(SYSTEM_CONTACTS[0])} style={{ padding: '7px 14px', borderRadius: '8px', background: 'linear-gradient(135deg, #3b82f6, #2563eb)', color: '#fff', fontWeight: 700, fontSize: '0.8rem', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', alignSelf: 'flex-start' }}>
-                          🏋️ Open AI Workout Coach
-                        </button>
-                      </div>
-                    )}
-
                     {/* Plan Action Card */}
-                    {(activeContact.id === 'ai' || activeContact.id === 'diet_ai') && msg.structuredAction?.plan && (
+                    {(activeContact.id === 'gymsync_ai' || isSystemContact(activeContact.id)) && msg.structuredAction?.plan && (
                       <div
                         className="ai-plan-action-card"
                         style={{
@@ -847,7 +895,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* START_EXERCISE Action Card */}
-                    {activeContact.id === 'ai' && (msg.structuredAction?.type === 'START_EXERCISE' || msg.structuredAction?.type === 'EXERCISE_ALREADY_DONE') && msg.structuredAction?.exerciseName && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && (msg.structuredAction?.type === 'START_EXERCISE' || msg.structuredAction?.type === 'EXERCISE_ALREADY_DONE') && msg.structuredAction?.exerciseName && (
                       <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#4ade80' }}>🏋️ {msg.structuredAction.exerciseName}</span>
                         {msg.structuredAction.sets && <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{msg.structuredAction.sets} sets × {msg.structuredAction.reps} reps | Rest: {msg.structuredAction.restSec}s</span>}
@@ -872,7 +920,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* MISSED_WORKOUT_RESOLVE Action Card */}
-                    {activeContact.id === 'ai' && msg.structuredAction?.type === 'MISSED_WORKOUT_RESOLVE' && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.structuredAction?.type === 'MISSED_WORKOUT_RESOLVE' && (
                       <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.3)', maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#fbbf24' }}>📋 Missed Workout Options</span>
                         <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Choose how to handle your missed session:</span>
@@ -889,7 +937,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* FOOD_SUBSTITUTE Action Card */}
-                    {activeContact.id === 'ai' && msg.structuredAction?.type === 'FOOD_SUBSTITUTE' && msg.structuredAction?.foodItem && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.structuredAction?.type === 'FOOD_SUBSTITUTE' && msg.structuredAction?.foodItem && (
                       <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'rgba(16,185,129,0.1)', border: '1px solid rgba(16,185,129,0.3)', maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#34d399' }}>🥗 Food Substitution — {msg.structuredAction.foodItem}</span>
                         {msg.structuredAction.alternatives && msg.structuredAction.alternatives.length > 0 && (
@@ -907,7 +955,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* FOOD_SUBSTITUTE_CONFIRMED Action Card */}
-                    {activeContact.id === 'ai' && msg.structuredAction?.type === 'FOOD_SUBSTITUTE_CONFIRMED' && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.structuredAction?.type === 'FOOD_SUBSTITUTE_CONFIRMED' && (
                       <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'rgba(16,185,129,0.12)', border: '1px solid rgba(16,185,129,0.4)', maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#34d399', display: 'flex', alignItems: 'center', gap: '6px' }}>
                           <CheckCircle2 size={15} color="#10b981" /> Swapped: {msg.structuredAction.originalFood} → {msg.structuredAction.substituteFood}
@@ -921,7 +969,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* RECOVERY_ADAPTED Action Card */}
-                    {activeContact.id === 'ai' && msg.structuredAction?.type === 'RECOVERY_ADAPTED' && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.structuredAction?.type === 'RECOVERY_ADAPTED' && (
                       <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.3)', maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#818cf8' }}>😴 Recovery Session Adapted</span>
                         {msg.structuredAction.explanation && <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', fontStyle: 'italic' }}>{msg.structuredAction.explanation}</span>}
@@ -933,7 +981,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* GOAL_LIFECYCLE Action Card */}
-                    {activeContact.id === 'ai' && msg.structuredAction?.type === 'GOAL_LIFECYCLE' && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.structuredAction?.type === 'GOAL_LIFECYCLE' && (
                       <div style={{ margin: '8px 0', padding: '10px 14px', borderRadius: '10px', background: 'linear-gradient(135deg, rgba(251,191,36,0.12) 0%, rgba(251,113,36,0.10) 100%)', border: '1px solid rgba(251,191,36,0.35)', maxWidth: '90%', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                         <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#fbbf24' }}>🏆 {msg.structuredAction.phase === 'goal_completed' ? 'Goal Complete!' : 'Select Next Goal'}</span>
                         {msg.structuredAction.completedGoal && <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>Completed: {msg.structuredAction.completedGoal.title}</span>}
@@ -944,8 +992,17 @@ const GlobalChat = () => {
                       </div>
                     )}
 
+                    {/* Program Discovery Ask / Match / Forwarded Cards */}
+                    {((activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) || activeContact.id === 'gymsync_ai' || activeContact.isSystem) && (
+                      <ProgramDiscoveryCards
+                        structuredAction={msg.structuredAction}
+                        onNavigate={(path) => { setIsOpen(false); navigate(path); }}
+                        onSelectSuggestion={handleSuggestionClick}
+                      />
+                    )}
+
                     {/* Navigate Action (auto-navigate) indicator */}
-                    {activeContact.id === 'ai' && msg.structuredAction?.type === 'navigate' && msg.structuredAction?.payload?.route && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.structuredAction?.type === 'navigate' && msg.structuredAction?.payload?.route && (
                       <div style={{ margin: '4px 0', padding: '6px 12px', borderRadius: '8px', background: 'rgba(99,102,241,0.1)', border: '1px solid rgba(99,102,241,0.25)', maxWidth: '80%', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
                         <ExternalLink size={12} style={{ color: '#818cf8' }} />
                         <button type="button" style={{ background: 'none', border: 'none', color: '#818cf8', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer' }}
@@ -956,7 +1013,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* GREETING Action Card — Profile Snapshot & 4-Pill Action Row (Issue 10) */}
-                    {activeContact.id === 'ai' && (msg.structuredAction?.type === 'GREETING' || (idx === 0 && msg.sender === 'other' && msg.text?.includes('Ready to train today'))) && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && (msg.structuredAction?.type === 'GREETING' || (idx === 0 && msg.sender === 'other' && msg.text?.includes('Ready to train today'))) && (
                       <div style={{ margin: '8px 0', padding: '14px 16px', borderRadius: '14px', background: 'var(--panel-bg)', border: '1px solid var(--card-border)', maxWidth: '92%', display: 'flex', flexDirection: 'column', gap: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.1)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span style={{ fontSize: '0.86rem', fontWeight: 700, color: '#818cf8', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1004,7 +1061,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* MINI-COACH QUESTIONNAIRE INTERVIEW CARD (Issue 2) */}
-                    {(activeContact.id === 'ai' || activeContact.id === 'diet_ai') && msg.structuredAction?.type === 'PLAN_QUESTIONNAIRE' && (
+                    {((activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) || activeContact.id === 'diet_ai') && msg.structuredAction?.type === 'PLAN_QUESTIONNAIRE' && (
                       <div style={{ margin: '8px 0', padding: '14px 16px', borderRadius: '14px', background: 'var(--panel-bg)', border: '1px solid var(--card-border)', maxWidth: '92%', display: 'flex', flexDirection: 'column', gap: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.1)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#3b82f6', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1056,7 +1113,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* MINI-COACH INTERVIEW CARD */}
-                    {activeContact.id === 'ai' && msg.structuredAction?.type === 'mini_coach_interview' && msg.structuredAction.steps && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.structuredAction?.type === 'mini_coach_interview' && msg.structuredAction.steps && (
                       <div style={{ margin: '8px 0', padding: '14px 16px', borderRadius: '14px', background: 'var(--panel-bg)', border: '1px solid var(--card-border)', maxWidth: '92%', display: 'flex', flexDirection: 'column', gap: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.1)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#3b82f6', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1089,7 +1146,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* PROGRESS_CARD (Issue 9) */}
-                    {activeContact.id === 'ai' && msg.structuredAction?.type === 'PROGRESS_CARD' && msg.structuredAction.stats && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.structuredAction?.type === 'PROGRESS_CARD' && msg.structuredAction.stats && (
                       <div style={{ margin: '8px 0', padding: '14px 16px', borderRadius: '14px', background: 'var(--panel-bg)', border: '1px solid var(--card-border)', maxWidth: '92%', display: 'flex', flexDirection: 'column', gap: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.1)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span style={{ fontSize: '0.86rem', fontWeight: 700, color: '#a855f7', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1133,7 +1190,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* DIET_CARD (Issue 8) */}
-                    {activeContact.id === 'ai' && msg.structuredAction?.type === 'DIET_CARD' && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.structuredAction?.type === 'DIET_CARD' && (
                       <div style={{ margin: '8px 0', padding: '14px 16px', borderRadius: '14px', background: 'linear-gradient(135deg, rgba(30,41,59,0.95) 0%, rgba(15,23,42,0.95) 100%)', border: '1px solid rgba(16,185,129,0.35)', maxWidth: '92%', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span style={{ fontSize: '0.86rem', fontWeight: 700, color: '#34d399', display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -1165,7 +1222,7 @@ const GlobalChat = () => {
                     )}
 
                     {/* Clickable Suggestion Chips */}
-                    {activeContact.id === 'ai' && msg.sender === 'other' && msg.suggestions && msg.suggestions.length > 0 && (
+                    {(activeContact?.id === 'ai' || activeContact?.id === 'gymsync_ai' || activeContact?.isSystem) && msg.sender === 'other' && msg.suggestions && msg.suggestions.length > 0 && (
                       <div
                         className="ai-chat-suggestion-row"
                         style={{

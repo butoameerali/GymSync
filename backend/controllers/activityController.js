@@ -8,20 +8,35 @@ export const syncActivity = async (req, res) => {
   try {
     const { date, stepsDelta = 0, distanceKmDelta = 0, activeMinutesDelta = 0 } = req.body;
     
-    if (!date) {
-      return res.status(400).json({ error: 'Date (YYYY-MM-DD) is required' });
+    // Strict date format validation (YYYY-MM-DD)
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      return res.status(400).json({ error: 'Valid Date (YYYY-MM-DD) is required' });
     }
 
+    // Defensive validation against metric manipulation and negative value injection
+    const rawSteps = Number(stepsDelta) || 0;
+    const rawDistance = Number(distanceKmDelta) || 0;
+    const rawMinutes = Number(activeMinutesDelta) || 0;
+
+    if (rawSteps < 0 || rawDistance < 0 || rawMinutes < 0) {
+      return res.status(400).json({ error: 'Activity delta metrics cannot be negative.' });
+    }
+
+    // Clamp to realistic maximum single-sync bounds
+    const safeSteps = Math.min(Math.floor(rawSteps), 50000);
+    const safeDistance = Math.min(Number(rawDistance.toFixed(3)), 100);
+    const safeMinutes = Math.min(Math.floor(rawMinutes), 1440);
+
     // Estimate walking calories server-side (approx 0.04 kcal per step)
-    const estimatedCaloriesDelta = Math.round((Number(stepsDelta) || 0) * 0.04);
+    const estimatedCaloriesDelta = Math.round(safeSteps * 0.04);
 
     const log = await ActivityLog.findOneAndUpdate(
       { userId: req.user._id, date },
       { 
         $inc: { 
-          steps: Number(stepsDelta) || 0, 
-          distanceKm: Number(distanceKmDelta) || 0, 
-          activeMinutes: Number(activeMinutesDelta) || 0,
+          steps: safeSteps, 
+          distanceKm: safeDistance, 
+          activeMinutes: safeMinutes,
           estimatedWalkingCalories: estimatedCaloriesDelta
         },
         $set: { lastSyncedAt: new Date() } 

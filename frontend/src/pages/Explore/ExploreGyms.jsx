@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   MapPin, 
@@ -23,6 +23,8 @@ import { useNavigate } from 'react-router-dom';
 import { useDebounce } from '../../hooks/useDebounce';
 import SkeletonLoader from '../../components/common/SkeletonLoader';
 import { getSafeImageUrl } from '../../utils/imageUtils';
+import SearchFilterModal from '../../components/common/SearchFilterModal';
+import { countActiveFilters } from '../../components/common/filterUtils';
 import './ExploreGyms.css';
 
 // Free Math Haversine Formula (Zero API Key needed)
@@ -41,8 +43,11 @@ const calculateHaversineDistance = (lat1, lon1, lat2, lon2) => {
 
 // Deterministic fallback coordinates generator for locations without lat/lng
 const getCoordinatesForGym = (gym, index) => {
-  if (gym.latitude && gym.longitude) {
-    return { lat: gym.latitude, lng: gym.longitude };
+  if (gym?.coordinates?.lat != null && gym?.coordinates?.lng != null) {
+    return { lat: Number(gym.coordinates.lat), lng: Number(gym.coordinates.lng) };
+  }
+  if (gym?.latitude != null && gym?.longitude != null) {
+    return { lat: Number(gym.latitude), lng: Number(gym.longitude) };
   }
   // Base metropolitan center coordinates
   const baseLat = 31.5204;
@@ -52,44 +57,71 @@ const getCoordinatesForGym = (gym, index) => {
   return { lat: baseLat + latOffset, lng: baseLng + lngOffset };
 };
 
+const INITIAL_GYM_FILTERS = {
+  genderAccess: '',
+  femaleTrainer: false,
+  hasTrainer: false,
+  minPrice: '',
+  maxPrice: '',
+  area: '',
+  tag: '',
+  maxDistanceKm: ''
+};
+
 const ExploreGyms = () => {
   const [gyms, setGyms] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeFilter, setActiveFilter] = useState('All');
+  const [gymFilters, setGymFilters] = useState(INITIAL_GYM_FILTERS);
+  const [sortBy, setSortBy] = useState('nearest'); // 'nearest' | 'cheapest' | 'price_desc' | 'rating'
   const [userLocation, setUserLocation] = useState(null);
   const [isLocating, setIsLocating] = useState(false);
   const [locationStatus, setLocationStatus] = useState('');
   const [showMapPreview, setShowMapPreview] = useState(false);
-  const [showFilterMenu, setShowFilterMenu] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  const filterDropdownRef = useRef(null);
   const debouncedSearch = useDebounce(searchTerm, 300);
   const navigate = useNavigate();
+  const activeFilterCount = useMemo(() => countActiveFilters(gymFilters), [gymFilters]);
 
-  // Close filter dropdown on click outside
+  // Load Real Gyms from MongoDB Backend with server-side geo/price/access/area/search filters
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (filterDropdownRef.current && !filterDropdownRef.current.contains(e.target)) {
-        setShowFilterMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+    let active = true;
+    const params = new URLSearchParams();
+    if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
+    if (userLocation) {
+      params.set('lat', String(userLocation.lat));
+      params.set('lng', String(userLocation.lng));
+    }
+    if (gymFilters.maxDistanceKm) params.set('maxDistanceKm', String(gymFilters.maxDistanceKm));
+    if (gymFilters.minPrice !== '' && gymFilters.minPrice != null) params.set('minPrice', String(gymFilters.minPrice));
+    if (gymFilters.maxPrice !== '' && gymFilters.maxPrice != null) params.set('maxPrice', String(gymFilters.maxPrice));
+    if (gymFilters.hasTrainer) params.set('hasTrainer', 'true');
+    if (gymFilters.femaleTrainer) params.set('femaleTrainer', 'true');
+    if (gymFilters.genderAccess) params.set('genderAccess', gymFilters.genderAccess);
+    if (gymFilters.area) params.set('area', gymFilters.area);
+    if (gymFilters.tag) params.set('trainingType', gymFilters.tag);
+    params.set('sort', sortBy);
 
-  // Load Real Gyms from MongoDB Backend
-  useEffect(() => {
-    setIsLoading(true);
-    fetch('/api/gyms')
-      .then(res => res.json())
-      .then(data => {
-        const loaded = Array.isArray(data) ? data : [];
+    (async () => {
+      await Promise.resolve();
+      if (!active) return;
+      setIsLoading(true);
+      try {
+        const res = await fetch(`/api/gyms?${params.toString()}`);
+        const data = await res.json();
+        if (!active) return;
+        const loaded = Array.isArray(data) ? data : (Array.isArray(data?.gyms) ? data.gyms : []);
         setGyms(loaded);
-      })
-      .catch(err => console.error('Error loading gyms', err))
-      .finally(() => setIsLoading(false));
-  }, []);
+      } catch (err) {
+        console.error('Error loading gyms', err);
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    })();
+
+    return () => { active = false; };
+  }, [debouncedSearch, userLocation, gymFilters, sortBy]);
 
   // Free Native Browser Geolocation (Zero Cost / No Google Maps Key required)
   const detectUserLocation = () => {
@@ -99,7 +131,7 @@ const ExploreGyms = () => {
     }
 
     setIsLocating(true);
-    setLocationStatus('Locating your position...');
+    setLocationStatus('Locating your live GPS position...');
 
     navigator.geolocation.getCurrentPosition(
       (position) => {
@@ -109,78 +141,106 @@ const ExploreGyms = () => {
         };
         setUserLocation(coords);
         setIsLocating(false);
-        setLocationStatus('Sorted by closest to you');
+        setLocationStatus(`Live GPS active (${coords.lat.toFixed(3)}, ${coords.lng.toFixed(3)})`);
       },
-      (error) => {
+      () => {
         setIsLocating(false);
-        // Fallback default metropolitan user location so user still gets proximity sort
         setUserLocation({ lat: 31.5204, lng: 74.3587 });
-        setLocationStatus('Using central location for proximity');
+        setLocationStatus('Permission declined — using city center fallback');
       },
-      { timeout: 8000, enableHighAccuracy: false }
+      { timeout: 8000, enableHighAccuracy: true }
     );
   };
 
-  // Compute gym distances and sort with closest first by default
+  // Compute gym distances and apply active sort mode
   const processedGyms = useMemo(() => {
     const list = (Array.isArray(gyms) ? gyms : []).map((gym, idx) => {
       const coords = getCoordinatesForGym(gym, idx);
-      let distance = null;
-      if (userLocation) {
-        distance = calculateHaversineDistance(
-          userLocation.lat,
-          userLocation.lng,
-          coords.lat,
-          coords.lng
-        );
-      } else {
-        // Default proximity based on central location
-        distance = parseFloat((0.8 + (idx * 0.7) % 6.5).toFixed(1));
+      let distance = gym.distanceKm != null ? Number(gym.distanceKm) : null;
+      if (distance == null) {
+        if (userLocation) {
+          distance = calculateHaversineDistance(
+            userLocation.lat,
+            userLocation.lng,
+            coords.lat,
+            coords.lng
+          );
+        } else {
+          distance = parseFloat((0.8 + (idx * 0.7) % 6.5).toFixed(1));
+        }
       }
       return { ...gym, distance, coords };
     });
 
-    // Default sorting: Nearest first!
-    list.sort((a, b) => (a.distance || 999) - (b.distance || 999));
+    if (sortBy === 'cheapest') {
+      list.sort((a, b) => (a.monthlyFee ?? Number.MAX_SAFE_INTEGER) - (b.monthlyFee ?? Number.MAX_SAFE_INTEGER));
+    } else if (sortBy === 'price_desc') {
+      list.sort((a, b) => (b.monthlyFee ?? 0) - (a.monthlyFee ?? 0));
+    } else if (sortBy === 'rating') {
+      list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
+    } else {
+      list.sort((a, b) => (a.distance ?? 999) - (b.distance ?? 999));
+    }
     return list;
-  }, [gyms, userLocation]);
+  }, [gyms, userLocation, sortBy]);
 
-  // Filtered Gyms based on search and filters
+  // Filtered Gyms based on search and popup filters
   const filteredGyms = useMemo(() => {
     return processedGyms.filter(gym => {
       const name = (gym.name || '').toLowerCase();
-      const loc = (gym.location || '').toLowerCase();
+      const loc = (gym.location || gym.city || gym.address || '').toLowerCase();
       const desc = (gym.description || '').toLowerCase();
       const q = debouncedSearch.toLowerCase();
       const matchesSearch = !q || name.includes(q) || loc.includes(q) || desc.includes(q);
-
       if (!matchesSearch) return false;
 
-      if (activeFilter === '24 Hours') {
-        const has24hFacility = Array.isArray(gym.facilities) && gym.facilities.some(f => /24\s*(hour|hr|7)/i.test(f));
-        const has24hTiming = gym.timings && (String(gym.timings.weekday).includes('24') || String(gym.timings.weekend).includes('24'));
-        return has24hFacility || has24hTiming;
+      if (gymFilters.maxDistanceKm && gym.distance != null && Number(gym.distance) > Number(gymFilters.maxDistanceKm)) {
+        return false;
       }
 
-      if (activeFilter === 'Under Rs. 5,000' || activeFilter === 'Under $40') {
-        return (gym.monthlyFee || 0) <= 5000;
+      const fee = Number(gym.monthlyFee) || 0;
+      if (gymFilters.minPrice !== '' && gymFilters.minPrice != null && fee < Number(gymFilters.minPrice)) {
+        return false;
+      }
+      if (gymFilters.maxPrice !== '' && gymFilters.maxPrice != null && fee > Number(gymFilters.maxPrice)) {
+        return false;
       }
 
-      if (activeFilter === 'Top Rated') {
-        return (gym.rating || 4.8) >= 4.5;
+      if (gymFilters.hasTrainer && !(gym.trainerIncluded || gym.trainerPolicy?.guidanceTrainer || gym.trainerPolicy?.personalTrainer)) {
+        return false;
       }
 
-      if (activeFilter === 'Trainer Included') {
-        return Boolean(gym.trainerIncluded || gym.trainerPolicy?.guidanceTrainer || gym.trainerPolicy?.personalTrainer);
+      if (gymFilters.femaleTrainer && !gym.femaleTrainerAvailable) {
+        return false;
       }
 
-      if (activeFilter === 'Personal Trainer Available' || activeFilter === 'Personal Trainer') {
-        return Boolean(gym.trainerPolicy?.personalTrainer);
+      if (gymFilters.genderAccess === 'women') {
+        const isWomen = Boolean(gym.femaleFriendly || gym.femaleTrainerAvailable || gym.ladiesHours) ||
+          /ladies|women|female/i.test(`${gym.name || ''} ${gym.description || ''} ${(gym.facilities || []).join(' ')}`);
+        if (!isWomen) return false;
+      } else if (gymFilters.genderAccess === 'coed') {
+        const isLadiesOnly = /ladies\s*only|women\s*only|female\s*only/i.test(`${gym.name || ''} ${gym.description || ''}`);
+        if (isLadiesOnly) return false;
+      }
+
+      if (gymFilters.area && gymFilters.area.trim()) {
+        const areaQ = gymFilters.area.trim().toLowerCase();
+        const areaMatch = loc.includes(areaQ) || (gym.branchName || '').toLowerCase().includes(areaQ);
+        if (!areaMatch) return false;
+      }
+
+      if (gymFilters.tag && gymFilters.tag.trim()) {
+        const tagQ = gymFilters.tag.trim().toLowerCase();
+        const tagMatch =
+          (gym.facilities || []).some(f => String(f).toLowerCase().includes(tagQ)) ||
+          (gym.equipmentStatus || []).some(e => String(e.category || '').toLowerCase().includes(tagQ) || String(e.name || '').toLowerCase().includes(tagQ)) ||
+          desc.includes(tagQ);
+        if (!tagMatch) return false;
       }
 
       return true;
     });
-  }, [processedGyms, debouncedSearch, activeFilter]);
+  }, [processedGyms, debouncedSearch, gymFilters]);
 
   // Open Direct Google Maps Directions (100% Free, Native Deep Link)
   const openDirectionsInMaps = (gym) => {
@@ -243,79 +303,52 @@ const ExploreGyms = () => {
               )}
             </div>
 
-            {/* Filter Trigger Button & Dropdown */}
-            <div className="filter-dropdown-wrapper" ref={filterDropdownRef}>
-              <button
-                type="button"
-                className={`explore-filter-btn ${activeFilter !== 'All' ? 'active' : ''}`}
-                onClick={() => setShowFilterMenu(prev => !prev)}
-                title="Filter Gyms"
-              >
-                <SlidersHorizontal size={17} />
-                <span className="filter-btn-text">
-                  {activeFilter === 'All' ? 'Filters' : activeFilter}
+            {/* Filter Pop-up Trigger Button */}
+            <button
+              type="button"
+              className={`explore-filter-btn ${activeFilterCount > 0 ? 'active' : ''}`}
+              onClick={() => setShowFilterModal(true)}
+              title="Open Filter Pop-up"
+            >
+              <SlidersHorizontal size={17} />
+              <span className="filter-btn-text">
+                {activeFilterCount > 0 ? `Filters (${activeFilterCount})` : 'Filters'}
+              </span>
+              {activeFilterCount > 0 && (
+                <span 
+                  className="filter-reset-badge" 
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setGymFilters(INITIAL_GYM_FILTERS);
+                  }}
+                  title="Reset Filters"
+                >
+                  <X size={13} />
                 </span>
-                {activeFilter !== 'All' && (
-                  <span 
-                    className="filter-reset-badge" 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActiveFilter('All');
-                    }}
-                    title="Reset Filter"
-                  >
-                    <X size={13} />
-                  </span>
-                )}
-              </button>
-
-              {/* Filter Popover Dropdown */}
-              {showFilterMenu && (
-                <div className="explore-filter-dropdown">
-                  <div className="filter-dropdown-header">
-                    <span>Filter By</span>
-                    {activeFilter !== 'All' && (
-                      <button 
-                        type="button" 
-                        className="filter-reset-action"
-                        onClick={() => {
-                          setActiveFilter('All');
-                          setShowFilterMenu(false);
-                        }}
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </div>
-                  <div className="filter-dropdown-list">
-                    {[
-                      { label: 'All Gyms', value: 'All' },
-                      { label: 'Under Rs. 5,000 / mo', value: 'Under Rs. 5,000' },
-                      { label: 'Top Rated (4.5+ ⭐)', value: 'Top Rated' },
-                      { label: 'Trainer Included', value: 'Trainer Included' },
-                      { label: 'Personal Trainer Available', value: 'Personal Trainer Available' },
-                      { label: '24 Hours Open', value: '24 Hours' }
-                    ].map((item) => {
-                      const isSelected = activeFilter === item.value;
-                      return (
-                        <button
-                          key={item.value}
-                          type="button"
-                          className={`filter-dropdown-item ${isSelected ? 'active' : ''}`}
-                          onClick={() => {
-                            setActiveFilter(item.value);
-                            setShowFilterMenu(false);
-                          }}
-                        >
-                          <span>{item.label}</span>
-                          {isSelected && <Check size={16} className="filter-check" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
               )}
-            </div>
+            </button>
+
+            {/* Sort By Selector (Nearest / Cheapest / Rating) */}
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              aria-label="Sort gyms"
+              style={{
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: 'var(--card-bg)',
+                border: '1px solid var(--card-border)',
+                color: 'var(--text-primary)',
+                fontSize: '0.86rem',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              <option value="nearest">📍 Nearest to Me</option>
+              <option value="cheapest">💰 Cheapest First</option>
+              <option value="price_desc">💎 Price: High to Low</option>
+              <option value="rating">⭐ Highest Rated</option>
+            </select>
 
             {/* Map View Toggle Button */}
             <button
@@ -329,16 +362,29 @@ const ExploreGyms = () => {
             </button>
           </div>
 
-          {/* Active Filter Pill indicator if filtered */}
-          {activeFilter !== 'All' && (
+          {/* Compact Active Filter Summary if filtered */}
+          {activeFilterCount > 0 && (
             <div className="active-filter-indicator">
-              <span>Showing: <strong>{activeFilter}</strong></span>
+              <span>
+                Active:{' '}
+                <strong>
+                  {[
+                    gymFilters.genderAccess === 'women' ? 'For Women' : gymFilters.genderAccess === 'coed' ? 'Co-Ed' : '',
+                    gymFilters.femaleTrainer ? 'Female Trainer' : '',
+                    gymFilters.hasTrainer ? 'Trainer Included' : '',
+                    (gymFilters.minPrice || gymFilters.maxPrice) ? `Rs. ${gymFilters.minPrice || 0}–${gymFilters.maxPrice || 'Any'}` : '',
+                    gymFilters.area ? gymFilters.area : '',
+                    gymFilters.tag ? `#${gymFilters.tag}` : '',
+                    gymFilters.maxDistanceKm ? `Within ${gymFilters.maxDistanceKm} km` : ''
+                  ].filter(Boolean).join(' • ')}
+                </strong>
+              </span>
               <button 
                 type="button" 
                 className="clear-filter-pill"
-                onClick={() => setActiveFilter('All')}
+                onClick={() => setGymFilters(INITIAL_GYM_FILTERS)}
               >
-                <X size={13} /> Clear filter
+                <X size={13} /> Clear filters
               </button>
             </div>
           )}
@@ -451,7 +497,7 @@ const ExploreGyms = () => {
                     <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
                       {gym.location || 'Central City'}
                     </span>
-                    {gym.distance && (
+                    {gym.distance != null && (
                       <span className="compact-gym-distance-pill">
                         {gym.distance} km away
                       </span>
@@ -467,6 +513,14 @@ const ExploreGyms = () => {
                     {Array.isArray(gym.equipmentList) && gym.equipmentList.length > 0 && (
                       <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                         <Dumbbell size={12} color="var(--primary-accent)" /> {gym.equipmentList.length} Equipment
+                      </span>
+                    )}
+                    {(gym.femaleFriendly || gym.femaleTrainerAvailable) && (
+                      <span
+                        style={{ fontSize: '0.74rem', color: '#ec4899', background: 'rgba(236, 72, 153, 0.12)', padding: '2px 8px', borderRadius: '999px', fontWeight: 600 }}
+                        title={gym.ladiesHours ? `Ladies Hours: ${gym.ladiesHours}` : 'Female-friendly facility'}
+                      >
+                        {gym.femaleTrainerAvailable ? 'Female Trainer' : 'Female-Friendly'}
                       </span>
                     )}
                   </div>
@@ -505,6 +559,16 @@ const ExploreGyms = () => {
           })}
         </div>
       )}
+
+      <SearchFilterModal
+        isOpen={showFilterModal}
+        onClose={() => setShowFilterModal(false)}
+        filters={gymFilters}
+        onApply={(next) => setGymFilters(next)}
+        onReset={() => setGymFilters(INITIAL_GYM_FILTERS)}
+        mode="gyms"
+        extraAreaTags={Array.from(new Set(gyms.map(g => g.city || g.location).filter(Boolean)))}
+      />
     </div>
   );
 };

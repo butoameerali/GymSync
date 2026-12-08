@@ -5,14 +5,11 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import AppSidebar from './AppSidebar';
 import RightSuggestions from './RightSuggestions';
+import GuestBanner from '../common/GuestBanner';
 import './AppLayout.css';
 
 const AppLayout = ({ children }) => {
   const location = useLocation();
-  const { theme, toggleTheme } = useTheme();
-  const { user } = useAuth();
-  const token = user?.token || localStorage.getItem('gymsync_token');
-  const isLoggedIn = Boolean(token && user?.role !== 'guest');
 
   // Pages that display the right suggestions column (20% width)
   // On Home, Explore, Store, Social views, the 3-column layout shines!
@@ -65,6 +62,7 @@ const AppLayout = ({ children }) => {
 
       {/* Middle Content Column */}
       <main className={`app-middle-column ${isReelsPage ? 'reels-mode' : isMessagesPage ? 'messages-mode' : isProfilePage ? 'profile-mode' : isDashboardPortal ? 'dashboard-mode' : (!hasRightSidebar ? 'full-width' : '')}`}>
+        <GuestBanner />
         {children}
       </main>
 

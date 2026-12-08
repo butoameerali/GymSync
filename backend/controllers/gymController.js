@@ -210,11 +210,38 @@ export const getGymById = async (req, res) => {
   }
 };
 
-// @desc    List public gyms (approved and online)
+const haversineDistanceKm = (lat1, lng1, lat2, lng2) => {
+  const R = 6371;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Number((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(2));
+};
+
+// @desc    List public gyms (approved and online) with live geo & price filters
 // @route   GET /api/gyms
 // @access  Public
 export const getGymsList = async (req, res) => {
   try {
+    const {
+      search = '',
+      lat,
+      lng,
+      maxDistanceKm,
+      minPrice,
+      maxPrice,
+      hasTrainer,
+      femaleFriendly,
+      genderAccess = '',
+      femaleTrainer,
+      area = '',
+      trainingType = '',
+      sort = ''
+    } = req.query || {};
+
     const gyms = await Gym.find({
       approvalStatus: 'Approved',
       isOnline: true,
@@ -311,11 +338,111 @@ export const getGymsList = async (req, res) => {
         timings: g.timings || null,
         image: (g.equipmentImages && g.equipmentImages.length > 0) ? g.equipmentImages[0] : null,
         todayTrainingTip: typeof g.todayTrainingTip === 'string' ? g.todayTrainingTip : (g.todayTrainingTip?.today || ''),
-        ownerName: g.ownerName
+        ownerName: g.ownerName,
+        femaleFriendly: Boolean(g.femaleFriendly),
+        femaleTrainerAvailable: Boolean(g.femaleTrainerAvailable),
+        ladiesHours: g.ladiesHours || ''
       };
     });
 
-    return res.json(payload);
+    const userLat = Number(lat);
+    const userLng = Number(lng);
+    const hasLiveLocation = Number.isFinite(userLat) && Number.isFinite(userLng) && lat !== '' && lng !== '';
+
+    let results = payload.map(g => {
+      const gLat = Number(g.coordinates?.lat ?? g.latitude);
+      const gLng = Number(g.coordinates?.lng ?? g.longitude);
+      const hasCoords = Number.isFinite(gLat) && Number.isFinite(gLng);
+      const distanceKm = (hasLiveLocation && hasCoords)
+        ? haversineDistanceKm(userLat, userLng, gLat, gLng)
+        : null;
+      return {
+        ...g,
+        ...(distanceKm !== null ? { distanceKm, distance: distanceKm } : {})
+      };
+    });
+
+    if (search && String(search).trim()) {
+      const q = String(search).trim().toLowerCase();
+      results = results.filter(g =>
+        (g.name || '').toLowerCase().includes(q) ||
+        (g.branchName || '').toLowerCase().includes(q) ||
+        (g.location || '').toLowerCase().includes(q) ||
+        (g.city || '').toLowerCase().includes(q) ||
+        (g.address || '').toLowerCase().includes(q) ||
+        (g.facilities || []).some(f => String(f).toLowerCase().includes(q))
+      );
+    }
+
+    const minP = Number(minPrice);
+    if (Number.isFinite(minP) && minPrice !== '' && minPrice !== undefined) {
+      results = results.filter(g => g.monthlyFee >= minP);
+    }
+
+    const maxP = Number(maxPrice);
+    if (Number.isFinite(maxP) && maxPrice !== '' && maxPrice !== undefined) {
+      results = results.filter(g => g.monthlyFee <= maxP);
+    }
+
+    if (String(hasTrainer).toLowerCase() === 'true') {
+      results = results.filter(g => g.trainerIncluded);
+    }
+
+    if (String(femaleFriendly).toLowerCase() === 'true' || String(genderAccess).toLowerCase() === 'women') {
+      results = results.filter(g =>
+        g.femaleFriendly ||
+        g.femaleTrainerAvailable ||
+        Boolean(g.ladiesHours) ||
+        /ladies|women|female/i.test(`${g.name} ${g.description} ${(g.facilities || []).join(' ')}`)
+      );
+    } else if (String(genderAccess).toLowerCase() === 'coed') {
+      results = results.filter(g =>
+        !/ladies\s*only|women\s*only|female\s*only/i.test(`${g.name} ${g.description}`)
+      );
+    }
+
+    if (String(femaleTrainer).toLowerCase() === 'true') {
+      results = results.filter(g => g.femaleTrainerAvailable);
+    }
+
+    if (area && String(area).trim()) {
+      const areaQ = String(area).trim().toLowerCase();
+      results = results.filter(g =>
+        (g.location || '').toLowerCase().includes(areaQ) ||
+        (g.address || '').toLowerCase().includes(areaQ) ||
+        (g.city || '').toLowerCase().includes(areaQ) ||
+        (g.branchName || '').toLowerCase().includes(areaQ)
+      );
+    }
+
+    if (trainingType && String(trainingType).trim()) {
+      const ttQ = String(trainingType).trim().toLowerCase();
+      results = results.filter(g =>
+        (g.facilities || []).some(f => String(f).toLowerCase().includes(ttQ)) ||
+        (g.equipmentStatus || []).some(e =>
+          String(e.category || '').toLowerCase().includes(ttQ) ||
+          String(e.name || '').toLowerCase().includes(ttQ)
+        ) ||
+        (g.description || '').toLowerCase().includes(ttQ)
+      );
+    }
+
+    const maxDist = Number(maxDistanceKm);
+    if (hasLiveLocation && Number.isFinite(maxDist) && maxDist > 0) {
+      results = results.filter(g => g.distanceKm !== undefined && g.distanceKm <= maxDist);
+    }
+
+    if (sort === 'cheapest' || sort === 'price_asc') {
+      results.sort((a, b) => a.monthlyFee - b.monthlyFee || ((a.distanceKm ?? 99999) - (b.distanceKm ?? 99999)));
+    } else if (sort === 'price_desc') {
+      results.sort((a, b) => b.monthlyFee - a.monthlyFee);
+    } else if (sort === 'nearest' && hasLiveLocation) {
+      results.sort((a, b) => (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999) || (a.monthlyFee - b.monthlyFee));
+    } else if (sort === 'rating') {
+      results.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+    }
+
+    return res.json(results);
   } catch (error) {
     console.error('getGymsList error:', error);
     res.status(500).json({ message: 'Failed to list gyms' });

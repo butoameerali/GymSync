@@ -1,5 +1,16 @@
-import React, { useState, useEffect, useRef, lazy, Suspense, useMemo } from 'react';
-import { Dumbbell, Sparkles, Utensils, BookOpen, ChevronDown } from 'lucide-react';
+import React, { useState, useEffect, lazy, Suspense } from 'react';
+import {
+  Dumbbell,
+  Sparkles,
+  Utensils,
+  BookOpen,
+  Activity,
+  Apple,
+  Compass,
+  Newspaper,
+  ArrowLeft,
+  ArrowUpRight
+} from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useNavigate, useLocation } from 'react-router-dom';
 import aiPlanService from '../../services/aiPlanService';
@@ -8,57 +19,85 @@ import AITrainerAIMode from './AITrainerAIMode';
 import AITrainerAssignedMode from './AITrainerAssignedMode';
 import { MiniCoachModal } from './MiniCoachModal';
 import { BrowseProgramsTab } from './BrowseProgramsTab';
+import NeatWalkTrackerCard from '../../components/neat/NeatWalkTrackerCard';
 import './AITrainer.css';
 
 // Code-split catalogue & library tabs for optimal initial bundle size and zero static exercise bloat
 const ExerciseLibrary = lazy(() => import('../../components/trainee/ExerciseLibrary'));
 const FoodLibraryView = lazy(() => import('../../features/foodLogging/FoodLibraryView'));
-const ProgramCatalogue = lazy(() => import('../../components/trainee/ProgramCatalogue'));
-const DietCatalogue = lazy(() => import('../../components/trainee/DietCatalogue'));
-const MyAIDietHub = lazy(() => import('./MyAIDietHub'));
+const AITrainerDietMode = lazy(() => import('./AITrainerDietMode'));
 const LearnArticles = lazy(() => import('../../components/trainee/LearnArticles'));
 
-const MAIN_TABS = [
-  { key: 'my_plan', label: 'My Plan', emoji: '✨' },
-  { key: 'library', label: 'Library', emoji: '📚' },
-  { key: 'fit_logs', label: 'Fit logs', emoji: '🏋️' }
-];
-
-const SUB_TABS = {
-  my_plan: [
-    { key: 'ai', label: 'My Workouts', icon: Sparkles },
-    { key: 'diets', label: 'My Diet Plan', icon: Utensils }
-  ],
-  library: [
-    { key: 'food_library', label: 'Food Library', icon: Utensils },
-    { key: 'library', label: 'Exercise Library', icon: BookOpen }
-  ],
-  fit_logs: [
-    { key: 'programs', label: 'Workout Programs', icon: Dumbbell },
-    { key: 'learn', label: 'Guides', icon: BookOpen }
-  ]
-};
-
-const MOBILE_OPTIONS = [
-  { key: 'ai', label: 'My Plan • My Workouts', emoji: '✨' },
-  { key: 'diets', label: 'My Plan • My Diet Plan', emoji: '🥗' },
-  { key: 'food_library', label: 'Library • Food Library', emoji: '🍲' },
-  { key: 'library', label: 'Library • Exercise Library', emoji: '📚' },
-  { key: 'programs', label: 'Fit logs • Workout Programs', emoji: '🏋️' },
-  { key: 'learn', label: 'Fit logs • Guides', emoji: '📖' }
+const WORKOUT_HUB_SECTIONS = [
+  {
+    key: 'ai',
+    index: '01',
+    title: 'My Workout Plan',
+    subtitle: 'AI & custom daily training splits, sets, reps & progress',
+    tag: 'Primary',
+    icon: Sparkles,
+    tone: 'cobalt',
+    featured: true
+  },
+  {
+    key: 'neat',
+    index: '02',
+    title: 'NEAT Activity Tracker',
+    subtitle: 'Live step counter, GPS walk route & daily movement burn',
+    tag: 'Live Telemetry',
+    icon: Activity,
+    tone: 'emerald'
+  },
+  {
+    key: 'diets',
+    index: '03',
+    title: 'Diet Plan',
+    subtitle: 'Personalized meal protocols, macros & daily targets',
+    tag: 'Nutrition',
+    icon: Utensils,
+    tone: 'amber'
+  },
+  {
+    key: 'food_library',
+    index: '04',
+    title: 'Food Library',
+    subtitle: 'Searchable calorie, protein & macro database',
+    tag: 'Database',
+    icon: Apple,
+    tone: 'rose'
+  },
+  {
+    key: 'library',
+    index: '05',
+    title: 'Exercise Library',
+    subtitle: 'Form guides, muscle targets & AI rep-tracking exercises',
+    tag: 'Movements',
+    icon: BookOpen,
+    tone: 'sky'
+  },
+  {
+    key: 'programs',
+    index: '06',
+    title: 'Workout Programs',
+    subtitle: 'Structured multi-week instructor & goal-based programs',
+    tag: 'Catalogue',
+    icon: Compass,
+    tone: 'indigo'
+  },
+  {
+    key: 'learn',
+    index: '07',
+    title: 'Fit Blogs and Guides',
+    subtitle: 'Evidence-based training articles, recovery & nutrition guides',
+    tag: 'Editorial',
+    icon: Newspaper,
+    tone: 'slate'
+  }
 ];
 
 const AITrainer = () => {
-  const [activeMode, setActiveMode] = useState('ai'); // Default selected: 'ai' ('My Workouts')
-  const [showModeDropdown, setShowModeDropdown] = useState(false);
-  const modeDropdownRef = useRef(null);
-
-  const mainTab = useMemo(() => {
-    if (activeMode === 'ai' || activeMode === 'diets') return 'my_plan';
-    if (activeMode === 'library' || activeMode === 'food_library') return 'library';
-    if (activeMode === 'programs' || activeMode === 'learn') return 'fit_logs';
-    return 'my_plan';
-  }, [activeMode]);
+  const [activeMode, setActiveMode] = useState(null); // null = Workout Hub launcher grid
+  const [deepLinkedProgramId, setDeepLinkedProgramId] = useState(null);
   const [favorites, setFavorites] = useState([]);
   const [aiModeChoice, setAiModeChoice] = useState(null); // null | 'with_ai' | 'without_ai'
 
@@ -135,25 +174,19 @@ const AITrainer = () => {
       const filled = localStorage.getItem('gymsync_bio_filled') === 'true' || localStorage.getItem(`gymsync_${userKey}_bio_filled`) === 'true';
       setIsBioFilled(!!filled);
     };
-
     checkBioState();
     window.addEventListener('gymsync_bio_updated', checkBioState);
-    return () => window.removeEventListener('gymsync_bio_updated', checkBioState);
-  }, []);
-
-  useEffect(() => {
-    const handleOutside = (e) => {
-      if (modeDropdownRef.current && !modeDropdownRef.current.contains(e.target)) {
-        setShowModeDropdown(false);
-      }
+    window.addEventListener('gymsync-guest-bio-updated', checkBioState);
+    return () => {
+      window.removeEventListener('gymsync_bio_updated', checkBioState);
+      window.removeEventListener('gymsync-guest-bio-updated', checkBioState);
     };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
   }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const tab = params.get('tab');
+    const programParam = params.get('program');
     const exerciseParam = params.get('exercise');
     const activeExFromState = location.state?.activeExercise;
     
@@ -167,8 +200,17 @@ const AITrainer = () => {
 
     const targetEx = activeExFromState || activeExFromStorage || (exerciseParam ? { name: exerciseParam, sets: 3, reps: '10-12', restSec: 60 } : null);
 
-    if (tab && ['library', 'ai', 'assigned', 'diets', 'learn'].includes(tab)) {
+    if (tab && ['library', 'food_library', 'ai', 'neat', 'assigned', 'programs', 'diets', 'learn'].includes(tab)) {
       setActiveMode(tab);
+    } else if (!programParam && !(targetEx && targetEx.name)) {
+      setActiveMode(null);
+    }
+
+    if (programParam) {
+      setActiveMode('programs');
+      setDeepLinkedProgramId(programParam);
+    } else {
+      setDeepLinkedProgramId(null);
     }
     
     if (targetEx && targetEx.name) {
@@ -1169,15 +1211,20 @@ const AITrainer = () => {
     }
   };
 
-  const currentModeObj = MOBILE_OPTIONS.find(m => m.key === activeMode) || MOBILE_OPTIONS[0];
+  const activeSectionMeta = WORKOUT_HUB_SECTIONS.find(s => s.key === activeMode);
+  const activePlanLabel = activeUserProgram?.title || aiPlan?.title || null;
+
+  const handleOpenSection = (sectionKey) => {
+    setActiveMode(sectionKey);
+    setCurrentExercise(null);
+    if (sectionKey === 'ai') {
+      setSelectedPlanForView(null);
+    }
+  };
 
   return (
     <div className="ai-trainer-page">
       <div className="container">
-        <div className="trainer-header glass-panel">
-          <h1><Dumbbell size={36} color="var(--primary-accent)"/> Workout Hub</h1>
-        </div>
-
         {miniCoachSteps && (
           <MiniCoachModal
             steps={miniCoachSteps}
@@ -1186,145 +1233,76 @@ const AITrainer = () => {
           />
         )}
 
-        {/* ── MOBILE WORKOUT MODE CUSTOM DROPDOWN (OPENS DIRECTLY UNDERNEATH) ── */}
-        <div className="trainer-select-container" ref={modeDropdownRef}>
-          <button
-            type="button"
-            className="trainer-select-trigger"
-            onClick={() => setShowModeDropdown(prev => !prev)}
-            aria-expanded={showModeDropdown}
-          >
-            <span className="trainer-select-current">
-              <span className="trainer-select-emoji">{currentModeObj.emoji}</span>
-              <span className="trainer-select-text">{currentModeObj.label}</span>
-            </span>
-            <ChevronDown size={18} className={`trainer-select-arrow ${showModeDropdown ? 'open' : ''}`} />
-          </button>
+        {/* ── WORKOUT HUB HEADER (Overview) OR MODULE TOP BAR (Opened) ──── */}
+        {!activeMode && !currentExercise ? (
+          <>
+            <header className="hub-hero-header">
+              <span className="hub-hero-eyebrow">
+                <Dumbbell size={14} />
+                <span>TRAINING COMMAND</span>
+              </span>
+              <h1 className="hub-hero-title">Workout Hub</h1>
+            </header>
 
-          {showModeDropdown && (
-            <div className="trainer-select-dropdown-menu">
-              {MOBILE_OPTIONS.map(item => (
-                <button
-                  key={item.key}
-                  type="button"
-                  className={`trainer-select-option ${activeMode === item.key ? 'selected' : ''}`}
-                  onClick={() => {
-                    setActiveMode(item.key);
-                    setCurrentExercise(null);
-                    if (item.key === 'ai') setSelectedPlanForView(null);
-                    setShowModeDropdown(false);
-                  }}
-                >
-                  <span className="trainer-select-emoji">{item.emoji}</span>
-                  <span className="trainer-select-label">{item.label}</span>
-                  {activeMode === item.key && <span className="trainer-select-check">✓</span>}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+            {/* ── 7 COMPACT BOX-TYPE BUTTONS (2-COL MOBILE / 3-4 COL DESKTOP) ─ */}
+            <section className="workout-hub-grid" aria-label="Workout Hub Modules">
+              {WORKOUT_HUB_SECTIONS.map((section) => {
+                const IconComponent = section.icon;
+                return (
+                  <button
+                    key={section.key}
+                    type="button"
+                    className={`hub-box-btn tone-${section.tone} ${section.featured ? 'is-featured' : ''}`}
+                    onClick={() => handleOpenSection(section.key)}
+                  >
+                    <div className="hub-box-top">
+                      <div className="hub-box-icon-wrap">
+                        <IconComponent size={19} strokeWidth={2.1} />
+                      </div>
+                      <div className="hub-box-meta">
+                        <span className="hub-box-index">{section.index}</span>
+                        <span className="hub-box-arrow" aria-hidden="true">
+                          <ArrowUpRight size={15} />
+                        </span>
+                      </div>
+                    </div>
 
-        {/* ── DESKTOP MAIN TAB BAR (My Plan | Library | Fit logs) ─────────── */}
-        <div className="trainer-tabs">
-          <button
-            className={`tab-btn ${mainTab === 'my_plan' ? 'active' : ''}`}
-            onClick={() => {
-              if (mainTab !== 'my_plan') {
-                setActiveMode('ai');
+                    <div className="hub-box-copy">
+                      <h2 className="hub-box-title">{section.title}</h2>
+                      <p className="hub-box-desc">{section.subtitle}</p>
+                      {section.key === 'ai' && activePlanLabel && (
+                        <span className="hub-box-active-pill">
+                          {activePlanLabel}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </section>
+          </>
+        ) : !currentExercise && (
+          <div className="hub-module-topbar">
+            <button
+              type="button"
+              className="hub-back-btn"
+              onClick={() => {
+                setActiveMode(null);
+                setCurrentExercise(null);
                 setSelectedPlanForView(null);
-                setCurrentExercise(null);
-              }
-            }}
-          >
-            <Sparkles size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} /> My Plan
-          </button>
-          <button
-            className={`tab-btn ${mainTab === 'library' ? 'active' : ''}`}
-            onClick={() => {
-              if (mainTab !== 'library') {
-                setActiveMode('food_library');
-                setCurrentExercise(null);
-              }
-            }}
-          >
-            <BookOpen size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} /> Library
-          </button>
-          <button
-            className={`tab-btn ${mainTab === 'fit_logs' ? 'active' : ''}`}
-            onClick={() => {
-              if (mainTab !== 'fit_logs') {
-                setActiveMode('programs');
-                setCurrentExercise(null);
-              }
-            }}
-          >
-            <Dumbbell size={16} style={{ marginRight: '6px', verticalAlign: 'middle' }} /> Fit logs
-          </button>
-        </div>
-
-        {/* ── SUB-TABS (2 Links for Each Main Tab) ────────────────────── */}
-        <div
-          className="trainer-sub-tabs"
-          style={{
-            display: 'flex',
-            gap: '12px',
-            justifyContent: 'center',
-            alignItems: 'center',
-            marginBottom: '24px',
-            flexWrap: 'wrap'
-          }}
-        >
-          {SUB_TABS[mainTab]?.map(sub => {
-            const SubIcon = sub.icon;
-            const isSubActive = activeMode === sub.key;
-            return (
-              <button
-                key={sub.key}
-                type="button"
-                className="trainer-sub-tab-btn"
-                onClick={() => {
-                  setActiveMode(sub.key);
-                  if (sub.key === 'ai') setSelectedPlanForView(null);
-                  setCurrentExercise(null);
-                }}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  padding: '9px 22px',
-                  borderRadius: '30px',
-                  fontSize: '0.92rem',
-                  fontWeight: isSubActive ? 700 : 600,
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  background: isSubActive
-                    ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(37, 99, 235, 0.3))'
-                    : 'rgba(255, 255, 255, 0.04)',
-                  border: isSubActive
-                    ? '1.5px solid #3b82f6'
-                    : '1px solid rgba(255, 255, 255, 0.1)',
-                  color: isSubActive ? '#60a5fa' : 'var(--text-secondary)',
-                  boxShadow: isSubActive ? '0 2px 12px rgba(59, 130, 246, 0.3)' : 'none'
-                }}
-                onMouseEnter={e => {
-                  if (!isSubActive) {
-                    e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)';
-                    e.currentTarget.style.color = 'var(--text-primary)';
-                  }
-                }}
-                onMouseLeave={e => {
-                  if (!isSubActive) {
-                    e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
-                    e.currentTarget.style.color = 'var(--text-secondary)';
-                  }
-                }}
-              >
-                <SubIcon size={16} color={isSubActive ? '#60a5fa' : 'currentColor'} />
-                <span>{sub.label}</span>
-              </button>
-            );
-          })}
-        </div>
+              }}
+            >
+              <ArrowLeft size={17} />
+              <span>Workout Hub</span>
+            </button>
+            {activeSectionMeta && (
+              <div className="hub-module-crumb">
+                <span className="hub-module-index">{activeSectionMeta.index}</span>
+                <span className="hub-module-name">{activeSectionMeta.title}</span>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ── EXERCISE DETAIL OVERLAY ────────────────────────────────────── */}
         {currentExercise && (
@@ -1341,108 +1319,132 @@ const AITrainer = () => {
           />
         )}
 
-        {/* ── FOOD LIBRARY MODE (Library -> Food Library) ────────────────── */}
-        {activeMode === 'food_library' && !currentExercise && (
-          <Suspense fallback={<div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>Loading food library...</div>}>
-            <FoodLibraryView />
-          </Suspense>
+        {/* ── NEAT ACTIVITY TRACKER MODE ─────────────────────────────────── */}
+        {activeMode === 'neat' && !currentExercise && (
+          <div className="hub-module-stage">
+            <NeatWalkTrackerCard />
+          </div>
         )}
 
-        {/* ── LIBRARY MODE (Library -> Exercise Library) ─────────────────── */}
+        {/* ── FOOD LIBRARY MODE ──────────────────────────────────────────── */}
+        {activeMode === 'food_library' && !currentExercise && (
+          <div className="hub-module-stage">
+            <Suspense fallback={<div className="hub-loading-state">Loading food library...</div>}>
+              <FoodLibraryView />
+            </Suspense>
+          </div>
+        )}
+
+        {/* ── EXERCISE LIBRARY MODE ──────────────────────────────────────── */}
         {activeMode === 'library' && !currentExercise && (
-          <Suspense fallback={<div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>Loading exercise library...</div>}>
-            <ExerciseLibrary
-              onSelectExercise={startExercise}
-              favorites={favorites}
-              onToggleFavorite={toggleFavorite}
-            />
-          </Suspense>
+          <div className="hub-module-stage">
+            <Suspense fallback={<div className="hub-loading-state">Loading exercise library...</div>}>
+              <ExerciseLibrary
+                onSelectExercise={startExercise}
+                favorites={favorites}
+                onToggleFavorite={toggleFavorite}
+              />
+            </Suspense>
+          </div>
         )}
 
         {/* ── ASSIGNED MODE ─────────────────────────────────────────────── */}
         {activeMode === 'assigned' && !currentExercise && (
-          <AITrainerAssignedMode
-            dbExercises={dbExercises}
-            startExercise={startExercise}
-          />
+          <div className="hub-module-stage">
+            <AITrainerAssignedMode
+              dbExercises={dbExercises}
+              startExercise={startExercise}
+            />
+          </div>
         )}
 
-        {/* ── PROGRAMS MODE (Part 17 — Browse Instructor Programs) ──────── */}
+        {/* ── WORKOUT PROGRAMS MODE ──────────────────────────────────────── */}
         {activeMode === 'programs' && !currentExercise && (
-          <BrowseProgramsTab
-            activeUserProgram={activeUserProgram}
-            onProgramApplied={() => {
-              fetchActiveProgram();
-              setActiveMode('ai');
-            }}
-          />
+          <div className="hub-module-stage">
+            <BrowseProgramsTab
+              activeUserProgram={activeUserProgram}
+              initialProgramId={deepLinkedProgramId}
+              onProgramApplied={() => {
+                fetchActiveProgram();
+                setDeepLinkedProgramId(null);
+                setActiveMode('ai');
+              }}
+            />
+          </div>
         )}
 
-        {/* ── DIETS MODE (MY AI DIET HUB) ─────────────────────────── */}
+        {/* ── DIET PLAN MODE ─────────────────────────────────────────────── */}
         {activeMode === 'diets' && !currentExercise && (
-          <Suspense fallback={<div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>Loading nutrition protocols...</div>}>
-            <MyAIDietHub 
-              aiPlan={aiPlan} 
-              activeProgram={activeUserProgram || selectedPlanForView} 
-            />
-          </Suspense>
+          <div className="hub-module-stage">
+            <Suspense fallback={<div className="hub-loading-state">Loading nutrition protocols...</div>}>
+              <AITrainerDietMode 
+                aiPlan={aiPlan} 
+                activeProgram={activeUserProgram?.isActive && !activeUserProgram?.isCompleted ? activeUserProgram : null} 
+                onBrowsePrograms={() => setActiveMode('programs')}
+              />
+            </Suspense>
+          </div>
         )}
 
-        {/* ── LEARN MODE ────────────────────────────────────────────────── */}
+        {/* ── FIT BLOGS AND GUIDES MODE ──────────────────────────────────── */}
         {activeMode === 'learn' && !currentExercise && (
-          <Suspense fallback={<div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>Loading educational guides...</div>}>
-            <LearnArticles
-              onSelectExercise={(exercise) => startExercise(exercise)}
-            />
-          </Suspense>
+          <div className="hub-module-stage">
+            <Suspense fallback={<div className="hub-loading-state">Loading educational guides...</div>}>
+              <LearnArticles
+                onSelectExercise={(exercise) => startExercise(exercise)}
+              />
+            </Suspense>
+          </div>
         )}
 
-        {/* ── AI PLAN MODE ──────────────────────────────────────────────── */}
+        {/* ── MY WORKOUT PLAN MODE ───────────────────────────────────────── */}
         {activeMode === 'ai' && !currentExercise && (
-          <AITrainerAIMode
-            isBioFilled={isBioFilled}
-            isGuest={isGuest}
-            aiPlan={aiPlan}
-            isGeneratingPlan={isGeneratingPlan}
-            selectedCalendarDay={selectedCalendarDay}
-            setSelectedCalendarDay={setSelectedCalendarDay}
-            workoutProgress={workoutProgress}
-            activeWorkoutDay={activeWorkoutDay}
-            setActiveWorkoutDay={setActiveWorkoutDay}
-            savedPlans={savedPlans}
-            showSavedPlansModal={showSavedPlansModal}
-            setShowSavedPlansModal={setShowSavedPlansModal}
-            isSavingPlan={isSavingPlan}
-            isLoadingSavedPlans={isLoadingSavedPlans}
-            activeUserProgram={activeUserProgram}
-            setActiveUserProgram={setActiveUserProgram}
-            allUserPrograms={allUserPrograms}
-            triggerReviewProgram={triggerReviewProgram}
-            setTriggerReviewProgram={setTriggerReviewProgram}
-            onRefreshPrograms={fetchActiveProgram}
-            isRecalculating={isRecalculating}
-            getDayScheduleInfo={getDayScheduleInfo}
-            isExerciseCompletedInState={isExerciseCompletedInState}
-            isExerciseUnlockedInState={isExerciseUnlockedInState}
-            startExercise={startExercise}
-            completeActiveWorkout={completeActiveWorkout}
-            completeDayManually={completeDayManually}
-            undoDayCompletion={undoDayCompletion}
-            toggleExerciseCompletion={toggleExerciseCompletion}
-            handleCoachAction={handleCoachAction}
-            handleSaveCurrentPlan={handleSaveCurrentPlan}
-            loadSavedPlans={loadSavedPlans}
-            handleActivateSavedPlan={handleActivateSavedPlan}
-            handleDeleteSavedPlan={handleDeleteSavedPlan}
-            handleDeleteUserProgram={handleDeleteUserProgram}
-            handleCreateNewPlan={handleCreateNewPlan}
-            handleCreateStarterPlan={handleCreateStarterPlan}
-            handleLogProgramSession={handleLogProgramSession}
-            selectedPlanForView={selectedPlanForView}
-            setSelectedPlanForView={setSelectedPlanForView}
-            onBuildAIPlan={() => fetchPlanWithBenchmarks()}
-            onBrowsePrograms={() => setActiveMode('programs')}
-          />
+          <div className="hub-module-stage">
+            <AITrainerAIMode
+              isBioFilled={isBioFilled}
+              isGuest={isGuest}
+              aiPlan={aiPlan}
+              isGeneratingPlan={isGeneratingPlan}
+              selectedCalendarDay={selectedCalendarDay}
+              setSelectedCalendarDay={setSelectedCalendarDay}
+              workoutProgress={workoutProgress}
+              activeWorkoutDay={activeWorkoutDay}
+              setActiveWorkoutDay={setActiveWorkoutDay}
+              savedPlans={savedPlans}
+              showSavedPlansModal={showSavedPlansModal}
+              setShowSavedPlansModal={setShowSavedPlansModal}
+              isSavingPlan={isSavingPlan}
+              isLoadingSavedPlans={isLoadingSavedPlans}
+              activeUserProgram={activeUserProgram}
+              setActiveUserProgram={setActiveUserProgram}
+              allUserPrograms={allUserPrograms}
+              triggerReviewProgram={triggerReviewProgram}
+              setTriggerReviewProgram={setTriggerReviewProgram}
+              onRefreshPrograms={fetchActiveProgram}
+              isRecalculating={isRecalculating}
+              getDayScheduleInfo={getDayScheduleInfo}
+              isExerciseCompletedInState={isExerciseCompletedInState}
+              isExerciseUnlockedInState={isExerciseUnlockedInState}
+              startExercise={startExercise}
+              completeActiveWorkout={completeActiveWorkout}
+              completeDayManually={completeDayManually}
+              undoDayCompletion={undoDayCompletion}
+              toggleExerciseCompletion={toggleExerciseCompletion}
+              handleCoachAction={handleCoachAction}
+              handleSaveCurrentPlan={handleSaveCurrentPlan}
+              loadSavedPlans={loadSavedPlans}
+              handleActivateSavedPlan={handleActivateSavedPlan}
+              handleDeleteSavedPlan={handleDeleteSavedPlan}
+              handleDeleteUserProgram={handleDeleteUserProgram}
+              handleCreateNewPlan={handleCreateNewPlan}
+              handleCreateStarterPlan={handleCreateStarterPlan}
+              handleLogProgramSession={handleLogProgramSession}
+              selectedPlanForView={selectedPlanForView}
+              setSelectedPlanForView={setSelectedPlanForView}
+              onBuildAIPlan={() => fetchPlanWithBenchmarks()}
+              onBrowsePrograms={() => setActiveMode('programs')}
+            />
+          </div>
         )}
       </div>
     </div>

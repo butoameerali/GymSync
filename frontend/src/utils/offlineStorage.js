@@ -50,8 +50,32 @@ export const syncWithBackend = async () => {
   
   if (unsynced.length === 0) return;
 
-  // In a real app, send unsynced array to backend via axios here
-  // For now, we just mark them as synced to simulate success
+  const token = localStorage.getItem('gymsync_token');
+  if (token) {
+    const todayStr = new Date().toISOString().split('T')[0];
+    for (const item of unsynced) {
+      try {
+        await fetch('/api/activity/log-workout', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            date: todayStr,
+            exerciseName: item.exercise,
+            sets: 1,
+            reps: item.reps || 1,
+            caloriesBurned: item.calories || 20,
+            mode: 'manual'
+          })
+        });
+      } catch (err) {
+        console.warn('Failed to sync workout item:', err);
+      }
+    }
+  }
+
   const updatedHistory = history.map(item => ({ ...item, synced: true }));
   localStorage.setItem(EXERCISE_KEY, JSON.stringify(updatedHistory));
 };

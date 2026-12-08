@@ -11,6 +11,8 @@ import OffersManager from './OffersManager';
 import BranchVerificationModal from './BranchVerificationModal';
 import BranchApplicationViewModal from './BranchApplicationViewModal';
 import AnnualFeeModal from './AnnualFeeModal';
+import GymProgramLibraryPanel from '../../components/gym/GymProgramLibraryPanel';
+import GymAttendancePanel from '../../components/gym/GymAttendancePanel';
 import { getSafeImageUrl } from '../../utils/imageUtils';
 import './GymOwnerDashboard.css';
 
@@ -33,7 +35,7 @@ const GymOwnerDashboard = () => {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', newTab);
       window.history.replaceState({}, '', url.toString());
-    } catch {}
+    } catch (e) { console.warn('Could not persist tab URL:', e); }
   };
   const [dashboardData, setDashboardData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -76,7 +78,12 @@ const GymOwnerDashboard = () => {
     description: 'A premium fitness facility.',
     equipmentListStr: 'Treadmills, Dumbbells, Power Racks, Cable Crossover, Smith Machine',
     weekdayTimings: '6:00 AM - 10:00 PM',
-    weekendTimings: '8:00 AM - 8:00 PM'
+    weekendTimings: '8:00 AM - 8:00 PM',
+    lat: '',
+    lng: '',
+    femaleFriendly: false,
+    femaleTrainerAvailable: false,
+    ladiesHours: ''
   });
 
   // Trainer Management State
@@ -309,7 +316,12 @@ const GymOwnerDashboard = () => {
               ? data.gym.equipmentList.join(', ')
               : 'Treadmills, Dumbbells, Power Racks, Cable Crossover, Smith Machine',
             weekdayTimings: data.gym.timings?.weekday || '6:00 AM - 10:00 PM',
-            weekendTimings: data.gym.timings?.weekend || '8:00 AM - 8:00 PM'
+            weekendTimings: data.gym.timings?.weekend || '8:00 AM - 8:00 PM',
+            lat: data.gym.coordinates?.lat ?? '',
+            lng: data.gym.coordinates?.lng ?? '',
+            femaleFriendly: Boolean(data.gym.femaleFriendly),
+            femaleTrainerAvailable: Boolean(data.gym.femaleTrainerAvailable),
+            ladiesHours: data.gym.ladiesHours || ''
           });
 
           // Fetch subscribed members for member dropdown
@@ -417,27 +429,6 @@ const GymOwnerDashboard = () => {
     }
   };
 
-  const handleCheckOut = async (attendanceId) => {
-    try {
-      const res = await fetch(`/api/gym-owner/attendance/check-out/${attendanceId}`, {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('gymsync_token') || ''}`
-        }
-      });
-
-      if (res.ok) {
-        toast.info('Member checked out');
-        setDashboardData(prev => ({
-          ...prev,
-          todayAttendance: prev.todayAttendance.map(a => a._id === attendanceId ? { ...a, status: 'CheckedOut', checkOutTime: new Date() } : a)
-        }));
-      }
-    } catch {
-      toast.error('Check-out failed');
-    }
-  };
-
   const handleSaveGymProfile = async (e) => {
     e.preventDefault();
     try {
@@ -470,7 +461,13 @@ const GymOwnerDashboard = () => {
           timings: {
             weekday: gymProfile.weekdayTimings,
             weekend: gymProfile.weekendTimings
-          }
+          },
+          coordinates: (gymProfile.lat !== '' && gymProfile.lng !== '' && Number.isFinite(Number(gymProfile.lat)) && Number.isFinite(Number(gymProfile.lng)))
+            ? { lat: Number(gymProfile.lat), lng: Number(gymProfile.lng) }
+            : undefined,
+          femaleFriendly: Boolean(gymProfile.femaleFriendly),
+          femaleTrainerAvailable: Boolean(gymProfile.femaleTrainerAvailable),
+          ladiesHours: gymProfile.ladiesHours || ''
         })
       });
 
@@ -1445,68 +1442,31 @@ const GymOwnerDashboard = () => {
 
             {/* ATTENDANCE TAB */}
             {activeTab === 'attendance' && (
-              <div className="glass-panel" style={{ padding: '24px' }}>
-                <h3>Today's Member Attendance Log</h3>
-                <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>Track member visits in real-time</p>
-
-                {dashboardData?.todayAttendance?.length === 0 ? (
-                  <div style={{ textAlign: 'center', padding: '30px' }}>
-                    <Clock size={40} color="var(--text-secondary)" style={{ marginBottom: '12px' }} />
-                    <p style={{ color: 'var(--text-secondary)' }}>No member check-ins recorded today yet.</p>
-                  </div>
-                ) : (
-                  <div className="table-responsive">
-                    <table className="owner-table">
-                      <thead>
-                        <tr>
-                          <th>Member Name</th>
-                          <th>Check-In Time</th>
-                          <th>Status</th>
-                          <th>Notes</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {dashboardData?.todayAttendance?.map(log => (
-                          <tr key={log._id}>
-                            <td><strong>{log.memberName}</strong></td>
-                            <td style={{ color: 'var(--text-secondary)' }}>
-                              {new Date(log.checkInTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </td>
-                            <td>
-                              <span className={`status-pill ${log.status === 'CheckedIn' ? 'active' : 'inactive'}`}>
-                                {log.status}
-                              </span>
-                            </td>
-                            <td style={{ color: 'var(--text-secondary)' }}>{log.notes || '-'}</td>
-                            <td>
-                              {log.status === 'CheckedIn' ? (
-                                <button 
-                                  className="btn btn-outline btn-sm"
-                                  onClick={() => handleCheckOut(log._id)}
-                                >
-                                  Check Out
-                                </button>
-                              ) : (
-                                <span style={{ color: '#10b981', fontSize: '0.85rem' }}>Completed</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </div>
+              <GymAttendancePanel
+                gymId={dashboardData?.gym?._id}
+                gymName={dashboardData?.gym?.name}
+                members={members}
+                trainers={trainers}
+                allowTrainerAttendance={true}
+              />
             )}
 
             {/* WORKOUT & DIET PLANS TAB */}
             {activeTab === 'plans' && (
-              <div className="glass-panel" style={{ padding: '24px' }}>
-                <h3>Create Custom Plan for Member</h3>
-                <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>Assign personalized workout routines or diet schedules</p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                <GymProgramLibraryPanel
+                  gymId={dashboardData?.gym?._id}
+                  gymName={dashboardData?.gym?.name}
+                  members={members}
+                  roleLabel="Gym Owner"
+                  onAssigned={fetchDashboardData}
+                />
 
-                <form onSubmit={handleCreatePlan} style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '600px' }}>
+                <div className="glass-panel" style={{ padding: '24px' }}>
+                  <h3>Quick Single-Member Custom Plan</h3>
+                  <p style={{ color: 'var(--text-secondary)', marginBottom: '20px' }}>Assign a quick one-off workout or nutrition schedule to a member</p>
+
+                  <form onSubmit={handleCreatePlan} style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '600px' }}>
                   <div>
                     <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '6px' }}>Member Name</label>
                     <input 
@@ -1560,6 +1520,7 @@ const GymOwnerDashboard = () => {
                     Assign Plan to Member
                   </button>
                 </form>
+                </div>
               </div>
             )}
 
@@ -1908,6 +1869,83 @@ const GymOwnerDashboard = () => {
                           placeholder="e.g. 8:00 AM - 8:00 PM"
                           value={gymProfile.weekendTimings}
                           onChange={e => setGymProfile({ ...gymProfile, weekendTimings: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '10px', alignItems: 'end' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '6px' }}>GPS Latitude (for Live Distance Search)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          placeholder="e.g. 31.5204"
+                          className="search-input"
+                          value={gymProfile.lat}
+                          onChange={e => setGymProfile({ ...gymProfile, lat: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '6px' }}>GPS Longitude</label>
+                        <input
+                          type="number"
+                          step="any"
+                          placeholder="e.g. 74.3587"
+                          className="search-input"
+                          value={gymProfile.lng}
+                          onChange={e => setGymProfile({ ...gymProfile, lng: e.target.value })}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        onClick={() => {
+                          if (!navigator.geolocation) {
+                            toast.error('Geolocation is not supported in this browser.');
+                            return;
+                          }
+                          navigator.geolocation.getCurrentPosition(
+                            (pos) => {
+                              setGymProfile(prev => ({
+                                ...prev,
+                                lat: Number(pos.coords.latitude.toFixed(6)),
+                                lng: Number(pos.coords.longitude.toFixed(6))
+                              }));
+                              toast.success('Gym GPS coordinates captured!');
+                            },
+                            () => toast.error('Unable to retrieve GPS location. Please allow location access.')
+                          );
+                        }}
+                      >
+                        Use Current Gym GPS
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', padding: '12px', borderRadius: '10px', background: 'rgba(236, 72, 153, 0.06)', border: '1px solid rgba(236, 72, 153, 0.2)' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(gymProfile.femaleFriendly)}
+                          onChange={e => setGymProfile({ ...gymProfile, femaleFriendly: e.target.checked })}
+                        />
+                        Female-Friendly / Separate Ladies Section
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.88rem' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(gymProfile.femaleTrainerAvailable)}
+                          onChange={e => setGymProfile({ ...gymProfile, femaleTrainerAvailable: e.target.checked })}
+                        />
+                        Female Trainer Available
+                      </label>
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <label style={{ display: 'block', fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '4px' }}>Ladies-Only Hours (optional)</label>
+                        <input
+                          type="text"
+                          className="search-input"
+                          placeholder="e.g. 10:00 AM - 3:00 PM"
+                          value={gymProfile.ladiesHours}
+                          onChange={e => setGymProfile({ ...gymProfile, ladiesHours: e.target.value })}
                         />
                       </div>
                     </div>

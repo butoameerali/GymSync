@@ -12,7 +12,8 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
 
   if (loading) return null;
 
-  const isAuthenticated = Boolean((user || token) && userRole.toLowerCase() !== 'guest');
+  const isGuest = userRole.toLowerCase() === 'guest' && !token;
+  const isAuthenticated = Boolean(user || token || isGuest);
 
   if (!isAuthenticated) {
     // Redirect unauthenticated user to login while preserving deep link
@@ -23,11 +24,15 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
   if (allowedRoles && allowedRoles.length > 0) {
     const normalizedUserRole = normalizeRole(userRole);
     const normalizedAllowed = allowedRoles.map(normalizeRole);
-    const isAllowed = normalizedAllowed.includes(normalizedUserRole) || (normalizedUserRole === 'superadmin' && normalizedAllowed.includes('admin'));
+    const isGuestAllowed = isGuest && normalizedAllowed.includes('user');
+    const isAllowed =
+      isGuestAllowed ||
+      normalizedAllowed.includes(normalizedUserRole) ||
+      (normalizedUserRole === 'superadmin' && normalizedAllowed.includes('admin'));
 
     if (!isAllowed) {
       // Instantly redirect unauthorized roles away from restricted panels to their own home portal
-      return <Navigate to={getRoleRedirectPath(userRole)} replace />;
+      return <Navigate to={isGuest ? '/home' : getRoleRedirectPath(userRole)} replace />;
     }
   }
 

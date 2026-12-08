@@ -34,6 +34,15 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  const logout = () => {
+    localStorage.removeItem('userInfo');
+    localStorage.removeItem('gymsync_token');
+    localStorage.removeItem('gymsync_role');
+    localStorage.removeItem('gymsync_user_name');
+    localStorage.removeItem('gymsync_subscribed');
+    setUser(null);
+  };
+
   useEffect(() => {
     // Axios response interceptor for expired tokens
     const interceptor = axios.interceptors.response.use(
@@ -62,12 +71,16 @@ export const AuthProvider = ({ children }) => {
       } catch (e) {
         if (token && role && role !== 'guest') {
           setUser({ name, role, token });
+        } else if (role === 'guest') {
+          setUser({ name: name || 'Guest User', role: 'guest', isGuest: true });
         } else {
           setUser(null);
         }
       }
     } else if (token && role && role !== 'guest') {
       setUser({ name, role, token });
+    } else if (role === 'guest') {
+      setUser({ name: name || 'Guest User', role: 'guest', isGuest: true });
     } else {
       setUser(null);
     }
@@ -137,15 +150,6 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
-    localStorage.removeItem('userInfo');
-    localStorage.removeItem('gymsync_token');
-    localStorage.removeItem('gymsync_role');
-    localStorage.removeItem('gymsync_user_name');
-    localStorage.removeItem('gymsync_subscribed');
-    setUser(null);
-  };
-
   const acceptDisclaimer = async (version = '1.0') => {
     try {
       const currentToken = token || localStorage.getItem('gymsync_token');
@@ -168,9 +172,10 @@ export const AuthProvider = ({ children }) => {
 
   const token = user?.token || localStorage.getItem('gymsync_token') || '';
   const userName = user?.name || '';
-  const userRole = user?.role || 'User';
+  const userRole = user?.role || localStorage.getItem('gymsync_role') || 'User';
   const userId = user?._id || user?.id || '';
-  const isAuthenticated = Boolean(user && (user.token || localStorage.getItem('gymsync_token')));
+  const isGuest = userRole.toLowerCase() === 'guest' && !token;
+  const isAuthenticated = Boolean((user && (user.token || localStorage.getItem('gymsync_token'))) || isGuest);
 
   return (
     <AuthContext.Provider value={{
@@ -179,6 +184,7 @@ export const AuthProvider = ({ children }) => {
       userName,
       userRole,
       userId,
+      isGuest,
       isAuthenticated,
       login,
       register,

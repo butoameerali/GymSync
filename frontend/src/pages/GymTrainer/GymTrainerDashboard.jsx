@@ -7,6 +7,11 @@ import { toast } from 'react-toastify';
 import DashboardShell from '../../components/layout/DashboardShell';
 import SkeletonLoader from '../../components/common/SkeletonLoader';
 import Modal from '../../components/common/Modal';
+import GymProgramLibraryPanel from '../../components/gym/GymProgramLibraryPanel';
+import GymAttendancePanel from '../../components/gym/GymAttendancePanel';
+import GymExerciseManagerPanel from '../../components/gym/GymExerciseManagerPanel';
+import { messageService } from '../../features/messages/services/messageService';
+import { getAuthHeaders } from '../../utils/roleUtils';
 import './GymTrainerDashboard.css';
 
 const GymTrainerDashboard = () => {
@@ -15,7 +20,9 @@ const GymTrainerDashboard = () => {
   const [activeTab, setActiveTab] = useState('overview');
 
   const [assignedGymName, setAssignedGymName] = useState('');
+  const [gymInfo, setGymInfo] = useState(null);
   const [members, setMembers] = useState([]);
+  const [trainers, setTrainers] = useState([]);
   const [exercises, setExercises] = useState([]);
   const [assignedPlans, setAssignedPlans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -32,7 +39,6 @@ const GymTrainerDashboard = () => {
   });
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [selectedExercises, setSelectedExercises] = useState([]);
-  const [customExercise, setCustomExercise] = useState('');
   const [isAssigningWorkout, setIsAssigningWorkout] = useState(false);
 
   // Dedicated Diet Plan Assignment State
@@ -47,44 +53,48 @@ const GymTrainerDashboard = () => {
   });
   const [isAssigningDiet, setIsAssigningDiet] = useState(false);
 
-  // Chat State
+  // Real Chat State
   const [selectedMember, setSelectedMember] = useState(null);
   const [chatMessages, setChatMessages] = useState([]);
+  const [loadingChat, setLoadingChat] = useState(false);
+  const [sendingChat, setSendingChat] = useState(false);
   const [messageInput, setMessageInput] = useState('');
 
-  const getHeaders = () => ({
-    'Content-Type': 'application/json',
-    'Authorization': `Bearer ${localStorage.getItem('gymsync_token') || ''}`
-  });
+  const getHeaders = () => getAuthHeaders(true);
 
   const fetchTrainerData = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const userRes = await fetch(`/api/users/${trainerName}`);
-      let gymName = 'PowerHouse Gym';
-      if (userRes.ok) {
-        const user = await userRes.json();
-        gymName = user.assignedGymName || localStorage.getItem('gymsync_user_gym') || 'PowerHouse Gym';
-        setAssignedGymName(gymName);
-      }
-
-      const [membersRes, exRes, plansRes] = await Promise.all([
-        fetch(`/api/users/gym-members/${gymName}`),
+      const [wsRes, exRes, plansRes] = await Promise.all([
+        fetch('/api/gym-owner/trainer-workspace', { headers: getAuthHeaders(false) }),
         fetch('/api/exercises'),
-        fetch(`/api/gym-owner/plans`, { headers: getHeaders() })
+        fetch('/api/gym-owner/plans', { headers: getAuthHeaders(false) })
       ]);
 
-      if (membersRes.ok) setMembers(await membersRes.json());
-      if (exRes.ok) setExercises(await exRes.json());
-      if (plansRes.ok) setAssignedPlans(await plansRes.json());
+      if (wsRes.ok) {
+        const ws = await wsRes.json();
+        setGymInfo(ws.gym || null);
+        setAssignedGymName(ws.gym?.name || localStorage.getItem('gymsync_user_gym') || '');
+        setMembers(Array.isArray(ws.members) ? ws.members : []);
+        setTrainers(Array.isArray(ws.trainers) ? ws.trainers : []);
+      }
+
+      if (exRes.ok) {
+        const exData = await exRes.json();
+        setExercises(Array.isArray(exData) ? exData : (Array.isArray(exData?.exercises) ? exData.exercises : []));
+      }
+      if (plansRes.ok) {
+        const pData = await plansRes.json();
+        setAssignedPlans(Array.isArray(pData) ? pData : []);
+      }
     } catch (err) {
       console.error('Failed to load trainer data:', err);
       setError('Could not connect to facility database. Please try again.');
     } finally {
       setLoading(false);
     }
-  }, [trainerName]);
+  }, []);
 
   useEffect(() => {
     fetchTrainerData();
@@ -181,23 +191,53 @@ const GymTrainerDashboard = () => {
     }
   };
 
-  // Chat Handlers
-  const handleSelectChatMember = (m) => {
+  // Real Chat Handlers
+  const handleSelectChatMember = async (m) => {
     setSelectedMember(m);
     setActiveTab('chat');
-    setChatMessages([
-      { sender: 'Trainee', text: `Hi Coach ${trainerName}, what should I focus on for tomorrow's session?`, time: '10:15 AM' }
-    ]);
+    setLoadingChat(true);
+    try {
+      const res = await messageService.getConversationMessages(trainerName, m.name);
+      const list = Array.isArray(res) ? res : (res?.messages || []);
+      setChatMessages(
+        list.map(msg => ({
+          _id: msg._id,
+          sender: msg.sender === trainerName ? 'You' : (msg.sender || m.name),
+          text: msg.text,
+          time: msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+        }))
+      );
+      await messageService.markConversationAsRead(m.name).catch(() => {});
+    } catch {
+      setChatMessages([]);
+    } finally {
+      setLoadingChat(false);
+    }
   };
 
-  const handleSendChatMessage = (e) => {
+  const handleSendChatMessage = async (e) => {
     e.preventDefault();
-    if (!messageInput.trim()) return;
-    setChatMessages(prev => [
-      ...prev,
-      { sender: 'You', text: messageInput.trim(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
-    ]);
+    if (!messageInput.trim() || !selectedMember || sendingChat) return;
+    const text = messageInput.trim();
     setMessageInput('');
+    setSendingChat(true);
+    try {
+      const sent = await messageService.sendMessage(selectedMember.name, text);
+      setChatMessages(prev => [
+        ...prev,
+        {
+          _id: sent._id || Date.now(),
+          sender: 'You',
+          text: sent.text || text,
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
+    } catch {
+      toast.error('Failed to send message');
+      setMessageInput(text);
+    } finally {
+      setSendingChat(false);
+    }
   };
 
   const workoutPlansList = assignedPlans.filter(p => p.planType === 'Workout');
@@ -382,11 +422,35 @@ const GymTrainerDashboard = () => {
               </div>
             )}
 
-            {/* TAB 3: WORKOUT PLANS */}
+            {/* TAB: DAILY ATTENDANCE (Members & Trainers) */}
+            {activeTab === 'attendance' && (
+              <GymAttendancePanel
+                gymId={gymInfo?._id}
+                gymName={assignedGymName}
+                members={members}
+                trainers={trainers}
+                allowTrainerAttendance={true}
+              />
+            )}
+
+            {/* TAB: MANAGE EXERCISES */}
+            {activeTab === 'exercises' && (
+              <GymExerciseManagerPanel currentUserName={trainerName} />
+            )}
+
+            {/* TAB 3: WORKOUT PLANS & REUSABLE PROGRAMS */}
             {activeTab === 'plans' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+                <GymProgramLibraryPanel
+                  gymId={gymInfo?._id}
+                  gymName={assignedGymName}
+                  members={members}
+                  roleLabel="Gym Trainer"
+                  onAssigned={fetchTrainerData}
+                />
+
                 <div className="glass-panel" style={{ padding: '25px', borderRadius: '20px' }}>
-                  <h3 style={{ margin: '0 0 8px 0' }}>Assign Workout Plan</h3>
+                  <h3 style={{ margin: '0 0 8px 0' }}>Quick Single-Day Workout Assignment</h3>
                   <p style={{ margin: '0 0 20px 0', color: 'var(--text-secondary)' }}>
                     Prescribe custom lifting exercises, sets, and rep targets for a specific member.
                   </p>
@@ -655,6 +719,7 @@ const GymTrainerDashboard = () => {
                 ) : (
                   <div style={{ maxWidth: '700px' }}>
                     <div style={{ height: '320px', overflowY: 'auto', background: 'var(--card-bg)', padding: '16px', borderRadius: '12px', marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                      {loadingChat && <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Loading chat...</p>}
                       {chatMessages.map((msg, i) => (
                         <div key={i} style={{ alignSelf: msg.sender === 'You' ? 'flex-end' : 'flex-start', maxWidth: '75%' }}>
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{msg.sender} • {msg.time}</span>

@@ -86,8 +86,29 @@ const RunningTracker = () => {
     setIsTracking(false);
     
     // Save to local storage offline cache
-    const distanceKm = (distance / 1000).toFixed(2);
-    saveExerciseProgress(`Running (${distanceKm} km)`, Math.floor(time / 60), Math.floor(calories));
+    const distanceKm = Number((distance / 1000).toFixed(2));
+    const durationMinutes = Math.floor(time / 60);
+    const caloriesBurned = Math.floor(calories);
+    saveExerciseProgress(`Running (${distanceKm} km)`, durationMinutes, caloriesBurned);
+
+    // Sync authoritative run metrics to backend ActivityLog
+    const token = localStorage.getItem('gymsync_token');
+    if (token && (distanceKm > 0 || durationMinutes > 0)) {
+      const todayStr = new Date().toISOString().split('T')[0];
+      fetch('/api/activity/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          date: todayStr,
+          stepsDelta: Math.round(distanceKm * 1250),
+          distanceKmDelta: distanceKm,
+          activeMinutesDelta: durationMinutes || 1
+        })
+      }).catch(err => console.warn('Activity sync error:', err));
+    }
   };
 
   const formatTime = (totalSeconds) => {

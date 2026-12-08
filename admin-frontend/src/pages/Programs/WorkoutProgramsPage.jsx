@@ -91,16 +91,20 @@ const WorkoutProgramsPage = () => {
   }, []);
 
   // Helper to build default weeks and days structure from durationWeeks & daysPerWeek
-  const generateBlankSyllabus = (numWeeks, daysPerWk) => {
+  // A complete calendar week always has 7 full days (Day 1 through Day 7).
+  // daysPerWk specifies how many days are active workout sessions (e.g. 4 workout days + 3 rest days = 7 days).
+  const generateBlankSyllabus = (numWeeks, daysPerWk = 4) => {
     const weeks = [];
+    const workoutDaysCount = Math.min(Math.max(1, Number(daysPerWk) || 4), 7);
     for (let w = 1; w <= numWeeks; w++) {
       const days = [];
-      for (let d = 1; d <= daysPerWk; d++) {
+      for (let d = 1; d <= 7; d++) {
+        const isRest = d > workoutDaysCount;
         days.push({
           dayNumber: d,
-          title: `Day ${d} Routine`,
-          dayType: 'workout', // 'workout' | 'rest'
-          focus: '',
+          title: isRest ? `Day ${d}: Rest & Recovery` : `Day ${d} Routine`,
+          dayType: isRest ? 'rest' : 'workout', // 'workout' | 'rest'
+          focus: isRest ? 'Active Recovery & Stretching' : '',
           exercises: []
         });
       }
@@ -349,8 +353,8 @@ const WorkoutProgramsPage = () => {
 
   // Clone current day exercises to another day
   const handleCopyDayToNext = () => {
-    const nextDayNum = selectedDayNum < (currentWeek?.days.length || 4) ? selectedDayNum + 1 : 1;
-    const nextWeekNum = selectedDayNum < (currentWeek?.days.length || 4) ? selectedWeekNum : (selectedWeekNum < formData.weeks.length ? selectedWeekNum + 1 : 1);
+    const nextDayNum = selectedDayNum < (currentWeek?.days.length || 7) ? selectedDayNum + 1 : 1;
+    const nextWeekNum = selectedDayNum < (currentWeek?.days.length || 7) ? selectedWeekNum : (selectedWeekNum < formData.weeks.length ? selectedWeekNum + 1 : 1);
 
     if (nextDayNum === selectedDayNum && nextWeekNum === selectedWeekNum) {
       return toast.info('No next day available to copy to.');
@@ -384,6 +388,113 @@ const WorkoutProgramsPage = () => {
     toast.success(`Copied ${clonedExercises.length} exercises to Week ${nextWeekNum} • Day ${nextDayNum}!`);
     setSelectedWeekNum(nextWeekNum);
     setSelectedDayNum(nextDayNum);
+  };
+
+  // Add a day to a specific week
+  const handleAddDayToWeek = (weekNum) => {
+    let newDayNum = 1;
+    setFormData(prev => {
+      const nextWeeks = prev.weeks.map(w => {
+        if (w.weekNumber !== weekNum) return w;
+        const currentDays = w.days || [];
+        newDayNum = currentDays.length + 1;
+        const newDay = {
+          dayNumber: newDayNum,
+          title: `Day ${newDayNum} Routine`,
+          dayType: 'workout',
+          focus: '',
+          exercises: []
+        };
+        return {
+          ...w,
+          days: [...currentDays, newDay]
+        };
+      });
+      return { ...prev, weeks: nextWeeks };
+    });
+    setSelectedWeekNum(weekNum);
+    setSelectedDayNum(newDayNum);
+    toast.success(`Added Day ${newDayNum} to Week ${weekNum}`);
+  };
+
+  // Remove a day from a specific week
+  const handleRemoveDayFromWeek = (weekNum, dayNum) => {
+    setFormData(prev => {
+      const nextWeeks = prev.weeks.map(w => {
+        if (w.weekNumber !== weekNum) return w;
+        if ((w.days || []).length <= 1) {
+          toast.warning('A week must have at least 1 day.');
+          return w;
+        }
+        const filtered = w.days.filter(d => d.dayNumber !== dayNum);
+        const renumbered = filtered.map((d, idx) => ({
+          ...d,
+          dayNumber: idx + 1,
+          title: d.title?.startsWith('Day ') ? `Day ${idx + 1}${d.dayType === 'rest' ? ': Rest & Recovery' : ' Routine'}` : d.title
+        }));
+        return { ...w, days: renumbered };
+      });
+      return { ...prev, weeks: nextWeeks };
+    });
+    setSelectedDayNum(1);
+    toast.info(`Removed Day ${dayNum} from Week ${weekNum}`);
+  };
+
+  // Ensure all weeks have full 7 days (Days 1 to 7)
+  const handleEnsure7DaysAllWeeks = () => {
+    setFormData(prev => {
+      const nextWeeks = prev.weeks.map(w => {
+        const currentDays = [...(w.days || [])];
+        const existingNums = new Set(currentDays.map(d => d.dayNumber));
+        for (let d = 1; d <= 7; d++) {
+          if (!existingNums.has(d)) {
+            currentDays.push({
+              dayNumber: d,
+              title: `Day ${d}: Rest & Recovery`,
+              dayType: 'rest',
+              focus: 'Active Recovery & Stretching',
+              exercises: []
+            });
+          }
+        }
+        currentDays.sort((a, b) => a.dayNumber - b.dayNumber);
+        return {
+          ...w,
+          days: currentDays
+        };
+      });
+      return { ...prev, weeks: nextWeeks };
+    });
+    toast.success('All weeks updated to full 7-day schedule (Days 1–7)!');
+  };
+
+  // Add a new week with full 7 days
+  const handleAddWeek = () => {
+    const nextWkNum = formData.weeks.length + 1;
+    const trainingDays = Math.min(Math.max(1, Number(formData.daysPerWeek) || 4), 7);
+    const days = [];
+    for (let d = 1; d <= 7; d++) {
+      const isRest = d > trainingDays;
+      days.push({
+        dayNumber: d,
+        title: isRest ? `Day ${d}: Rest & Recovery` : `Day ${d} Routine`,
+        dayType: isRest ? 'rest' : 'workout',
+        focus: isRest ? 'Active Recovery & Mobility' : '',
+        exercises: []
+      });
+    }
+    setFormData(prev => ({
+      ...prev,
+      durationWeeks: nextWkNum,
+      weeks: [...prev.weeks, {
+        weekNumber: nextWkNum,
+        focus: `Week ${nextWkNum} Progression`,
+        days
+      }]
+    }));
+    setSelectedWeekNum(nextWkNum);
+    setSelectedDayNum(1);
+    toast.success(`Added Week ${nextWkNum} with 7 Days!`);
   };
 
   // Save / Submit Program
@@ -1053,14 +1164,14 @@ const WorkoutProgramsPage = () => {
 
                   <div>
                     <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: '#d1d5db', marginBottom: '8px' }}>
-                      Training Days per Week
+                      Training Days per Week (Full Week = 7 Days)
                     </label>
                     <input
                       type="number"
                       min="1"
                       max="7"
                       value={formData.daysPerWeek}
-                      onChange={(e) => setFormData({ ...formData, daysPerWeek: Number(e.target.value) })}
+                      onChange={(e) => setFormData({ ...formData, daysPerWeek: Math.max(1, Math.min(7, Number(e.target.value) || 4)) })}
                       style={{
                         width: '100%',
                         padding: '11px 14px',
@@ -1071,6 +1182,9 @@ const WorkoutProgramsPage = () => {
                         fontSize: '0.9rem'
                       }}
                     />
+                    <div style={{ fontSize: '0.74rem', color: '#9ca3af', marginTop: '6px' }}>
+                      ⚡ {formData.daysPerWeek || 4} Workout {formData.daysPerWeek === 1 ? 'Day' : 'Days'} + {Math.max(0, 7 - (Number(formData.daysPerWeek) || 4))} Rest {Math.max(0, 7 - (Number(formData.daysPerWeek) || 4)) === 1 ? 'Day' : 'Days'} = 7 Days Total
+                    </div>
                   </div>
 
                   <div>
@@ -1224,10 +1338,57 @@ const WorkoutProgramsPage = () => {
                     </span>
                   </div>
 
+                  {/* One-click banner to fill all weeks to 7 days if any week has fewer than 7 days */}
+                  {formData.weeks.some(w => (w.days || []).length < 7) && (
+                    <button
+                      type="button"
+                      onClick={handleEnsure7DaysAllWeeks}
+                      style={{
+                        background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(16, 185, 129, 0.2))',
+                        border: '1px solid rgba(59, 130, 246, 0.45)',
+                        color: '#93c5fd',
+                        padding: '8px 10px',
+                        borderRadius: '6px',
+                        fontSize: '0.75rem',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px'
+                      }}
+                      title="Har week mein 7 days hotay hain. Click to fill all weeks with 7 days."
+                    >
+                      <Sparkles size={13} color="#34d399" /> Complete 7-Day Weeks (Days 1–7)
+                    </button>
+                  )}
+
                   {formData.weeks.map(week => (
                     <div key={week.weekNumber} style={{ borderBottom: '1px solid #1f2937', paddingBottom: '10px' }}>
-                      <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#93c5fd', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Calendar size={13} /> Week {week.weekNumber}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                        <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#93c5fd', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <Calendar size={13} /> Week {week.weekNumber} ({week.days.length}/7 Days)
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleAddDayToWeek(week.weekNumber)}
+                          style={{
+                            background: 'transparent',
+                            border: '1px solid #374151',
+                            color: '#60a5fa',
+                            padding: '2px 7px',
+                            borderRadius: '4px',
+                            fontSize: '0.7rem',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '3px'
+                          }}
+                          title={`Add Day to Week ${week.weekNumber}`}
+                        >
+                          <Plus size={11} /> Day
+                        </button>
                       </div>
 
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
@@ -1281,6 +1442,30 @@ const WorkoutProgramsPage = () => {
                       </div>
                     </div>
                   ))}
+
+                  {/* Add Week Button */}
+                  <button
+                    type="button"
+                    onClick={handleAddWeek}
+                    style={{
+                      width: '100%',
+                      padding: '8px',
+                      borderRadius: '6px',
+                      border: '1px dashed #374151',
+                      background: 'rgba(255,255,255,0.02)',
+                      color: '#9ca3af',
+                      fontSize: '0.78rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      marginTop: '4px'
+                    }}
+                  >
+                    <Plus size={13} /> Add Week {formData.weeks.length + 1} (7 Days)
+                  </button>
                 </div>
 
                 {/* RIGHT COLUMN: ACTIVE DAY WORKSPACE */}
@@ -1315,40 +1500,88 @@ const WorkoutProgramsPage = () => {
                         </h2>
                       </div>
 
-                      {/* Day Type Toggle */}
-                      <div style={{ display: 'flex', background: '#1f2937', padding: '3px', borderRadius: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        {/* Day Type Toggle */}
+                        <div style={{ display: 'flex', background: '#1f2937', padding: '3px', borderRadius: '8px' }}>
+                          <button
+                            type="button"
+                            onClick={() => updateCurrentDayField('dayType', 'workout')}
+                            style={{
+                              padding: '6px 14px',
+                              borderRadius: '6px',
+                              fontSize: '0.82rem',
+                              fontWeight: 700,
+                              border: 'none',
+                              cursor: 'pointer',
+                              background: currentDay.dayType !== 'rest' ? '#3b82f6' : 'transparent',
+                              color: currentDay.dayType !== 'rest' ? '#fff' : '#9ca3af'
+                            }}
+                          >
+                            💪 Workout Day
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => updateCurrentDayField('dayType', 'rest')}
+                            style={{
+                              padding: '6px 14px',
+                              borderRadius: '6px',
+                              fontSize: '0.82rem',
+                              fontWeight: 700,
+                              border: 'none',
+                              cursor: 'pointer',
+                              background: currentDay.dayType === 'rest' ? '#4b5563' : 'transparent',
+                              color: currentDay.dayType === 'rest' ? '#fff' : '#9ca3af'
+                            }}
+                          >
+                            🛌 Rest Day
+                          </button>
+                        </div>
+
+                        {/* Add Day to Current Week Button */}
                         <button
                           type="button"
-                          onClick={() => updateCurrentDayField('dayType', 'workout')}
+                          onClick={() => handleAddDayToWeek(selectedWeekNum)}
                           style={{
-                            padding: '6px 14px',
+                            background: '#1f2937',
+                            border: '1px solid #374151',
+                            color: '#60a5fa',
+                            padding: '6px 12px',
                             borderRadius: '6px',
-                            fontSize: '0.82rem',
-                            fontWeight: 700,
-                            border: 'none',
+                            fontSize: '0.8rem',
+                            fontWeight: 600,
                             cursor: 'pointer',
-                            background: currentDay.dayType !== 'rest' ? '#3b82f6' : 'transparent',
-                            color: currentDay.dayType !== 'rest' ? '#fff' : '#9ca3af'
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px'
                           }}
+                          title={`Add next day to Week ${selectedWeekNum}`}
                         >
-                          💪 Workout Day
+                          <Plus size={13} /> Add Day
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => updateCurrentDayField('dayType', 'rest')}
-                          style={{
-                            padding: '6px 14px',
-                            borderRadius: '6px',
-                            fontSize: '0.82rem',
-                            fontWeight: 700,
-                            border: 'none',
-                            cursor: 'pointer',
-                            background: currentDay.dayType === 'rest' ? '#4b5563' : 'transparent',
-                            color: currentDay.dayType === 'rest' ? '#fff' : '#9ca3af'
-                          }}
-                        >
-                          🛌 Rest Day
-                        </button>
+
+                        {/* Remove Day Button */}
+                        {(currentWeek?.days?.length || 0) > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveDayFromWeek(selectedWeekNum, selectedDayNum)}
+                            style={{
+                              background: 'rgba(239, 68, 68, 0.12)',
+                              border: '1px solid rgba(239, 68, 68, 0.3)',
+                              color: '#f87171',
+                              padding: '6px 10px',
+                              borderRadius: '6px',
+                              fontSize: '0.8rem',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                            title={`Remove Day ${selectedDayNum}`}
+                          >
+                            <Trash2 size={13} /> Delete Day
+                          </button>
+                        )}
                       </div>
                     </div>
 

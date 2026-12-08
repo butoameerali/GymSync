@@ -6,7 +6,9 @@ import {
   deleteGymProfile,
   uploadGymPhoto,
   checkInMember, 
-  checkOutMember, 
+  checkOutMember,
+  getDailyAttendance,
+  getTrainerWorkspace,
   createMemberPlan,
   getGymPlans,
   createGymTrainer,
@@ -35,7 +37,13 @@ router.route('/coupons/:id/deactivate').put(authorizeRoles('GymOwner'), deactiva
 
 router.route('/equipment').put(authorizeRoles('GymOwner', 'Admin'), updateEquipmentStatus);
 
-// Trainers may assign and view plans, but cannot modify a gym or owner-managed accounts.
+// Attendance, plans, trainer directory, and trainer workspace (GymOwner, GymTrainer, Admin)
+router.get('/trainer-workspace', authorizeRoles('GymTrainer', 'GymOwner', 'gym_owner', 'Admin', 'SuperAdmin'), getTrainerWorkspace);
+router.get('/attendance', authorizeRoles('GymOwner', 'gym_owner', 'GymTrainer', 'Admin', 'SuperAdmin'), getDailyAttendance);
+router.post('/attendance/check-in', authorizeRoles('GymOwner', 'gym_owner', 'GymTrainer', 'Admin', 'SuperAdmin'), checkInMember);
+router.put('/attendance/check-out/:id', authorizeRoles('GymOwner', 'gym_owner', 'GymTrainer', 'Admin', 'SuperAdmin'), checkOutMember);
+router.get('/trainers/:gymName', authorizeRoles('GymOwner', 'gym_owner', 'GymTrainer', 'Admin', 'SuperAdmin'), getGymTrainers);
+
 router.route('/plans')
   .get(authorizeRoles('GymOwner', 'gym_owner', 'Admin', 'SuperAdmin', 'GymTrainer'), getGymPlans)
   .post(authorizeRoles('GymOwner', 'gym_owner', 'Admin', 'SuperAdmin', 'GymTrainer'), createMemberPlan);
@@ -46,10 +54,7 @@ router.get('/dashboard/:ownerName', getGymOwnerDashboard);
 router.put('/gym/:id', updateGymProfile);
 router.delete('/gym/:id', deleteGymProfile);
 router.post('/gym/:id/upload-photo', upload.single('photo'), uploadGymPhoto);
-router.post('/attendance/check-in', checkInMember);
-router.put('/attendance/check-out/:id', checkOutMember);
 router.post('/trainers', createGymTrainer);
-router.get('/trainers/:gymName', getGymTrainers);
 router.get('/tour-requests/:gymId', getGymTourRequests);
 router.put('/tour-requests/:id/status', updateTourRequestStatus);
 router.post('/gym/:id/pay-annual-fee', payAnnualGymFee);

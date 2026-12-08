@@ -133,11 +133,12 @@ const FitnessInstructorDashboard = () => {
         fetch('/api/instructor-requests', { headers: getHeaders() })
       ]);
 
-      if (exRes.ok) setExercises(await exRes.json());
-      if (progRes.ok) setPrograms(await progRes.json());
-      if (dietRes.ok) setDietPlans(await dietRes.json());
-      if (artRes.ok) setArticles(await artRes.json());
-      if (reqRes.ok) setAdminRequests(await reqRes.json());
+      const toList = (d, key) => (Array.isArray(d) ? d : (Array.isArray(d?.[key]) ? d[key] : (Array.isArray(d?.items) ? d.items : [])));
+      if (exRes.ok) setExercises(toList(await exRes.json(), 'exercises'));
+      if (progRes.ok) setPrograms(toList(await progRes.json(), 'plans'));
+      if (dietRes.ok) setDietPlans(toList(await dietRes.json(), 'plans'));
+      if (artRes.ok) setArticles(toList(await artRes.json(), 'articles'));
+      if (reqRes.ok) setAdminRequests(toList(await reqRes.json(), 'requests'));
     } catch (err) {
       console.error('Failed to load instructor data:', err);
       setError('Failed to connect to GymSync services. Please check your network connection.');
@@ -1028,18 +1029,42 @@ const FitnessInstructorDashboard = () => {
                               {r.status}
                             </span>
                           </div>
-                          <h4 style={{ margin: '6px 0', color: 'var(--text-primary)' }}>{r.topic}</h4>
-                          <p style={{ margin: '0 0 6px 0', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{r.description}</p>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', margin: '6px 0' }}>
+                            <h4 style={{ margin: 0, color: 'var(--text-primary)' }}>{r.topic}</h4>
+                            {String(r.topic || '').startsWith('User Program Suggestion:') && (
+                              <span style={{ fontSize: '0.7rem', fontWeight: 700, padding: '2px 8px', borderRadius: '8px', background: 'rgba(56,189,248,0.16)', color: '#38bdf8' }}>
+                                User Suggestion
+                              </span>
+                            )}
+                          </div>
+                          <p style={{ margin: '0 0 6px 0', fontSize: '0.88rem', color: 'var(--text-secondary)', whiteSpace: 'pre-line' }}>{r.description}</p>
                           {r.responseNotes && (
                             <p style={{ margin: '4px 0 6px 0', fontSize: '0.82rem', color: '#10b981', background: 'rgba(16,185,129,0.06)', padding: '6px 10px', borderRadius: '6px' }}>
                               📝 <strong>Resolution:</strong> {r.responseNotes}
                             </p>
                           )}
                           <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                            Assigned To: <strong>{r.assignedTo || 'All Instructors'}</strong> {r.completedBy ? `• Completed by ${r.completedBy} on ${new Date(r.completedAt).toLocaleDateString()}` : ''}
+                            From: <strong>{r.from || 'Admin'}</strong> • Assigned To: <strong>{r.assignedTo || 'All Instructors'}</strong> {r.completedBy ? `• Completed by ${r.completedBy} on ${new Date(r.completedAt).toLocaleDateString()}` : ''}
                           </span>
                         </div>
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                          {String(r.topic || '').startsWith('User Program Suggestion:') && r.status !== 'Completed' && (
+                            <button
+                              className="btn btn-outline btn-sm"
+                              onClick={() => {
+                                const suggestedTitle = r.title || String(r.topic || '').replace(/^User Program Suggestion:\s*/i, '').trim();
+                                setEditingProg(null);
+                                setProgForm(prev => ({
+                                  ...prev,
+                                  title: suggestedTitle,
+                                  description: r.description || ''
+                                }));
+                                setShowProgModal(true);
+                              }}
+                            >
+                              + Create Program
+                            </button>
+                          )}
                           {r.status === 'Pending' && (
                             <button className="btn btn-outline btn-sm" onClick={() => handleStartRequest(r._id || r.id)}>
                               Start Task

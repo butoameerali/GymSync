@@ -24,17 +24,27 @@ import {
   saveUserBioController,
   getUserBioController,
   updateUserProfileController,
-  acceptDisclaimerController
+  updatePrivacySettingsController,
+  acceptDisclaimerController,
+  recordUserMeasurementController,
+  getUserMeasurementsController
 } from '../controllers/userController.js';
-import { protect, authorizeRoles } from '../middleware/authMiddleware.js';
+import { protect, optionalProtect, authorizeRoles } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+
+router.route('/measurements')
+  .post(protect, recordUserMeasurementController)
+  .get(protect, getUserMeasurementsController);
 
 router.route('/accept-disclaimer')
   .post(protect, acceptDisclaimerController);
 
 router.route('/profile')
   .put(protect, updateUserProfileController);
+
+router.route('/privacy')
+  .put(protect, updatePrivacySettingsController);
 
 router.route('/bio')
   .put(protect, saveUserBioController)
@@ -98,6 +108,6 @@ router.route('/trainers')
   .get(protect, getTrainers);
 
 router.route('/:name')
-  .get(getUserByName);
+  .get(optionalProtect, getUserByName);
 
 export default router;

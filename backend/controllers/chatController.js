@@ -4,17 +4,42 @@ import Complaint from '../models/Complaint.js';
 import { executeCoachPipeline } from './aiController.js';
 import { isValidObjectId } from '../utils/validation.js';
 
-// 'AI Workout Coach', 'AI Nutritionist', 'AI Trainer', and 'Gym Support' are virtual system contacts — no User document exists
-// for them. registerUser() blocks real accounts from claiming these names (see
-// authController.js), so name-matching is safe ONLY for these reserved identities.
-const SYSTEM_CONTACTS = new Set(['AI Workout Coach', 'AI Nutritionist', 'AI Trainer', 'Gym Support']);
+// 'GymSync AI' is the unified system contact for Workout Coaching, Nutrition, and Gym Support.
+// Legacy names ('AI Workout Coach', 'AI Nutritionist', 'AI Trainer', 'Gym Support') are preserved for backward compatibility.
+const ALL_SYSTEM_NAMES = [
+  'GymSync AI',
+  'AI Workout Coach',
+  'AI Nutritionist',
+  'AI Trainer',
+  'Gym Support'
+];
+
+const SYSTEM_CONTACTS = new Set(ALL_SYSTEM_NAMES);
 
 const normalizeContact = (c) => {
   if (!c) return '';
   const lower = String(c).toLowerCase().trim();
-  if (lower === 'ai' || lower === 'ai trainer' || lower === 'ai workout coach' || lower === 'workout coach') return 'AI Workout Coach';
-  if (lower === 'diet_ai' || lower === 'ai nutritionist' || lower === 'diet coach' || lower === 'nutritionist' || lower === 'diet ai') return 'AI Nutritionist';
-  if (lower === 'gym' || lower === 'gym support') return 'Gym Support';
+  if (
+    lower === 'gymsync_ai' ||
+    lower === 'gymsync ai' ||
+    lower === 'gymsync' ||
+    lower === 'ai' ||
+    lower === 'ai trainer' ||
+    lower === 'ai workout coach' ||
+    lower === 'workout coach' ||
+    lower === 'diet_ai' ||
+    lower === 'ai nutritionist' ||
+    lower === 'nutritionist' ||
+    lower === 'diet coach' ||
+    lower === 'diet ai' ||
+    lower === 'gym' ||
+    lower === 'gym support' ||
+    lower === 'gymsupport' ||
+    lower === 'support desk' ||
+    lower === 'ai assistant'
+  ) {
+    return 'GymSync AI';
+  }
   return c;
 };
 
@@ -42,8 +67,11 @@ const resolveParticipant = async (identifier) => {
 // Falls back to name matching only for system contacts, or legacy rows / unresolvable
 // users where an id genuinely isn't available.
 const oneWay = (from, to) => {
-  const fromNames = from.name === 'AI Workout Coach' ? ['AI Workout Coach', 'AI Trainer'] : [from.name];
-  const toNames = to.name === 'AI Workout Coach' ? ['AI Workout Coach', 'AI Trainer'] : [to.name];
+  const isFromSystem = SYSTEM_CONTACTS.has(from.name) || ALL_SYSTEM_NAMES.includes(from.name);
+  const isToSystem = SYSTEM_CONTACTS.has(to.name) || ALL_SYSTEM_NAMES.includes(to.name);
+
+  const fromNames = isFromSystem ? ALL_SYSTEM_NAMES : [from.name];
+  const toNames = isToSystem ? ALL_SYSTEM_NAMES : [to.name];
 
   const senderClause = from.id
     ? { $or: [{ senderId: from.id }, { sender: { $in: fromNames }, senderId: null }] }
@@ -246,25 +274,30 @@ export const getConversations = async (req, res) => {
         ? String(msg.senderId) === String(target.id)
         : msg.sender === target.name;
 
-      const counterpartId = iAmSender ? msg.receiverId : msg.senderId;
-      const counterpartName = iAmSender ? msg.receiver : msg.sender;
+      let counterpartId = iAmSender ? msg.receiverId : msg.senderId;
+      let counterpartName = iAmSender ? msg.receiver : msg.sender;
+      if (!counterpartName && !counterpartId) continue;
+
+      const lowerName = String(counterpartName || '').toLowerCase().trim();
+      const isSystemBot = SYSTEM_CONTACTS.has(counterpartName) || ALL_SYSTEM_NAMES.includes(counterpartName) || [
+        'ai', 'diet_ai', 'ai workout coach', 'ai nutritionist', 'workout coach', 'nutritionist',
+        'ai trainer', 'gym support', 'gymsupport', 'support desk', 'gymsync ai', 'gymsync_ai'
+      ].includes(lowerName);
+
+      // Unify all past or current bot messages under 'GymSync AI'
+      if (isSystemBot) {
+        counterpartName = 'GymSync AI';
+        counterpartId = null;
+      }
+
       const key = counterpartId ? String(counterpartId) : counterpartName;
       if (!key) continue;
-
-      // If user is a GymOwner, GymTrainer, Admin or any staff role, virtual system bots are strictly excluded
-      if (!isConsumer) {
-        const lowerName = String(counterpartName || '').toLowerCase().trim();
-        const isBot = SYSTEM_CONTACTS.has(counterpartName) || [
-          'ai', 'diet_ai', 'ai workout coach', 'ai nutritionist', 'workout coach', 'nutritionist',
-          'ai trainer', 'gym support', 'gymsupport', 'support desk'
-        ].includes(lowerName);
-        if (isBot) continue;
-      }
 
       if (!conversationMap.has(key)) {
         conversationMap.set(key, {
           id: counterpartId ? String(counterpartId) : counterpartName,
           name: counterpartName,
+          role: counterpartName === 'GymSync AI' ? 'Coach, Nutrition & Gym Support' : (iAmSender ? '' : 'Member'),
           lastMessage: msg.text,
           lastMessageTime: msg.createdAt,
           isRead: iAmSender ? true : msg.isRead,
@@ -276,46 +309,17 @@ export const getConversations = async (req, res) => {
       }
     }
 
-    // Virtual assistant bots (AI Workout Coach, AI Nutritionist, Gym Support) are strictly for consumer trainees
-    if (isConsumer) {
-      // Ensure AI Workout Coach is permanently visible on the messages page
-      if (!conversationMap.has('AI Workout Coach') && !conversationMap.has('AI Trainer')) {
-        conversationMap.set('AI Workout Coach', {
-          id: 'AI Workout Coach',
-          name: 'AI Workout Coach',
-          role: 'Personal Trainer',
-          lastMessage: 'Ready to train? Tap to start your workout routine.',
-          lastMessageTime: new Date(),
-          isRead: true,
-          unreadCount: 0
-        });
-      }
-
-      // Ensure AI Nutritionist is permanently visible on the messages page
-      if (!conversationMap.has('AI Nutritionist')) {
-        conversationMap.set('AI Nutritionist', {
-          id: 'AI Nutritionist',
-          name: 'AI Nutritionist',
-          role: 'Clinical Diet & Meal Planner',
-          lastMessage: 'Tap to check today\'s meals, macros, or swap foods.',
-          lastMessageTime: new Date(),
-          isRead: true,
-          unreadCount: 0
-        });
-      }
-
-      // Ensure Gym Support is permanently visible on the messages page
-      if (!conversationMap.has('Gym Support')) {
-        conversationMap.set('Gym Support', {
-          id: 'Gym Support',
-          name: 'Gym Support',
-          role: 'Support Desk',
-          lastMessage: 'Reach out to gym staff for any queries or help.',
-          lastMessageTime: new Date(),
-          isRead: true,
-          unreadCount: 0
-        });
-      }
+    // Unified virtual assistant bot (GymSync AI) permanently visible
+    if (!conversationMap.has('GymSync AI')) {
+      conversationMap.set('GymSync AI', {
+        id: 'GymSync AI',
+        name: 'GymSync AI',
+        role: 'Coach, Nutrition & Gym Support',
+        lastMessage: 'Ask me anything about workouts, diet, or gym support!',
+        lastMessageTime: new Date(),
+        isRead: true,
+        unreadCount: 0
+      });
     }
 
     res.json(Array.from(conversationMap.values()));
@@ -325,7 +329,7 @@ export const getConversations = async (req, res) => {
   }
 };
 
-// @desc    Send a message (Supports P2P, AI Coach persistence, and Gym Support)
+// @desc    Send a message (Supports P2P, unified GymSync AI, and Gym Support)
 // @route   POST /api/chat
 // @access  Private
 export const sendMessage = async (req, res) => {
@@ -338,43 +342,157 @@ export const sendMessage = async (req, res) => {
 
   const rawText = text.trim();
   const normalizedReceiver = normalizeContact(receiver);
-  const isNutritionist = normalizedReceiver === 'AI Nutritionist';
-  const isWorkoutCoach = normalizedReceiver === 'AI Workout Coach' || normalizedReceiver === 'AI Trainer';
-  const isAi = isWorkoutCoach || isNutritionist;
-  const isGymSupport = normalizedReceiver === 'Gym Support';
+  const isGymSyncAi = normalizedReceiver === 'GymSync AI' || SYSTEM_CONTACTS.has(normalizedReceiver) || ALL_SYSTEM_NAMES.includes(normalizedReceiver);
 
   try {
-    if (isAi) {
-      const role = req.user?.role || 'User';
-      const isConsumer = String(role).trim().toLowerCase() === 'user' || String(role).trim().toLowerCase() === 'member';
-      if (!isConsumer) {
-        return res.status(403).json({ message: 'AI Workout Coach & AI Nutritionist are available for gym trainees and members only.' });
+    if (isGymSyncAi) {
+      const userRole = req.user?.role || 'User';
+      const normalizedRole = String(userRole).trim().toLowerCase();
+      const isConsumer = ['user', 'member', 'guest'].includes(normalizedRole) || !userRole;
+
+      // ROLE-BASED ACCESS CONTROL (RBAC) SECURITY GATE:
+      // Prevent trainees/members from asking for or accessing gym owner/admin internal confidential data.
+      const isAdminInternalQuery = (txt) => {
+        const t = txt.toLowerCase();
+        // 1. Admin/Superadmin credentials, passwords, backend access
+        if (/\b(?:admin\s*(?:password|credential|secret|token|login|key|access|panel|portal)|superadmin|sudo|db\s*access|api\s*key)\b/i.test(t)) return true;
+        // 2. Gym financials, revenue, owner earnings, profit margin, total collection
+        if (/\b(?:revenue|turnover|profit\s*margin|kitna\s*kamata|kitna\s*munafa)\b/i.test(t) ||
+            (/\b(?:gym|owner)\b/i.test(t) && /\b(?:earning|earnings|income|profit|profits|revenue|salary|finances|financials|bank\s*details|accounts?)\b/i.test(t))) return true;
+        // 3. Other members' private data, user list, passwords, phone numbers, emails
+        if (/\b(?:other\s*members?|all\s*users?|members?\s*list|user\s*database|dusre\s*(?:members|users)|phone\s*numbers?|email\s*list|users?\s*passwords?)\b/i.test(t)) return true;
+        // 4. Confidential complaints or moderation records of other members
+        if (/\b(?:all\s*complaints|other\s*(?:users'|people's)?\s*complaints|moderation\s*logs?|moderator\s*notes)\b/i.test(t)) return true;
+        return false;
+      };
+
+      if (isConsumer && isAdminInternalQuery(rawText)) {
+        const isUrdu = /\b(?:kya|hai|batao|apna|mujhe|kaise|nahi|nhi|chahiye|kitna|kamata|karta|mein|ko|aur|se)\b/i.test(rawText);
+        const refusalText = isUrdu
+          ? `🔒 **رسائی محدود ہے (Role-Based Restriction)**:\n\nAap **Gym Member / Trainee** k tor par logged in hain. Aap ko sirf apnay workouts, exercise guidance, diet/macros tracking, gym timings, aur personal support tickets ki maloomat dastiyab hain.\n\nGym ki internal administration, financial revenue, doosray members ka data, aur admin controls sirf authorized gym management k liye hain.`
+          : `🔒 **Access Restricted (Role-Based Access Control)**:\n\nYou are logged in with the **Gym Member / Trainee** role. Your access is restricted to trainee features including workout routines, exercise technique guidance, diet & macro tracking, public gym amenities/timings, and your personal support inquiries.\n\nInternal gym management data, revenue figures, member directories, and administrative controls are restricted to authorized gym management and administrators.`;
+
+        const userMessage = await Message.create({
+          sender,
+          senderId: req.user?._id || null,
+          receiver: 'GymSync AI',
+          text: rawText,
+          isRead: true
+        });
+
+        const aiMessage = await Message.create({
+          sender: 'GymSync AI',
+          receiver: sender,
+          receiverId: req.user?._id || null,
+          text: refusalText,
+          suggestions: ['🏋️ Today\'s Workout', '🥗 Check Diet & Macros', '🏢 Gym Timings & Amenities'],
+          structuredAction: { type: 'ACCESS_RESTRICTED', role: userRole },
+          isRead: false
+        });
+
+        return res.status(201).json({
+          ...userMessage.toObject(),
+          aiReply: aiMessage,
+          content: refusalText,
+          suggestions: ['🏋️ Today\'s Workout', '🥗 Check Diet & Macros', '🏢 Gym Timings & Amenities'],
+          structuredAction: { type: 'ACCESS_RESTRICTED', role: userRole }
+        });
       }
-      const assistantPersona = isNutritionist ? 'nutritionist' : 'workout_coach';
-      const targetSystemName = isNutritionist ? 'AI Nutritionist' : 'AI Workout Coach';
-      const queryNames = isNutritionist ? ['AI Nutritionist'] : ['AI Workout Coach', 'AI Trainer'];
+
+      // Check if user specifically asks to file a complaint / lodge a support ticket or target Gym Support
+      const rawReceiverLower = String(receiver || '').toLowerCase().trim();
+      const isExplicitGymSupport = rawReceiverLower === 'gym support' || rawReceiverLower === 'gym' || rawReceiverLower === 'gymsupport';
+      const isComplaintOrTicket = isExplicitGymSupport ||
+        /\b(?:complaint|shikayat|ticket|helpdesk|broken|damaged|kharab|kharaab|repair|masla|treadmill|display\s*is\s*flickering|emergency\s*stop)\b/i.test(rawText);
+
+      if (isComplaintOrTicket && isConsumer) {
+        let complaint = await Complaint.findOne({
+          reporterName: sender,
+          status: 'Pending'
+        });
+
+        if (!complaint) {
+          const ticketId = `TICKET-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
+          complaint = await Complaint.create({
+            complaintId: ticketId,
+            reporterName: sender,
+            reporterId: req.user?._id || new (await import('mongoose')).default.Types.ObjectId(),
+            reporterEmail: req.user?.email || '',
+            category: 'General Support',
+            reason: 'Support Inquiry via GymSync AI',
+            description: rawText,
+            status: 'Pending',
+            chatMessages: [{
+              senderName: sender,
+              role: userRole,
+              text: rawText,
+              timestamp: new Date()
+            }]
+          });
+        } else {
+          complaint.chatMessages.push({
+            senderName: sender,
+            role: userRole,
+            text: rawText,
+            timestamp: new Date()
+          });
+          await complaint.save();
+        }
+
+        const replyText = `🎫 **Support Ticket #${complaint.complaintId} Registered**\n\nI have registered your support inquiry with the gym team. You will receive updates directly here or in the Complaints section.\n\nMeanwhile, feel free to ask me anything about your workouts, nutrition, or gym amenities!`;
+
+        const supportSystemName = isExplicitGymSupport ? 'Gym Support' : 'GymSync AI';
+
+        const userMessage = await Message.create({
+          sender,
+          senderId: req.user?._id || null,
+          receiver: supportSystemName,
+          text: rawText,
+          isRead: true
+        });
+
+        const supportReply = await Message.create({
+          sender: supportSystemName,
+          receiver: sender,
+          receiverId: req.user?._id || null,
+          text: replyText,
+          suggestions: ['🏋️ Today\'s Workout', '🥗 Check Diet & Macros', '📋 View My Complaints'],
+          structuredAction: { type: 'TICKET_CREATED', ticketId: complaint.complaintId },
+          isRead: false
+        });
+
+        return res.status(201).json({
+          ...userMessage.toObject(),
+          ticketId: complaint.complaintId,
+          content: replyText,
+          aiReply: supportReply,
+          supportReply,
+          suggestions: ['🏋️ Today\'s Workout', '🥗 Check Diet & Macros', '📋 View My Complaints'],
+          structuredAction: { type: 'TICKET_CREATED', ticketId: complaint.complaintId }
+        });
+      }
 
       // Fetch recent history before saving new turn
       const pastMessages = await Message.find({
         $or: [
-          { senderId: req.user?._id || null, receiver: { $in: queryNames } },
-          { sender: { $in: queryNames }, receiverId: req.user?._id || null },
-          { sender: sender, receiver: { $in: queryNames } },
-          { sender: { $in: queryNames }, receiver: sender }
+          { senderId: req.user?._id || null, receiver: { $in: ALL_SYSTEM_NAMES } },
+          { sender: { $in: ALL_SYSTEM_NAMES }, receiverId: req.user?._id || null },
+          { sender: sender, receiver: { $in: ALL_SYSTEM_NAMES } },
+          { sender: { $in: ALL_SYSTEM_NAMES }, receiver: sender }
         ]
       }).sort({ createdAt: -1 }).limit(12).lean();
 
       pastMessages.reverse();
 
       const historyFormatted = pastMessages.map(m => ({
-        role: queryNames.includes(m.sender) ? 'assistant' : 'user',
+        role: ALL_SYSTEM_NAMES.includes(m.sender) ? 'assistant' : 'user',
         content: m.text
       }));
 
       const userMessage = await Message.create({
         sender,
         senderId: req.user?._id || null,
-        receiver: targetSystemName,
+        receiver: 'GymSync AI',
         text: rawText,
         isRead: true
       });
@@ -382,13 +500,14 @@ export const sendMessage = async (req, res) => {
       const mergedContext = {
         name: req.user?.name,
         email: req.user?.email,
+        role: userRole,
         ...userContext
       };
 
       const aiResult = await executeCoachPipeline({
         userId: req.user?._id || null,
         message: rawText,
-        assistantPersona,
+        assistantPersona: 'unified',
         userContext: mergedContext,
         history: historyFormatted,
         currentPlan,
@@ -398,7 +517,7 @@ export const sendMessage = async (req, res) => {
       const suggestions = aiResult.suggestions || aiResult.structuredAction?.suggestions || [];
 
       const aiMessage = await Message.create({
-        sender: targetSystemName,
+        sender: 'GymSync AI',
         receiver: sender,
         receiverId: req.user?._id || null,
         text: aiResult.content,
@@ -413,72 +532,6 @@ export const sendMessage = async (req, res) => {
         content: aiResult.content,
         suggestions,
         structuredAction: aiResult.structuredAction
-      });
-    }
-
-    if (isGymSupport) {
-      const role = req.user?.role || 'User';
-      const isConsumer = String(role).trim().toLowerCase() === 'user' || String(role).trim().toLowerCase() === 'member';
-      if (!isConsumer) {
-        return res.status(403).json({ message: 'Gym Support is available for gym trainees and members only.' });
-      }
-
-      const userMessage = await Message.create({
-        sender,
-        senderId: req.user?._id || null,
-        receiver: 'Gym Support',
-        text: rawText,
-        isRead: true
-      });
-
-      // Find existing open complaint or create a new one
-      let complaint = await Complaint.findOne({
-        reporterName: sender,
-        status: 'Pending'
-      });
-
-      if (!complaint) {
-        const ticketId = `TICKET-${Date.now().toString(36).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
-        complaint = await Complaint.create({
-          complaintId: ticketId,
-          reporterName: sender,
-          reporterId: req.user?._id || new (await import('mongoose')).default.Types.ObjectId(),
-          reporterEmail: req.user?.email || '',
-          category: 'General Support',
-          reason: 'General Support Inquiry',
-          description: rawText,
-          status: 'Pending',
-          chatMessages: [{
-            senderName: sender,
-            role: req.user?.role || 'User',
-            text: rawText,
-            timestamp: new Date()
-          }]
-        });
-      } else {
-        complaint.chatMessages.push({
-          senderName: sender,
-          role: req.user?.role || 'User',
-          text: rawText,
-          timestamp: new Date()
-        });
-        await complaint.save();
-      }
-
-      const replyText = `Hello! Your support inquiry has been received under ticket #${complaint.complaintId}. You will be issued updates here or in the Help & Complaints portal.`;
-
-      const supportReply = await Message.create({
-        sender: 'Gym Support',
-        receiver: sender,
-        receiverId: req.user?._id || null,
-        text: replyText,
-        isRead: false
-      });
-
-      return res.status(201).json({
-        ...userMessage.toObject(),
-        ticketId: complaint.complaintId,
-        supportReply
       });
     }
 

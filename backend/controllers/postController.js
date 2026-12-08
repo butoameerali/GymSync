@@ -96,7 +96,7 @@ export const getPostById = async (req, res) => {
 // @route   POST /api/posts
 // @access  Private
 export const createPost = async (req, res) => {
-  const { content, gymId, gymName, postType } = req.body;
+  const { content, gymId, gymName, postType, title, tags, locationTag } = req.body;
   let mediaUrl = '';
   
   if (req.file) {
@@ -130,24 +130,57 @@ export const createPost = async (req, res) => {
   }
 
   try {
-    if (!content?.trim() && !mediaUrl) {
-      return res.status(400).json({ message: 'Add text or media before publishing.' });
+    if (!content?.trim() && !mediaUrl && !title?.trim()) {
+      return res.status(400).json({ message: 'Add text, title, or media before publishing.' });
     }
 
     const authorId = req.user?._id || new mongoose.Types.ObjectId();
     const authorName = (req.body.authorName && req.body.authorName.trim()) || req.user?.name || 'User';
     const authorRole = (req.body.authorRole && req.body.authorRole.trim()) || req.user?.role || 'User';
 
+    let parsedTags = [];
+    if (Array.isArray(tags)) {
+      parsedTags = tags.map(t => String(t).trim()).filter(Boolean);
+    } else if (typeof tags === 'string' && tags.trim()) {
+      try {
+        const maybeJson = JSON.parse(tags);
+        if (Array.isArray(maybeJson)) {
+          parsedTags = maybeJson.map(t => String(t).trim()).filter(Boolean);
+        } else {
+          parsedTags = tags.split(',').map(t => t.trim()).filter(Boolean);
+        }
+      } catch {
+        parsedTags = tags.split(',').map(t => t.trim()).filter(Boolean);
+      }
+    }
+
+    // Extract #hashtags from post content automatically
+    const contentText = content?.trim() || '';
+    const inlineHashtags = contentText.match(/#[a-zA-Z0-9_]+/g) || [];
+    inlineHashtags.forEach((rawTag) => {
+      const cleanTag = rawTag.slice(1);
+      if (cleanTag && !parsedTags.some((t) => t.toLowerCase() === cleanTag.toLowerCase())) {
+        parsedTags.push(cleanTag);
+      }
+    });
+
+    // Detect @event mention to classify as an event post
+    const isEventMention = /(^|\s)@event\b/i.test(contentText);
+    const resolvedPostType = isEventMention ? 'event' : (postType || 'announcement');
+
     const createdPost = await insertPost({
       authorId,
       authorName,
       authorRole,
-      content: content?.trim() || '',
+      title: title?.trim() || '',
+      tags: parsedTags,
+      locationTag: locationTag?.trim() || '',
+      content: contentText,
       mediaUrl,
       gymId: gymId || null,
       gymName: gymName || '',
       isGymPost: Boolean(gymId),
-      postType: postType || 'announcement'
+      postType: resolvedPostType
     });
 
     res.status(201).json(createdPost);

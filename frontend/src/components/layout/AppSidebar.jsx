@@ -22,7 +22,10 @@ import {
   Shield, 
   ShieldAlert, 
   UserCheck,
-  X 
+  Search,
+  X,
+  Lock,
+  Calendar
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -72,10 +75,23 @@ const AppSidebar = ({ isRail = false }) => {
   };
 
   // Close popovers on route change
-  useEffect(() => {
+  const [prevPathname, setPrevPathname] = useState(location.pathname);
+  if (location.pathname !== prevPathname) {
+    setPrevPathname(location.pathname);
     setShowMenuPopover(false);
     setShowProfilePopover(false);
-  }, [location.pathname]);
+  }
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        navigate('/search');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [navigate]);
 
   // Click outside to dismiss popovers
   useEffect(() => {
@@ -177,87 +193,27 @@ const AppSidebar = ({ isRail = false }) => {
 
           <nav className="sidebar-nav-group">
             <Link to="/home" className={`sidebar-link ${isActive('/home') ? 'active' : ''}`}>
-              <span className="sidebar-icon"><Home size={22} /></span>
+              <span className="sidebar-icon"><Home size={20} /></span>
               <span className="sidebar-label">Home</span>
             </Link>
 
-            <Link to="/reels" className={`sidebar-link ${isActive('/reels') ? 'active' : ''}`}>
-              <span className="sidebar-icon"><Film size={22} /></span>
-              <span className="sidebar-label">Reels</span>
+            <Link
+              to="/search"
+              className={`sidebar-link ${isActive('/search') ? 'active' : ''}`}
+              title="Search users, gyms, posts & programs (Ctrl+K)"
+            >
+              <span className="sidebar-icon"><Search size={20} /></span>
+              <span className="sidebar-label">Search</span>
             </Link>
 
-            {!isStaff && (
-              <Link to="/ai-trainer" className={`sidebar-link ${isActive('/ai-trainer') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><Dumbbell size={22} /></span>
-                <span className="sidebar-label">Workout Hub</span>
-              </Link>
-            )}
-
-            {!isStaff && (
-              <Link to="/your-gym" className={`sidebar-link hide-on-mobile ${isActive('/your-gym') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><Building2 size={22} /></span>
-                <span className="sidebar-label">Your Gym</span>
-              </Link>
-            )}
-
-            {!isStaff && (
-              <Link to="/explore" className={`sidebar-link hide-on-mobile ${isActive('/explore') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><Compass size={22} /></span>
-                <span className="sidebar-label">Explore Gyms</span>
-              </Link>
-            )}
-
-            {/* Direct Staff Portal Access */}
-            {isGymTrainer && (
-              <Link to="/gym-trainer" className={`sidebar-link ${isActive('/gym-trainer') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><UserCheck size={22} /></span>
-                <span className="sidebar-label">Trainer Portal</span>
-              </Link>
-            )}
-
-            {isGymOwner && (
-              <Link to="/gym-owner" className={`sidebar-link ${isActive('/gym-owner') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><Building2 size={22} /></span>
-                <span className="sidebar-label">Owner Portal</span>
-              </Link>
-            )}
-
-            {isFitnessInstructor && (
-              <Link to="/fitness-instructor" className={`sidebar-link ${isActive('/fitness-instructor') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><Activity size={22} /></span>
-                <span className="sidebar-label">Instructor Portal</span>
-              </Link>
-            )}
-
-            {isStoreManager && (
-              <Link to="/store-manager" className={`sidebar-link ${isActive('/store-manager') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><ShoppingBag size={22} /></span>
-                <span className="sidebar-label">Store Manager</span>
-              </Link>
-            )}
-
-            {isAdmin && (
-              <Link to="/admin" className={`sidebar-link ${isActive('/admin') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><Shield size={22} /></span>
-                <span className="sidebar-label">Admin Portal</span>
-              </Link>
-            )}
-
-            {isModerator && (
-              <Link to="/moderator" className={`sidebar-link ${isActive('/moderator') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><ShieldAlert size={22} /></span>
-                <span className="sidebar-label">Moderator Hub</span>
-              </Link>
-            )}
-
-            <Link to="/store" className={`sidebar-link hide-on-mobile ${isActive('/store') ? 'active' : ''}`}>
-              <span className="sidebar-icon"><ShoppingBag size={22} /></span>
-              <span className="sidebar-label">Store</span>
+            <Link to="/reels" className={`sidebar-link ${isActive('/reels') ? 'active' : ''}`}>
+              <span className="sidebar-icon"><Film size={20} /></span>
+              <span className="sidebar-label">Reels</span>
             </Link>
 
             {isLoggedIn && (
               <Link to="/messages" className={`sidebar-link ${isActive('/messages') || isActive('/chat') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><MessageSquare size={22} /></span>
+                <span className="sidebar-icon"><MessageSquare size={20} /></span>
                 <span className="sidebar-label">Messages</span>
                 {unreadChatCount > 0 && <span className="sidebar-badge">{unreadChatCount}</span>}
               </Link>
@@ -265,11 +221,80 @@ const AppSidebar = ({ isRail = false }) => {
 
             {isLoggedIn && (
               <Link to="/notifications" className={`sidebar-link hide-on-mobile ${isActive('/notifications') ? 'active' : ''}`}>
-                <span className="sidebar-icon"><Bell size={22} /></span>
+                <span className="sidebar-icon"><Bell size={20} /></span>
                 <span className="sidebar-label">Notifications</span>
                 {unreadCount > 0 && <span className="sidebar-badge">{unreadCount}</span>}
               </Link>
             )}
+
+            {!isStaff && (
+              <Link to="/ai-trainer" className={`sidebar-link ${isActive('/ai-trainer') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><Dumbbell size={20} /></span>
+                <span className="sidebar-label">Workout Hub</span>
+              </Link>
+            )}
+
+            {!isStaff && (
+              <Link to="/your-gym" className={`sidebar-link hide-on-mobile ${isActive('/your-gym') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><Building2 size={20} /></span>
+                <span className="sidebar-label">Your Gym</span>
+              </Link>
+            )}
+
+            {!isStaff && (
+              <Link to="/explore" className={`sidebar-link hide-on-mobile ${isActive('/explore') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><Compass size={20} /></span>
+                <span className="sidebar-label">Explore Gyms</span>
+              </Link>
+            )}
+
+            {/* Direct Staff Portal Access */}
+            {isGymTrainer && (
+              <Link to="/gym-trainer" className={`sidebar-link ${isActive('/gym-trainer') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><UserCheck size={20} /></span>
+                <span className="sidebar-label">Trainer Portal</span>
+              </Link>
+            )}
+
+            {isGymOwner && (
+              <Link to="/gym-owner" className={`sidebar-link ${isActive('/gym-owner') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><Building2 size={20} /></span>
+                <span className="sidebar-label">Owner Portal</span>
+              </Link>
+            )}
+
+            {isFitnessInstructor && (
+              <Link to="/fitness-instructor" className={`sidebar-link ${isActive('/fitness-instructor') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><Activity size={20} /></span>
+                <span className="sidebar-label">Instructor Portal</span>
+              </Link>
+            )}
+
+            {isStoreManager && (
+              <Link to="/store-manager" className={`sidebar-link ${isActive('/store-manager') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><ShoppingBag size={20} /></span>
+                <span className="sidebar-label">Store Manager</span>
+              </Link>
+            )}
+
+            {isAdmin && (
+              <Link to="/admin" className={`sidebar-link ${isActive('/admin') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><Shield size={20} /></span>
+                <span className="sidebar-label">Admin Portal</span>
+              </Link>
+            )}
+
+            {isModerator && (
+              <Link to="/moderator" className={`sidebar-link ${isActive('/moderator') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><ShieldAlert size={20} /></span>
+                <span className="sidebar-label">Moderator Hub</span>
+              </Link>
+            )}
+
+            <Link to="/store" className={`sidebar-link hide-on-mobile ${isActive('/store') ? 'active' : ''}`}>
+              <span className="sidebar-icon"><ShoppingBag size={20} /></span>
+              <span className="sidebar-label">Store</span>
+            </Link>
 
             {/* Menu Button (Desktop & Mobile) */}
             <div className="sidebar-popover-wrapper" ref={menuPopoverRef}>
@@ -282,7 +307,7 @@ const AppSidebar = ({ isRail = false }) => {
                 }}
                 title="More Options"
               >
-                <span className="sidebar-icon"><MenuIcon size={22} /></span>
+                <span className="sidebar-icon"><MenuIcon size={20} /></span>
                 <span className="sidebar-label">Menu</span>
               </button>
 
@@ -327,19 +352,23 @@ const AppSidebar = ({ isRail = false }) => {
                     <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
                   </button>
 
+                  {/* Community Events */}
+                  <Link to="/events" className="popover-item" onClick={() => setShowMenuPopover(false)}>
+                    <Calendar size={18} color="#10b981" />
+                    <span>Events</span>
+                  </Link>
+
                   {/* Store Link */}
                   <Link to="/store" className="popover-item" onClick={() => setShowMenuPopover(false)}>
                     <ShoppingBag size={18} color="var(--primary-accent)" />
                     <span>GymSync Store</span>
                   </Link>
 
-                  {/* Settings */}
-                  {isLoggedIn && (
-                    <Link to="/settings" className="popover-item" onClick={() => setShowMenuPopover(false)}>
-                      <Settings size={18} />
-                      <span>Settings & Privacy</span>
-                    </Link>
-                  )}
+                  {/* Settings (App Settings for Guest & User; Security locked for Guest) */}
+                  <Link to="/settings" className="popover-item" onClick={() => setShowMenuPopover(false)}>
+                    <Settings size={18} />
+                    <span>{isGuest ? 'App Settings' : 'Settings & Privacy'}</span>
+                  </Link>
 
                   {/* Help & Support Hub */}
                   <button 
@@ -484,10 +513,16 @@ const AppSidebar = ({ isRail = false }) => {
               )}
             </div>
           ) : (
-            <Link to="/login" className="sidebar-link active" style={{ justifyContent: 'center' }}>
-              <LogIn size={18} />
-              <span className="sidebar-label">Log In</span>
-            </Link>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <Link to="/profile" className="sidebar-link" style={{ justifyContent: 'flex-start' }}>
+                <UserIcon size={18} color="var(--primary-accent)" />
+                <span className="sidebar-label">Guest Profile</span>
+              </Link>
+              <Link to="/login" className="sidebar-link active" style={{ justifyContent: 'center' }}>
+                <LogIn size={18} />
+                <span className="sidebar-label">Log In</span>
+              </Link>
+            </div>
           )}
         </div>
       </aside>
@@ -513,6 +548,21 @@ const AppSidebar = ({ isRail = false }) => {
             </div>
 
             <div className="mobile-menu-content">
+              {/* Global Search */}
+              <button
+                type="button"
+                className="mobile-menu-item"
+                onClick={() => handleMenuNavigate('/search')}
+              >
+                <div className="mobile-menu-item-icon">
+                  <Search size={20} color="#38bdf8" />
+                </div>
+                <div className="mobile-menu-item-info">
+                  <span className="mobile-menu-item-title">Global Search</span>
+                  <span className="mobile-menu-item-sub">Find users, gyms, posts & programs</span>
+                </div>
+              </button>
+
               {/* Theme Toggle */}
               <button 
                 type="button" 
@@ -530,6 +580,21 @@ const AppSidebar = ({ isRail = false }) => {
                     {theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
                   </span>
                   <span className="mobile-menu-item-sub">Appearance and theme</span>
+                </div>
+              </button>
+
+              {/* Community Events */}
+              <button
+                type="button"
+                className="mobile-menu-item"
+                onClick={() => handleMenuNavigate('/events')}
+              >
+                <div className="mobile-menu-item-icon">
+                  <Calendar size={20} color="#10b981" />
+                </div>
+                <div className="mobile-menu-item-info">
+                  <span className="mobile-menu-item-title">Events</span>
+                  <span className="mobile-menu-item-sub">Community workouts, runs &amp; @event posts</span>
                 </div>
               </button>
 
@@ -599,8 +664,8 @@ const AppSidebar = ({ isRail = false }) => {
                 </button>
               )}
 
-              {/* Messages */}
-              {isLoggedIn && (
+              {/* Messages (Locked for Guest) */}
+              {isLoggedIn ? (
                 <button 
                   type="button" 
                   className="mobile-menu-item"
@@ -617,24 +682,39 @@ const AppSidebar = ({ isRail = false }) => {
                     <span className="sidebar-badge">{unreadChatCount}</span>
                   )}
                 </button>
-              )}
-
-              {/* Settings & Privacy */}
-              {isLoggedIn && (
+              ) : (
                 <button 
                   type="button" 
                   className="mobile-menu-item"
-                  onClick={() => handleMenuNavigate('/settings')}
+                  onClick={() => handleMenuNavigate('/login')}
                 >
                   <div className="mobile-menu-item-icon">
-                    <Settings size={20} color="var(--text-secondary)" />
+                    <MessageSquare size={20} color="#64748b" />
                   </div>
                   <div className="mobile-menu-item-info">
-                    <span className="mobile-menu-item-title">Settings & Privacy</span>
-                    <span className="mobile-menu-item-sub">Account & security</span>
+                    <span className="mobile-menu-item-title">Messages</span>
+                    <span className="mobile-menu-item-sub">Sign in required to chat with people</span>
                   </div>
+                  <Lock size={16} color="#94a3b8" />
                 </button>
               )}
+
+              {/* Settings (App Settings for Guest & User) */}
+              <button 
+                type="button" 
+                className="mobile-menu-item"
+                onClick={() => handleMenuNavigate('/settings')}
+              >
+                <div className="mobile-menu-item-icon">
+                  <Settings size={20} color="var(--text-secondary)" />
+                </div>
+                <div className="mobile-menu-item-info">
+                  <span className="mobile-menu-item-title">{isGuest ? 'App Settings' : 'Settings & Privacy'}</span>
+                  <span className="mobile-menu-item-sub">
+                    {isGuest ? 'NEAT walk tracking & notifications (Security locked)' : 'Account, NEAT & security'}
+                  </span>
+                </div>
+              </button>
 
               {/* Help & Support */}
               <button 
@@ -716,12 +796,22 @@ const AppSidebar = ({ isRail = false }) => {
                   </button>
                 </>
               ) : (
-                <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/login')}>
-                  <div className="mobile-menu-item-icon"><LogIn size={20} color="var(--primary-accent)" /></div>
-                  <div className="mobile-menu-item-info">
-                    <span className="mobile-menu-item-title">Log In to GymSync</span>
-                  </div>
-                </button>
+                <>
+                  <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/profile')}>
+                    <div className="mobile-menu-item-icon"><UserIcon size={20} color="var(--primary-accent)" /></div>
+                    <div className="mobile-menu-item-info">
+                      <span className="mobile-menu-item-title">My Profile (Guest User)</span>
+                      <span className="mobile-menu-item-sub">View local bio, NEAT steps &amp; workouts</span>
+                    </div>
+                  </button>
+                  <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/login')}>
+                    <div className="mobile-menu-item-icon"><LogIn size={20} color="var(--primary-accent)" /></div>
+                    <div className="mobile-menu-item-info">
+                      <span className="mobile-menu-item-title">Log In to GymSync</span>
+                      <span className="mobile-menu-item-sub">Unlock cloud backup, chat &amp; store</span>
+                    </div>
+                  </button>
+                </>
               )}
             </div>
           </div>

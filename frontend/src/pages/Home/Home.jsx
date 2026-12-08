@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ImageIcon, Video, Send, AlertTriangle, Trash2 } from 'lucide-react';
+import { ImageIcon, Video, Send, AlertTriangle, Trash2, Award, Calendar } from 'lucide-react';
 import { toast } from 'react-toastify';
 import Modal from '../../components/common/Modal';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import PostList from '../../features/social/components/PostList';
+import CertificateShareModal from '../../features/social/components/CertificateShareModal';
 import UserAvatar from '../../components/common/UserAvatar';
 import { rankFeedPosts } from '../../features/social/utils/feedRanking';
 import { postService } from '../../services/postService';
@@ -13,17 +14,15 @@ import './Home.css';
 const Home = () => {
   const [loading, setLoading] = useState(true);
   const [posts, setPosts] = useState([]);
-  const [suggestions, setSuggestions] = useState([]);
   const [newPost, setNewPost] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [isPosting, setIsPosting] = useState(false);
+  const [showCertModal, setShowCertModal] = useState(false);
   const [globalUsers, setGlobalUsers] = useState({});
   const fileInputRef = useRef(null);
   
   const userRole = localStorage.getItem('gymsync_role') || 'guest';
   const isGuest = userRole === 'guest';
-  const isTrainee = userRole === 'User' || userRole === 'user' || isGuest;
-  const isAdmin = ['Admin', 'SuperAdmin', 'ComplaintModerator'].includes(userRole);
   const userName = localStorage.getItem('gymsync_user_name') || 'Guest User';
   const [currentUser, setCurrentUser] = useState(null);
 
@@ -68,11 +67,6 @@ const Home = () => {
         setGlobalUsers(userMap);
       })
       .catch(err => console.error(err));
-
-    fetch('/api/suggestions')
-      .then(res => res.ok ? res.json() : [])
-      .then(data => setSuggestions(Array.isArray(data) ? data : []))
-      .catch(err => console.error("Error fetching suggestions:", err));
   }, [userName, isGuest]);
 
   const handleFileSelect = (e) => {
@@ -80,6 +74,8 @@ const Home = () => {
       setSelectedFile(e.target.files[0]);
     }
   };
+
+  const isComposingEvent = /(^|\s)@event\b/i.test(newPost);
 
   const handleCreatePost = async () => {
     if (isGuest) {
@@ -91,8 +87,17 @@ const Home = () => {
       return;
     }
 
+    const contentText = newPost.trim();
+    const extractedTags = Array.from(
+      new Set((contentText.match(/#[a-zA-Z0-9_]+/g) || []).map((t) => t.slice(1)))
+    );
+
     const formData = new FormData();
-    formData.append('content', newPost.trim());
+    formData.append('content', contentText);
+    formData.append('postType', isComposingEvent ? 'event' : 'announcement');
+    if (extractedTags.length > 0) {
+      formData.append('tags', JSON.stringify(extractedTags));
+    }
     if (selectedFile) {
       formData.append('media', selectedFile);
     }
@@ -106,7 +111,7 @@ const Home = () => {
       setNewPost('');
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = null;
-      toast.success("Post published to Timeline!");
+      toast.success(isComposingEvent ? "Event published to Home & Events!" : "Post published to Timeline!");
     } catch (err) {
       toast.error(err.message || "Error creating post");
     } finally {
@@ -205,9 +210,6 @@ const Home = () => {
     }
   };
 
-  const leftAds = suggestions.slice(0, Math.ceil(suggestions.length / 2));
-  const rightAds = suggestions.slice(Math.ceil(suggestions.length / 2));
-
   // Rank posts deterministically using feed ranking algorithm
   const rankedPosts = rankFeedPosts(posts, {
     currentUserName: userName,
@@ -250,12 +252,32 @@ const Home = () => {
                 />
                 <textarea
                   className="create-post-textarea"
-                  placeholder={`What's on your fitness mind, ${userName}?`}
+                  placeholder={`What's on your fitness mind, ${userName}? Use #tags or @event`}
                   value={newPost}
                   onChange={(e) => setNewPost(e.target.value)}
                   rows={2}
                 />
               </div>
+
+              {isComposingEvent && (
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    padding: '5px 10px',
+                    borderRadius: '999px',
+                    background: 'rgba(16, 185, 129, 0.14)',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                    color: '#10b981',
+                    fontSize: '0.78rem',
+                    fontWeight: 700,
+                    marginBottom: '10px',
+                  }}
+                >
+                  <Calendar size={14} /> Posting as Event (shows in Home &amp; Events)
+                </div>
+              )}
 
               {selectedFile && (
                 <div className="selected-file-preview">
@@ -274,14 +296,22 @@ const Home = () => {
                 />
                 <div className="media-buttons">
                   <button className="btn-icon" onClick={() => fileInputRef.current?.click()} type="button">
-                    <ImageIcon size={18} /> Photo
+                    <ImageIcon size={16} /> Photo
                   </button>
                   <button className="btn-icon" onClick={() => fileInputRef.current?.click()} type="button">
-                    <Video size={18} /> Video
+                    <Video size={16} /> Video
+                  </button>
+                  <button
+                    className="btn-icon"
+                    onClick={() => setShowCertModal(true)}
+                    type="button"
+                    title="Share a Program Completion Certificate"
+                  >
+                    <Award size={16} color="#fbbf24" /> Certificate
                   </button>
                 </div>
                 <button className="btn-glow btn-sm" onClick={handleCreatePost} disabled={isPosting}>
-                  <Send size={16} /> {isPosting ? 'Posting...' : 'Post'}
+                  <Send size={15} /> {isPosting ? 'Posting...' : 'Post'}
                 </button>
               </div>
             </div>
@@ -387,6 +417,16 @@ const Home = () => {
           </div>
         </Modal>
       )}
+      <CertificateShareModal
+        isOpen={showCertModal}
+        onClose={() => setShowCertModal(false)}
+        userName={userName}
+        defaultProgramTitle={currentUser?.fitnessGoal || 'Fitness & Conditioning Program'}
+        onPostPublished={(createdPost) => {
+          setPosts((prev) => [createdPost, ...prev]);
+          setVisibleCount((prev) => prev + 1);
+        }}
+      />
     </div>
   );
 };

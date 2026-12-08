@@ -79,6 +79,9 @@ const gymSchema = new mongoose.Schema({
     weekday: { type: String, default: '6:00 AM - 10:00 PM' },
     weekend: { type: String, default: '8:00 AM - 8:00 PM' }
   },
+  femaleFriendly: { type: Boolean, default: false },
+  femaleTrainerAvailable: { type: Boolean, default: false },
+  ladiesHours: { type: String, default: '' },
   annualSubscriptionFee: { type: Number, default: 20 },
   subscriptionPaid: { type: Boolean, default: false },
   subscriptionPaidAt: { type: Date, default: null },

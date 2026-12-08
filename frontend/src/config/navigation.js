@@ -45,7 +45,9 @@ export const getNavigationForRole = (role) => {
       return [
         { id: 'overview', label: 'Trainer Overview', icon: 'Activity' },
         { id: 'members', label: 'Assigned Trainees', icon: 'Users' },
-        { id: 'plans', label: 'Workout Plan Assignment', icon: 'Dumbbell' },
+        { id: 'attendance', label: 'Daily Attendance', icon: 'Clock' },
+        { id: 'exercises', label: 'Manage Exercises', icon: 'Dumbbell' },
+        { id: 'plans', label: 'Programs & Plans', icon: 'Calendar' },
         { id: 'diets', label: 'Diet Plan Assignment', icon: 'Utensils' },
         { id: 'chat', label: 'Trainee Messages', icon: 'MessageSquare' }
       ];

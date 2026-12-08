@@ -1476,39 +1476,94 @@ body.light-mode .profile-card-footer-meta {
 }
 
 /* Desktop 2-Column Grid: Fixed Athlete Card on Left, Smoothly Scrolling Main Content on Right */
+/* ── DESKTOP PROFILE LAYOUT ─────────────────────────────────────────── */
+
 .profile-desktop-grid {
   display: grid;
-  grid-template-columns: 340px minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
   width: 100%;
-  margin: 0;
+  /* Ensure the grid itself is taller than viewport so sticky works */
+  min-height: calc(100vh + 1px);
 }
 
+/* LEFT: Sticky — locks in place while right column scrolls */
 .profile-desktop-card-col {
-  width: 340px;
+  width: 320px;
   flex-shrink: 0;
   position: sticky;
-  top: 24px;
-  align-self: start;
-  z-index: 10;
-  max-height: calc(100vh - 48px);
+  top: 0;
+  height: 100vh;
   overflow-y: auto;
+  overflow-x: hidden;
   scrollbar-width: none;
   -ms-overflow-style: none;
+  z-index: 10;
+  padding: 24px 0;
+  box-sizing: border-box;
+  /* Align self so it doesn't stretch */
+  align-self: start;
 }
 .profile-desktop-card-col::-webkit-scrollbar {
   display: none;
 }
 
+/* RIGHT: Natural scroll — it overflows naturally with the page */
 .profile-desktop-main-col {
   min-width: 0;
-  width: 100%;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding-bottom: 80px;
+  gap: 16px;
+  padding: 24px 20px 80px 4px;
   box-sizing: border-box;
+}
+
+/* RIGHT CONTENT CARD: Wrap Energy + Tabs + Content in one clean card */
+.profile-main-content-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.07);
+}
+
+body.light-mode .profile-main-content-card {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 2px 16px rgba(15, 23, 42, 0.06) !important;
+}
+
+/* Energy card inside the main card — remove its redundant outer margins */
+.profile-main-content-card .profile-energy-wrapper {
+  margin: 0;
+  border-radius: 20px 20px 0 0;
+  overflow: hidden;
+}
+
+.profile-main-content-card .profile-energy-card {
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  box-shadow: none;
+}
+
+/* Tabs bar inside the card */
+.profile-main-content-card .profile-tabs {
+  border-radius: 0;
+  margin: 0;
+  border-left: none;
+  border-right: none;
+  border-top: none;
+  margin-bottom: 0 !important;
+  border-bottom: 1px solid var(--card-border);
+}
+
+/* Content panel inside the card */
+.profile-main-content-card .profile-content {
+  padding: 20px;
 }
 
 /* 3D Athlete Card Polish */

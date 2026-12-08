@@ -78,20 +78,20 @@ export const evaluateProgramOutcome = async ({ userProgram, userFeedback = {} })
     if (score >= 70) {
       return {
         category: 'near_target',
-        label: 'Near Target (Theek tha, aas paas tha)',
+        label: 'Near Target',
         effectiveness: 'Solid & Effective with Minor Gaps'
       };
     }
     if (score >= 50) {
       return {
         category: 'needs_refinement',
-        label: 'Needs Refinement (Aas paas tha lekin theek nahi)',
+        label: 'Needs Refinement',
         effectiveness: 'Requires Routine / Recovery Tuning'
       };
     }
     return {
       category: 'low_impact',
-      label: 'Incomplete Impact (Kaam pura nahi hua)',
+      label: 'Incomplete Impact',
       effectiveness: 'Low Impact / Needs Overhaul'
     };
   };

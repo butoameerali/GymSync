@@ -1,6 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAdminAuth } from '../../context/AdminAuthContext';
-import { Dumbbell, Plus, Search, Edit2, Trash2, Filter, Activity, CheckCircle2, AlertCircle, RefreshCw, Layers, ExternalLink } from 'lucide-react';
+import {
+  Dumbbell,
+  Plus,
+  Search,
+  Edit2,
+  Trash2,
+  Filter,
+  Activity,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  Layers,
+  ExternalLink,
+  X,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  FileCode
+} from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { toast } from 'react-toastify';
 
@@ -12,30 +32,42 @@ const ExerciseLibraryPage = () => {
   const { authHeaders } = useAdminAuth();
   const [exercises, setExercises] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [searchInput, setSearchInput] = useState('');
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [selectedDifficulty, setSelectedDifficulty] = useState('All');
   const [selectedEquipment, setSelectedEquipment] = useState('All');
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 24;
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
   const [editingExercise, setEditingExercise] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Form State
+  // Form State - Complete 21-point specification
   const initialForm = {
     name: '',
     category: 'Chest',
+    movementPattern: 'Horizontal Push',
+    forceType: 'Push',
     targetMuscles: '',
     secondaryMuscles: '',
-    equipmentRequired: 'Dumbbells',
+    jointsInvolved: '',
+    equipmentRequired: 'Bodyweight',
     difficulty: 'Beginner',
     defaultSets: 3,
     defaultReps: 10,
     defaultDuration: 0,
+    setup: '',
     instructions: '',
+    breathingPattern: '',
     coachingCues: '',
     commonMistakes: '',
+    safetyNotes: '',
+    easierVariation: '',
+    harderVariation: '',
+    alternativeExercise: '',
     mediaUrl: '',
     gifUrl: '',
     videoUrl: ''
@@ -45,7 +77,7 @@ const ExerciseLibraryPage = () => {
   const fetchExercises = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/exercises?limit=200', {
+      const res = await fetch('/api/exercises?limit=3000', {
         headers: authHeaders()
       });
       if (res.ok) {
@@ -76,16 +108,25 @@ const ExerciseLibraryPage = () => {
     setFormData({
       name: ex.name || '',
       category: ex.category || 'Chest',
+      movementPattern: ex.movementPattern || (Array.isArray(ex.movementPatterns) && ex.movementPatterns[0]) || 'Horizontal Push',
+      forceType: ex.forceType || 'Push',
       targetMuscles: Array.isArray(ex.targetMuscles) ? ex.targetMuscles.join(', ') : (ex.targetMuscles || ''),
       secondaryMuscles: Array.isArray(ex.secondaryMuscles) ? ex.secondaryMuscles.join(', ') : (ex.secondaryMuscles || ''),
+      jointsInvolved: Array.isArray(ex.jointsInvolved) ? ex.jointsInvolved.join(', ') : (ex.jointsInvolved || ''),
       equipmentRequired: ex.equipmentRequired || 'Bodyweight',
       difficulty: ex.difficulty || 'Beginner',
       defaultSets: ex.defaultSets || 3,
       defaultReps: ex.defaultReps || 10,
       defaultDuration: ex.defaultDuration || 0,
+      setup: ex.setup || '',
       instructions: ex.instructions || ex.description || '',
-      coachingCues: Array.isArray(ex.coachingCues) ? ex.coachingCues.join(', ') : (ex.coachingCues || ''),
+      breathingPattern: ex.breathingPattern || ex.breathing || '',
+      coachingCues: Array.isArray(ex.coachingCues || ex.formCues) ? (ex.coachingCues || ex.formCues).join(', ') : '',
       commonMistakes: Array.isArray(ex.commonMistakes) ? ex.commonMistakes.join(', ') : (ex.commonMistakes || ''),
+      safetyNotes: Array.isArray(ex.safetyNotes || ex.precautions) ? (ex.safetyNotes || ex.precautions).join(', ') : '',
+      easierVariation: Array.isArray(ex.easierVariation || ex.regressions) ? (ex.easierVariation || ex.regressions).join(', ') : '',
+      harderVariation: Array.isArray(ex.harderVariation || ex.progressions) ? (ex.harderVariation || ex.progressions).join(', ') : '',
+      alternativeExercise: Array.isArray(ex.alternativeExercise || ex.alternatives) ? (ex.alternativeExercise || ex.alternatives).join(', ') : '',
       mediaUrl: ex.mediaUrl || '',
       gifUrl: ex.gifUrl || '',
       videoUrl: ex.videoUrl || ''
@@ -101,20 +142,39 @@ const ExerciseLibraryPage = () => {
 
     try {
       setSubmitting(true);
+      const splitArr = (v) => typeof v === 'string' ? v.split(',').map(s => s.trim()).filter(Boolean) : (Array.isArray(v) ? v : []);
       const payload = {
         name: formData.name.trim(),
         category: formData.category,
-        targetMuscles: formData.targetMuscles.split(',').map(s => s.trim()).filter(Boolean),
-        secondaryMuscles: formData.secondaryMuscles.split(',').map(s => s.trim()).filter(Boolean),
+        movementPattern: formData.movementPattern,
+        movementPatterns: [formData.movementPattern],
+        forceType: formData.forceType,
+        targetMuscles: splitArr(formData.targetMuscles),
+        primaryMuscle: splitArr(formData.targetMuscles)[0] || '',
+        secondaryMuscles: splitArr(formData.secondaryMuscles),
+        jointsInvolved: splitArr(formData.jointsInvolved),
         equipmentRequired: formData.equipmentRequired,
         difficulty: formData.difficulty,
         defaultSets: Number(formData.defaultSets) || 3,
         defaultReps: Number(formData.defaultReps) || 10,
         defaultDuration: Number(formData.defaultDuration) || 0,
+        setup: formData.setup,
         instructions: formData.instructions,
         description: formData.instructions,
-        coachingCues: formData.coachingCues.split(',').map(s => s.trim()).filter(Boolean),
-        commonMistakes: formData.commonMistakes.split(',').map(s => s.trim()).filter(Boolean),
+        executionSteps: formData.instructions ? formData.instructions.split('.').map(s => s.trim()).filter(s => s.length > 5) : [],
+        breathing: formData.breathingPattern,
+        breathingPattern: formData.breathingPattern,
+        coachingCues: splitArr(formData.coachingCues),
+        formCues: splitArr(formData.coachingCues),
+        commonMistakes: splitArr(formData.commonMistakes),
+        safetyNotes: splitArr(formData.safetyNotes),
+        precautions: splitArr(formData.safetyNotes),
+        easierVariation: splitArr(formData.easierVariation),
+        regressions: splitArr(formData.easierVariation),
+        harderVariation: splitArr(formData.harderVariation),
+        progressions: splitArr(formData.harderVariation),
+        alternativeExercise: splitArr(formData.alternativeExercise),
+        alternatives: splitArr(formData.alternativeExercise),
         mediaUrl: formData.mediaUrl || formData.gifUrl,
         gifUrl: formData.gifUrl || formData.mediaUrl,
         videoUrl: formData.videoUrl
@@ -168,26 +228,82 @@ const ExerciseLibraryPage = () => {
     }
   };
 
-  // Filter exercises
-  const filteredExercises = exercises.filter(ex => {
-    if (selectedCategory !== 'All' && (ex.category || '').toLowerCase() !== selectedCategory.toLowerCase()) {
-      return false;
-    }
-    if (selectedDifficulty !== 'All' && (ex.difficulty || '').toLowerCase() !== selectedDifficulty.toLowerCase()) {
-      return false;
-    }
-    if (selectedEquipment !== 'All') {
-      const eq = (ex.equipmentRequired || '').toLowerCase();
-      if (!eq.includes(selectedEquipment.toLowerCase())) return false;
-    }
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      const name = (ex.name || '').toLowerCase();
-      const muscles = Array.isArray(ex.targetMuscles) ? ex.targetMuscles.join(' ').toLowerCase() : '';
-      if (!name.includes(q) && !muscles.includes(q)) return false;
-    }
-    return true;
-  });
+  const handleSearchSubmit = (e) => {
+    if (e) e.preventDefault();
+    setAppliedSearch(searchInput.trim());
+    setCurrentPage(1);
+  };
+
+  const handleClearSearch = () => {
+    setSearchInput('');
+    setAppliedSearch('');
+    setCurrentPage(1);
+  };
+
+  const handleResetFilters = () => {
+    setSearchInput('');
+    setAppliedSearch('');
+    setSelectedCategory('All');
+    setSelectedDifficulty('All');
+    setSelectedEquipment('All');
+    setCurrentPage(1);
+  };
+
+  const handleCategorySelect = (cat) => {
+    setSelectedCategory(cat);
+    setCurrentPage(1);
+  };
+
+  const handleDifficultySelect = (diff) => {
+    setSelectedDifficulty(diff);
+    setCurrentPage(1);
+  };
+
+  const handleEquipmentSelect = (eq) => {
+    setSelectedEquipment(eq);
+    setCurrentPage(1);
+  };
+
+  const hasActiveFilters = Boolean(
+    appliedSearch ||
+    searchInput ||
+    selectedCategory !== 'All' ||
+    selectedDifficulty !== 'All' ||
+    selectedEquipment !== 'All'
+  );
+
+  // Memoized filter calculation
+  const filteredExercises = useMemo(() => {
+    return exercises.filter(ex => {
+      if (selectedCategory !== 'All' && (ex.category || '').toLowerCase() !== selectedCategory.toLowerCase()) {
+        return false;
+      }
+      if (selectedDifficulty !== 'All' && (ex.difficulty || '').toLowerCase() !== selectedDifficulty.toLowerCase()) {
+        return false;
+      }
+      if (selectedEquipment !== 'All') {
+        const eq = (ex.equipmentRequired || '').toLowerCase();
+        if (!eq.includes(selectedEquipment.toLowerCase())) return false;
+      }
+      if (appliedSearch) {
+        const q = appliedSearch.toLowerCase();
+        const name = (ex.name || '').toLowerCase();
+        const muscles = Array.isArray(ex.targetMuscles) ? ex.targetMuscles.join(' ').toLowerCase() : '';
+        const desc = (ex.instructions || ex.description || '').toLowerCase();
+        if (!name.includes(q) && !muscles.includes(q) && !desc.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [exercises, appliedSearch, selectedCategory, selectedDifficulty, selectedEquipment]);
+
+  const totalPages = Math.ceil(filteredExercises.length / ITEMS_PER_PAGE) || 1;
+  const paginatedExercises = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredExercises.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredExercises, currentPage]);
+
+  const startCount = filteredExercises.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1;
+  const endCount = Math.min(currentPage * ITEMS_PER_PAGE, filteredExercises.length);
 
   return (
     <div style={{ padding: '24px', maxWidth: '1400px', margin: '0 auto' }}>
@@ -203,26 +319,72 @@ const ExerciseLibraryPage = () => {
           </p>
         </div>
 
-        <button
-          onClick={openCreateModal}
-          style={{
-            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-            color: '#fff',
-            border: 'none',
-            padding: '10px 20px',
-            borderRadius: '8px',
-            fontWeight: 700,
-            fontSize: '0.92rem',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            boxShadow: '0 4px 14px rgba(59, 130, 246, 0.4)'
-          }}
-        >
-          <Plus size={18} />
-          Add New Exercise
-        </button>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+          <a
+            href="/api/exercises/export?format=csv"
+            download="gymsync_exercises_library.csv"
+            style={{
+              background: '#065f46',
+              color: '#6ee7b7',
+              border: '1px solid #059669',
+              padding: '9px 16px',
+              borderRadius: '8px',
+              fontWeight: 600,
+              fontSize: '0.88rem',
+              textDecoration: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+            title="Download full library as CSV"
+          >
+            <FileSpreadsheet size={16} />
+            Export CSV
+          </a>
+
+          <a
+            href="/api/exercises/export?format=json"
+            download="gymsync_exercises_library.json"
+            style={{
+              background: '#1e3a8a',
+              color: '#93c5fd',
+              border: '1px solid #2563eb',
+              padding: '9px 16px',
+              borderRadius: '8px',
+              fontWeight: 600,
+              fontSize: '0.88rem',
+              textDecoration: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+            title="Download full library as JSON"
+          >
+            <FileCode size={16} />
+            Export JSON
+          </a>
+
+          <button
+            onClick={openCreateModal}
+            style={{
+              background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
+              color: '#fff',
+              border: 'none',
+              padding: '10px 20px',
+              borderRadius: '8px',
+              fontWeight: 700,
+              fontSize: '0.92rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              boxShadow: '0 4px 14px rgba(59, 130, 246, 0.4)'
+            }}
+          >
+            <Plus size={18} />
+            Add New Exercise
+          </button>
+        </div>
       </div>
 
       {/* Filters Bar */}
@@ -231,23 +393,24 @@ const ExerciseLibraryPage = () => {
         border: '1px solid #1f2937',
         borderRadius: '12px',
         padding: '16px',
-        marginBottom: '24px',
+        marginBottom: '20px',
         display: 'flex',
         flexDirection: 'column',
         gap: '14px'
       }}>
-        {/* Search & Selectors */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px' }}>
-          <div style={{ position: 'relative' }}>
+        {/* Search & Selectors Form */}
+        <form onSubmit={handleSearchSubmit} style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
+          {/* Search Input Box */}
+          <div style={{ position: 'relative', flex: '1 1 320px', minWidth: '240px' }}>
             <Search size={16} color="#9ca3af" style={{ position: 'absolute', left: '12px', top: '12px' }} />
             <input
               type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by exercise name or muscle..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search exercise name or target muscle... (press Enter or click Search)"
               style={{
                 width: '100%',
-                padding: '9px 12px 9px 36px',
+                padding: searchInput ? '9px 34px 9px 36px' : '9px 12px 9px 36px',
                 borderRadius: '8px',
                 background: '#1f2937',
                 border: '1px solid #374151',
@@ -255,12 +418,56 @@ const ExerciseLibraryPage = () => {
                 fontSize: '0.88rem'
               }}
             />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                style={{
+                  position: 'absolute',
+                  right: '10px',
+                  top: '9px',
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#9ca3af',
+                  cursor: 'pointer',
+                  padding: '2px',
+                  display: 'flex',
+                  alignItems: 'center'
+                }}
+                title="Clear search text"
+              >
+                <X size={16} />
+              </button>
+            )}
           </div>
 
-          <div>
+          {/* Search Button */}
+          <button
+            type="submit"
+            style={{
+              background: '#2563eb',
+              color: '#fff',
+              border: 'none',
+              padding: '9px 20px',
+              borderRadius: '8px',
+              fontWeight: 600,
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              whiteSpace: 'nowrap',
+              boxShadow: '0 2px 8px rgba(37, 99, 235, 0.3)'
+            }}
+          >
+            <Search size={15} /> Search
+          </button>
+
+          {/* Difficulty Dropdown */}
+          <div style={{ flex: '1 1 160px', minWidth: '150px' }}>
             <select
               value={selectedDifficulty}
-              onChange={(e) => setSelectedDifficulty(e.target.value)}
+              onChange={(e) => handleDifficultySelect(e.target.value)}
               style={{
                 width: '100%',
                 padding: '9px 12px',
@@ -268,7 +475,8 @@ const ExerciseLibraryPage = () => {
                 background: '#1f2937',
                 border: '1px solid #374151',
                 color: '#fff',
-                fontSize: '0.88rem'
+                fontSize: '0.88rem',
+                cursor: 'pointer'
               }}
             >
               {DIFFICULTIES.map(d => (
@@ -277,10 +485,11 @@ const ExerciseLibraryPage = () => {
             </select>
           </div>
 
-          <div>
+          {/* Equipment Dropdown */}
+          <div style={{ flex: '1 1 160px', minWidth: '150px' }}>
             <select
               value={selectedEquipment}
-              onChange={(e) => setSelectedEquipment(e.target.value)}
+              onChange={(e) => handleEquipmentSelect(e.target.value)}
               style={{
                 width: '100%',
                 padding: '9px 12px',
@@ -288,7 +497,8 @@ const ExerciseLibraryPage = () => {
                 background: '#1f2937',
                 border: '1px solid #374151',
                 color: '#fff',
-                fontSize: '0.88rem'
+                fontSize: '0.88rem',
+                cursor: 'pointer'
               }}
             >
               {EQUIPMENTS.map(eq => (
@@ -296,14 +506,39 @@ const ExerciseLibraryPage = () => {
               ))}
             </select>
           </div>
-        </div>
+
+          {/* Reset Filters Button */}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              style={{
+                background: 'rgba(239, 68, 68, 0.1)',
+                color: '#f87171',
+                border: '1px solid rgba(239, 68, 68, 0.25)',
+                padding: '9px 14px',
+                borderRadius: '8px',
+                fontSize: '0.85rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                whiteSpace: 'nowrap'
+              }}
+              title="Reset search and filters"
+            >
+              <RotateCcw size={14} /> Reset
+            </button>
+          )}
+        </form>
 
         {/* Category Pills */}
         <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
           {CATEGORIES.map(cat => (
             <button
               key={cat}
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => handleCategorySelect(cat)}
               style={{
                 padding: '6px 14px',
                 borderRadius: '9999px',
@@ -322,6 +557,47 @@ const ExerciseLibraryPage = () => {
         </div>
       </div>
 
+      {/* Results Count & Active Search Indicator */}
+      {!loading && (
+        <div style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '16px',
+          fontSize: '0.85rem',
+          color: '#9ca3af',
+          flexWrap: 'wrap',
+          gap: '8px'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span>
+              Showing <span style={{ color: '#f3f4f6', fontWeight: 600 }}>{startCount}–{endCount}</span> of <span style={{ color: '#f3f4f6', fontWeight: 600 }}>{filteredExercises.length}</span> exercises
+            </span>
+            {appliedSearch && (
+              <span style={{
+                color: '#60a5fa',
+                background: 'rgba(59, 130, 246, 0.12)',
+                border: '1px solid rgba(59, 130, 246, 0.25)',
+                padding: '2px 8px',
+                borderRadius: '4px',
+                fontSize: '0.8rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}>
+                Search: "{appliedSearch}"
+                <X size={12} style={{ cursor: 'pointer' }} onClick={handleClearSearch} />
+              </span>
+            )}
+          </div>
+          {totalPages > 1 && (
+            <div style={{ color: '#9ca3af', fontSize: '0.82rem' }}>
+              Page {currentPage} of {totalPages}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Grid of Exercises */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: '60px 0', color: '#9ca3af' }}>
@@ -339,167 +615,256 @@ const ExerciseLibraryPage = () => {
           <Dumbbell size={40} color="#4b5563" style={{ marginBottom: '12px' }} />
           <h3 style={{ fontSize: '1.1rem', color: '#e5e7eb', marginBottom: '6px' }}>No exercises found</h3>
           <p style={{ color: '#9ca3af', fontSize: '0.85rem', marginBottom: '16px' }}>
-            Try adjusting your search criteria or add a brand new exercise to the database.
+            {hasActiveFilters
+              ? 'No exercises matched your search or filter criteria. Try resetting filters.'
+              : 'Add a brand new exercise to get started.'}
           </p>
-          <button
-            onClick={openCreateModal}
-            className="btn-admin btn-admin-primary"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            <Plus size={16} /> Add First Exercise
-          </button>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
+            {hasActiveFilters && (
+              <button
+                onClick={handleResetFilters}
+                style={{
+                  background: '#1f2937',
+                  color: '#e5e7eb',
+                  border: '1px solid #374151',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <RotateCcw size={15} /> Clear Filters & Search
+              </button>
+            )}
+            <button
+              onClick={openCreateModal}
+              className="btn-admin btn-admin-primary"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Plus size={16} /> Add Exercise
+            </button>
+          </div>
         </div>
       ) : (
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-          gap: '18px'
-        }}>
-          {filteredExercises.map(ex => (
-            <div
-              key={ex._id || ex.exerciseId}
-              style={{
-                background: '#111827',
-                border: '1px solid #1f2937',
-                borderRadius: '12px',
-                padding: '18px',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                transition: 'border-color 0.2s',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.2)'
-              }}
-            >
-              <div>
-                {/* Header & Badges */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '10px' }}>
-                  <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#f9fafb', margin: 0 }}>
-                    {ex.name}
-                  </h3>
-                  <span style={{
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    padding: '3px 8px',
-                    borderRadius: '6px',
-                    background: 'rgba(59, 130, 246, 0.15)',
-                    color: '#60a5fa',
-                    border: '1px solid rgba(59, 130, 246, 0.3)',
-                    whiteSpace: 'nowrap'
-                  }}>
-                    {ex.category || 'General'}
-                  </span>
-                </div>
-
-                {/* Tags */}
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
-                  <span style={{ fontSize: '0.75rem', background: '#1f2937', color: '#d1d5db', padding: '2px 8px', borderRadius: '4px' }}>
-                    {ex.difficulty || 'Beginner'}
-                  </span>
-                  <span style={{ fontSize: '0.75rem', background: '#1f2937', color: '#9ca3af', padding: '2px 8px', borderRadius: '4px' }}>
-                    {ex.equipmentRequired || 'Bodyweight'}
-                  </span>
-                  {ex.defaultSets && (
-                    <span style={{ fontSize: '0.75rem', background: 'rgba(16, 185, 129, 0.12)', color: '#34d399', padding: '2px 8px', borderRadius: '4px' }}>
-                      {ex.defaultSets} sets × {ex.defaultReps || 10} reps
+        <>
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+            gap: '18px'
+          }}>
+            {paginatedExercises.map(ex => (
+              <div
+                key={ex._id || ex.exerciseId}
+                style={{
+                  background: '#111827',
+                  border: '1px solid #1f2937',
+                  borderRadius: '12px',
+                  padding: '18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  transition: 'border-color 0.2s',
+                  boxShadow: '0 4px 12px rgba(0,0,0,0.2)'
+                }}
+              >
+                <div>
+                  {/* Header & Badges */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', marginBottom: '10px' }}>
+                    <h3 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#f9fafb', margin: 0 }}>
+                      {ex.name}
+                    </h3>
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      padding: '3px 8px',
+                      borderRadius: '6px',
+                      background: 'rgba(59, 130, 246, 0.15)',
+                      color: '#60a5fa',
+                      border: '1px solid rgba(59, 130, 246, 0.3)',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {ex.category || 'General'}
                     </span>
+                  </div>
+
+                  {/* Tags */}
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
+                    <span style={{ fontSize: '0.75rem', background: '#1f2937', color: '#d1d5db', padding: '2px 8px', borderRadius: '4px' }}>
+                      {ex.difficulty || 'Beginner'}
+                    </span>
+                    <span style={{ fontSize: '0.75rem', background: '#1f2937', color: '#9ca3af', padding: '2px 8px', borderRadius: '4px' }}>
+                      {ex.equipmentRequired || 'Bodyweight'}
+                    </span>
+                    {ex.defaultSets && (
+                      <span style={{ fontSize: '0.75rem', background: 'rgba(16, 185, 129, 0.12)', color: '#34d399', padding: '2px 8px', borderRadius: '4px' }}>
+                        {ex.defaultSets} sets × {ex.defaultReps || 10} reps
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Target Muscles */}
+                  {Array.isArray(ex.targetMuscles) && ex.targetMuscles.length > 0 && (
+                    <p style={{ fontSize: '0.8rem', color: '#93c5fd', marginBottom: '8px' }}>
+                      <strong>Targets:</strong> {ex.targetMuscles.join(', ')}
+                    </p>
+                  )}
+
+                  {/* Instructions */}
+                  {(ex.instructions || ex.description) && (
+                    <p style={{
+                      fontSize: '0.82rem',
+                      color: '#9ca3af',
+                      lineHeight: 1.45,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 3,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      marginBottom: '14px'
+                    }}>
+                      {ex.instructions || ex.description}
+                    </p>
                   )}
                 </div>
 
-                {/* Target Muscles */}
-                {Array.isArray(ex.targetMuscles) && ex.targetMuscles.length > 0 && (
-                  <p style={{ fontSize: '0.8rem', color: '#93c5fd', marginBottom: '8px' }}>
-                    <strong>Targets:</strong> {ex.targetMuscles.join(', ')}
-                  </p>
-                )}
+                {/* Card Footer Actions */}
+                <div style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  paddingTop: '12px',
+                  borderTop: '1px solid #1f2937',
+                  marginTop: '10px'
+                }}>
+                  <div style={{ display: 'flex', gap: '6px' }}>
+                    {(ex.gifUrl || ex.mediaUrl || ex.videoUrl) && (
+                      <a
+                        href={ex.gifUrl || ex.mediaUrl || ex.videoUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          color: '#60a5fa',
+                          fontSize: '0.78rem',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          textDecoration: 'none'
+                        }}
+                      >
+                        <ExternalLink size={13} /> Media
+                      </a>
+                    )}
+                  </div>
 
-                {/* Instructions */}
-                {(ex.instructions || ex.description) && (
-                  <p style={{
-                    fontSize: '0.82rem',
-                    color: '#9ca3af',
-                    lineHeight: 1.45,
-                    display: '-webkit-box',
-                    WebkitLineClamp: 3,
-                    WebkitBoxOrient: 'vertical',
-                    overflow: 'hidden',
-                    marginBottom: '14px'
-                  }}>
-                    {ex.instructions || ex.description}
-                  </p>
-                )}
-              </div>
-
-              {/* Card Footer Actions */}
-              <div style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                paddingTop: '12px',
-                borderTop: '1px solid #1f2937',
-                marginTop: '10px'
-              }}>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  {(ex.gifUrl || ex.mediaUrl || ex.videoUrl) && (
-                    <a
-                      href={ex.gifUrl || ex.mediaUrl || ex.videoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      onClick={() => openEditModal(ex)}
                       style={{
-                        color: '#60a5fa',
+                        background: '#1f2937',
+                        color: '#93c5fd',
+                        border: '1px solid #374151',
+                        padding: '5px 10px',
+                        borderRadius: '6px',
                         fontSize: '0.78rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        gap: '4px',
-                        textDecoration: 'none'
+                        gap: '4px'
                       }}
                     >
-                      <ExternalLink size={13} /> Media
-                    </a>
-                  )}
-                </div>
-
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    onClick={() => openEditModal(ex)}
-                    style={{
-                      background: '#1f2937',
-                      color: '#93c5fd',
-                      border: '1px solid #374151',
-                      padding: '5px 10px',
-                      borderRadius: '6px',
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                  >
-                    <Edit2 size={13} /> Edit
-                  </button>
-                  <button
-                    onClick={() => handleDelete(ex._id, ex.name)}
-                    style={{
-                      background: 'rgba(239, 68, 68, 0.1)',
-                      color: '#f87171',
-                      border: '1px solid rgba(239, 68, 68, 0.25)',
-                      padding: '5px 10px',
-                      borderRadius: '6px',
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '4px'
-                    }}
-                  >
-                    <Trash2 size={13} /> Delete
-                  </button>
+                      <Edit2 size={13} /> Edit
+                    </button>
+                    <button
+                      onClick={() => handleDelete(ex._id, ex.name)}
+                      style={{
+                        background: 'rgba(239, 68, 68, 0.1)',
+                        color: '#f87171',
+                        border: '1px solid rgba(239, 68, 68, 0.25)',
+                        padding: '5px 10px',
+                        borderRadius: '6px',
+                        fontSize: '0.78rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      <Trash2 size={13} /> Delete
+                    </button>
+                  </div>
                 </div>
               </div>
+            ))}
+          </div>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: '12px',
+              marginTop: '32px',
+              paddingTop: '20px',
+              borderTop: '1px solid #1f2937'
+            }}>
+              <button
+                onClick={() => {
+                  setCurrentPage(p => Math.max(p - 1, 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                disabled={currentPage === 1}
+                style={{
+                  background: currentPage === 1 ? '#18202f' : '#1f2937',
+                  color: currentPage === 1 ? '#4b5563' : '#d1d5db',
+                  border: '1px solid #374151',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  cursor: currentPage === 1 ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <ChevronLeft size={16} /> Previous
+              </button>
+
+              <span style={{ color: '#9ca3af', fontSize: '0.85rem', padding: '0 8px' }}>
+                Page <strong style={{ color: '#f3f4f6' }}>{currentPage}</strong> of <strong style={{ color: '#f3f4f6' }}>{totalPages}</strong>
+              </span>
+
+              <button
+                onClick={() => {
+                  setCurrentPage(p => Math.min(p + 1, totalPages));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                disabled={currentPage === totalPages}
+                style={{
+                  background: currentPage === totalPages ? '#18202f' : '#1f2937',
+                  color: currentPage === totalPages ? '#4b5563' : '#d1d5db',
+                  border: '1px solid #374151',
+                  padding: '8px 16px',
+                  borderRadius: '8px',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  cursor: currentPage === totalPages ? 'not-allowed' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                Next <ChevronRight size={16} />
+              </button>
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
 
       {/* Create / Edit Exercise Modal */}
@@ -587,7 +952,77 @@ const ExerciseLibraryPage = () => {
                 type="text"
                 value={formData.equipmentRequired}
                 onChange={(e) => setFormData({ ...formData, equipmentRequired: e.target.value })}
-                placeholder="e.g. Dumbbells, Incline Bench"
+                placeholder="e.g. Bodyweight, Dumbbells, Barbell"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#1f2937',
+                  border: '1px solid #374151',
+                  color: '#fff',
+                  fontSize: '0.88rem'
+                }}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
+                Movement Pattern
+              </label>
+              <input
+                type="text"
+                value={formData.movementPattern}
+                onChange={(e) => setFormData({ ...formData, movementPattern: e.target.value })}
+                placeholder="e.g. Horizontal Push, Squat, Locomotion"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#1f2937',
+                  border: '1px solid #374151',
+                  color: '#fff',
+                  fontSize: '0.88rem'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
+                Force Type
+              </label>
+              <select
+                value={formData.forceType}
+                onChange={(e) => setFormData({ ...formData, forceType: e.target.value })}
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#1f2937',
+                  border: '1px solid #374151',
+                  color: '#fff',
+                  fontSize: '0.88rem'
+                }}
+              >
+                <option value="Push">Push</option>
+                <option value="Pull">Pull</option>
+                <option value="Dynamic">Dynamic</option>
+                <option value="Static">Static</option>
+                <option value="Isometric">Isometric</option>
+                <option value="Compound">Compound</option>
+              </select>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
+                Joints Involved (comma separated)
+              </label>
+              <input
+                type="text"
+                value={formData.jointsInvolved}
+                onChange={(e) => setFormData({ ...formData, jointsInvolved: e.target.value })}
+                placeholder="e.g. Shoulders, Elbows, Wrists"
                 style={{
                   width: '100%',
                   padding: '9px 12px',
@@ -713,9 +1148,53 @@ const ExerciseLibraryPage = () => {
             </div>
           </div>
 
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
+                Setup &amp; Stance
+              </label>
+              <input
+                type="text"
+                value={formData.setup}
+                onChange={(e) => setFormData({ ...formData, setup: e.target.value })}
+                placeholder="Initial body position and stance..."
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#1f2937',
+                  border: '1px solid #374151',
+                  color: '#fff',
+                  fontSize: '0.88rem'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
+                Breathing Pattern
+              </label>
+              <input
+                type="text"
+                value={formData.breathingPattern}
+                onChange={(e) => setFormData({ ...formData, breathingPattern: e.target.value })}
+                placeholder="Inhale lowering, exhale pushing..."
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#1f2937',
+                  border: '1px solid #374151',
+                  color: '#fff',
+                  fontSize: '0.88rem'
+                }}
+              />
+            </div>
+          </div>
+
           <div>
             <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
-              Execution Instructions &amp; Setup Form
+              Execution Instructions (Step-by-step)
             </label>
             <textarea
               rows="3"
@@ -759,6 +1238,93 @@ const ExerciseLibraryPage = () => {
 
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
+                Safety &amp; Injury Prevention Notes (comma separated)
+              </label>
+              <input
+                type="text"
+                value={formData.safetyNotes}
+                onChange={(e) => setFormData({ ...formData, safetyNotes: e.target.value })}
+                placeholder="Do not arch lower back excessively..."
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#1f2937',
+                  border: '1px solid #374151',
+                  color: '#fff',
+                  fontSize: '0.88rem'
+                }}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '14px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
+                Easier Variation (Regression)
+              </label>
+              <input
+                type="text"
+                value={formData.easierVariation}
+                onChange={(e) => setFormData({ ...formData, easierVariation: e.target.value })}
+                placeholder="e.g. Knee Push-Ups"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#1f2937',
+                  border: '1px solid #374151',
+                  color: '#fff',
+                  fontSize: '0.88rem'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
+                Harder Variation (Progression)
+              </label>
+              <input
+                type="text"
+                value={formData.harderVariation}
+                onChange={(e) => setFormData({ ...formData, harderVariation: e.target.value })}
+                placeholder="e.g. Decline Push-Ups"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#1f2937',
+                  border: '1px solid #374151',
+                  color: '#fff',
+                  fontSize: '0.88rem'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
+                Alternative Exercises
+              </label>
+              <input
+                type="text"
+                value={formData.alternativeExercise}
+                onChange={(e) => setFormData({ ...formData, alternativeExercise: e.target.value })}
+                placeholder="e.g. Dumbbell Chest Press"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#1f2937',
+                  border: '1px solid #374151',
+                  color: '#fff',
+                  fontSize: '0.88rem'
+                }}
+              />
+            </div>
+          </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', color: '#9ca3af', marginBottom: '6px' }}>
                 GIF / Demonstration URL (optional)
               </label>
               <input
@@ -777,7 +1343,6 @@ const ExerciseLibraryPage = () => {
                 }}
               />
             </div>
-          </div>
 
           {/* Modal Action Buttons */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px' }}>

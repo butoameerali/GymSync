@@ -49,15 +49,21 @@ export async function computeTodaysEnergy(userId, dateStr, { UserWorkoutProgram,
     }
   }
 
-  // Legacy fallback if no food logs exist and legacy UserDietPlan is explicitly passed
-  if (eatenKcal === 0 && UserDietPlan) {
-    const dietPlan = await UserDietPlan.findOne({ userId, isActive: true });
-    if (dietPlan && dietPlan.logs) {
-      const todaysLogs = dietPlan.logs.filter(l => l.date === dateStr);
-      for (const log of todaysLogs) {
-        eatenKcal += (log.calories || 0);
+  // Default to trainer's prescribed diet plan calories if user did not log custom food
+  if (eatenKcal === 0) {
+    try {
+      let ActiveDietModel = UserDietPlan;
+      if (!ActiveDietModel) {
+        const mod = await import('../../models/UserDietPlan.js');
+        ActiveDietModel = mod.default;
       }
-    }
+      if (ActiveDietModel) {
+        const dietPlan = await ActiveDietModel.findOne({ userId, isActive: true });
+        if (dietPlan && dietPlan.calories) {
+          eatenKcal = dietPlan.calories;
+        }
+      }
+    } catch (_) {}
   }
 
   return {

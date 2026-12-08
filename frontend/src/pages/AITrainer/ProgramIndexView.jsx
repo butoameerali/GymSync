@@ -107,15 +107,6 @@ const ProgramIndexView = ({
   // Consistent week count: matches actual syllabus weeks
   const totalWeeks = weeks.length > 0 ? weeks.length : targetDurationWeeks;
 
-  // View state: 'index' (Syllabus) or 'day' (Dedicated Day Detail)
-  const [viewState, setViewState] = useState('index');
-  const [activeDayInfo, setActiveDayInfo] = useState(null); // { weekNum, dayObj }
-
-  if (!prog) return null;
-
-  const completedCount = getCompletedCount(prog);
-  const totalWorkout = getTotalWorkoutDays(weeks);
-  const progressPct = totalWorkout > 0 ? Math.round((completedCount / totalWorkout) * 100) : 0;
   const currentWeek = prog?.progress?.currentWeek || 1;
   const currentDay = prog?.progress?.currentDay || 1;
 
@@ -132,7 +123,15 @@ const ProgramIndexView = ({
   })();
 
   const activeWk = nextIncomplete?.weekNum || currentWeek || 1;
+  const [viewState, setViewState] = useState('index');
+  const [activeDayInfo, setActiveDayInfo] = useState(null); // { weekNum, dayObj }
   const [expandedWeeks, setExpandedWeeks] = useState(() => ({ [activeWk]: true }));
+
+  if (!prog) return null;
+
+  const completedCount = getCompletedCount(prog);
+  const totalWorkout = getTotalWorkoutDays(weeks);
+  const progressPct = totalWorkout > 0 ? Math.round((completedCount / totalWorkout) * 100) : 0;
 
   const toggleWeek = (wNum) => {
     setExpandedWeeks(prev => ({

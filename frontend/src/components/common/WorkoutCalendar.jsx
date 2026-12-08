@@ -15,6 +15,22 @@ import { ChevronLeft, ChevronRight, X, Dumbbell, Zap, Clock, CheckCircle, Clipbo
  *  - REST   : scheduled rest day
  *  - Click  : opens inline detail panel for the selected date
  */
+const CalendarLegend = () => (
+  <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+    {[
+      { color: '#10b981', label: 'Completed Workout' },
+      { color: '#eab308', label: 'Today' },
+      { color: '#ef4444', label: 'Missed Workout' },
+      { color: 'rgba(255,255,255,0.3)', label: 'Rest / Recovery' },
+    ].map(({ color, label }) => (
+      <div key={label} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+        <span style={{ width: 10, height: 10, borderRadius: '50%', background: color, display: 'inline-block' }} />
+        {label}
+      </div>
+    ))}
+  </div>
+);
+
 const WorkoutCalendar = ({ history = [], aiPlan = null, workoutProgress = null }) => {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -146,7 +162,6 @@ const WorkoutCalendar = ({ history = [], aiPlan = null, workoutProgress = null }
   const selectedExercises = selectedKey ? (completedMap[selectedKey] || []) : [];
   const classifySelected  = selectedDate ? classify(selectedDate) : 'default';
   const selectedPlanInfo  = selectedDate ? getDayPlanInfo(selectedDate) : null;
-  const isSelectedDayInProg = selectedPlanInfo?.dayNumber && (workoutProgress?.completedDays || []).includes(selectedPlanInfo.dayNumber);
   const selectedPlanSplit = selectedPlanInfo?.calDay?.workoutSplit && Array.isArray(selectedPlanInfo.calDay.workoutSplit)
     ? selectedPlanInfo.calDay.workoutSplit
     : [];
@@ -155,22 +170,6 @@ const WorkoutCalendar = ({ history = [], aiPlan = null, workoutProgress = null }
     if (!date) return '';
     return date.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
   };
-
-  const Legend = () => (
-    <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-      {[
-        { color: '#10b981', label: 'Completed Workout' },
-        { color: '#eab308', label: 'Today' },
-        { color: '#ef4444', label: 'Missed Workout' },
-        { color: 'rgba(255,255,255,0.3)', label: 'Rest / Recovery' },
-      ].map(({ color, label }) => (
-        <div key={label} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: color, display: 'inline-block' }} />
-          {label}
-        </div>
-      ))}
-    </div>
-  );
 
   return (
     <div style={{ width: '100%' }}>
@@ -417,7 +416,7 @@ const WorkoutCalendar = ({ history = [], aiPlan = null, workoutProgress = null }
           })}
         </div>
 
-        <Legend />
+        <CalendarLegend />
       </div>
 
       <style>{`

@@ -1,5 +1,6 @@
 import User from '../../models/User.js';
 import Post from '../../models/Post.js';
+import { escapeRegex } from '../../utils/validation.js';
 
 /**
  * workoutBuddyFinder
@@ -93,11 +94,6 @@ export const sanitizePublicPost = (postObj) => {
   if (raw._id) safe.id = String(raw._id);
   return safe;
 };
-
-/**
- * Escape regex helper
- */
-const escapeRegex = (str) => (str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export const workoutBuddyFinder = {
   /**

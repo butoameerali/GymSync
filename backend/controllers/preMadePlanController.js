@@ -5,11 +5,14 @@ import SavedAIPlan from '../models/SavedAIPlan.js';
 import WeightLossEnrollment from '../models/WeightLossEnrollment.js';
 import WorkoutProgress from '../models/WorkoutProgress.js';
 import User from '../models/User.js';
+import Gym from '../models/Gym.js';
+import GymPlan from '../models/GymPlan.js';
 import Notification from '../models/Notification.js';
 import { estimateExerciseCalories } from '../services/workout/exerciseRegistry.js';
 import { paginateQuery } from '../utils/pagination.js';
 import { apiCache } from '../utils/cache.js';
 import { safeRegex, safeExactRegex } from '../utils/validation.js';
+import { hasAnyRole } from '../utils/roleUtils.js';
 import { programGate } from '../services/workout/programGate.js';
 import { evaluateProgramOutcome } from '../services/ai/programOutcomeEvaluator.js';
 import { expandTemplateWeeks } from '../services/weightLoss/weightLossTemplates.js';
@@ -128,11 +131,12 @@ export const getPreMadePlans = async (req, res) => {
 
     // Role-based visibility: Normal users & unauthenticated callers only get published content
     const userRole = req.user?.role;
-    const isStaff = ['FitnessInstructor', 'Admin', 'SuperAdmin'].includes(userRole);
+    const isStaff = hasAnyRole(userRole, ['FitnessInstructor', 'Admin', 'SuperAdmin']);
+    const isGymStaffOwner = hasAnyRole(userRole, ['GymTrainer', 'GymOwner']) && myPlans === 'true' && req.user?._id;
 
-    if (status && status !== 'all' && isStaff) {
+    if (status && status !== 'all' && (isStaff || isGymStaffOwner)) {
       query.status = status;
-    } else if (!isStaff) {
+    } else if (!isStaff && !isGymStaffOwner) {
       query.status = 'published';
     }
 
@@ -185,7 +189,7 @@ export const getPreMadePlans = async (req, res) => {
     }
 
     // Cache key for non-search public queries
-    const shouldCache = !search && (!req.user || req.user.role === 'User');
+    const shouldCache = !search && myPlans !== 'true' && (!req.user || req.user.role === 'User');
     const cacheKey = `plans:${type || 'all'}:${query.status || 'all'}:${goal || 'all'}:${difficulty || 'all'}:${dietaryType || 'all'}:${cursor || page || '0'}:${limit}`;
 
     if (shouldCache) {
@@ -197,7 +201,7 @@ export const getPreMadePlans = async (req, res) => {
     }
 
     // Lightweight projection for list cards (omits heavy nested week/exercise matrices)
-    const cardProjection = '_id title type category goal difficulty durationWeeks daysPerWeek description createdBy createdById authorRole status sportTags equipmentRequired version calories protein carbs fat dietaryType allergies createdAt updatedAt equipmentTrack programLevel isExtremeProgram minBMI maxBMI minWeightKg maxWeightKg whoCanDo whoShouldNotDo medicalWarningRequired medicalWarningText missedDayPolicy cardioPrescription expectedLossMonth1';
+    const cardProjection = '_id title type category goal difficulty durationWeeks daysPerWeek description createdBy createdById authorRole gymId gymName isShared sharedScope status sportTags equipmentRequired version calories protein carbs fat dietaryType allergies createdAt updatedAt equipmentTrack programLevel isExtremeProgram minBMI maxBMI minWeightKg maxWeightKg whoCanDo whoShouldNotDo medicalWarningRequired medicalWarningText missedDayPolicy cardioPrescription expectedLossMonth1';
 
     // Check if client requested pagination or provided cursor/page
     const isPaginated = paginate === 'true' || Boolean(cursor) || Boolean(page);
@@ -311,7 +315,11 @@ export const createPreMadePlan = async (req, res) => {
       medicalWarningText,
       missedDayPolicy,
       cardioPrescription,
-      expectedLossMonth1
+      expectedLossMonth1,
+      gymId,
+      gymName,
+      isShared,
+      sharedScope
     } = req.body;
 
     const createdBy = req.user?.name || 'Fitness Instructor';
@@ -319,6 +327,26 @@ export const createPreMadePlan = async (req, res) => {
 
     if (!title || !type) {
       return res.status(400).json({ error: 'Title and type are required' });
+    }
+
+    const userRole = req.user?.role || 'FitnessInstructor';
+    let resolvedGymId = gymId || req.user?.assignedBranch || null;
+    let resolvedGymName = gymName || req.user?.assignedGymName || '';
+    if (!resolvedGymId && userRole === 'GymOwner' && createdById) {
+      const ownerGym = await Gym.findOne({ $or: [{ owner: createdById }, { ownerName: createdBy }] }).select('_id name').lean();
+      if (ownerGym) {
+        resolvedGymId = ownerGym._id;
+        resolvedGymName = ownerGym.name;
+      }
+    }
+
+    let resolvedStatus = 'pending_review';
+    if (['Admin', 'SuperAdmin'].includes(userRole)) {
+      resolvedStatus = status || 'published';
+    } else if (hasAnyRole(userRole, ['GymTrainer', 'GymOwner'])) {
+      resolvedStatus = (status === 'draft' || isShared === false || sharedScope === 'private') ? 'draft' : 'published';
+    } else {
+      resolvedStatus = status === 'draft' ? 'draft' : 'pending_review';
     }
 
     const newPlan = await PreMadePlan.create({
@@ -366,9 +394,7 @@ export const createPreMadePlan = async (req, res) => {
       sportTags: Array.isArray(sportTags) ? sportTags : [],
       equipmentRequired: Array.isArray(equipmentRequired) ? equipmentRequired : [],
       fitnessGoals: Array.isArray(fitnessGoals) ? fitnessGoals : [],
-      status: ['Admin', 'SuperAdmin'].includes(req.user?.role)
-        ? (status || 'published')
-        : (status === 'draft' ? 'draft' : 'pending_review'),
+      status: resolvedStatus,
       version: 1,
       weeks: Array.isArray(weeks) ? weeks : [],
       calories: Number(calories) || 2000,
@@ -385,7 +411,11 @@ export const createPreMadePlan = async (req, res) => {
       connectedDietPlanTitle: connectedDietPlanTitle || '',
       createdBy,
       createdById,
-      authorRole: req.user?.role || 'FitnessInstructor'
+      authorRole: userRole,
+      gymId: resolvedGymId,
+      gymName: resolvedGymName,
+      isShared: isShared !== undefined ? Boolean(isShared) : resolvedStatus === 'published',
+      sharedScope: sharedScope || (resolvedStatus === 'published' ? 'public' : 'private')
     });
 
     apiCache.invalidatePattern('plans:*');
@@ -431,9 +461,10 @@ export const updatePreMadePlan = async (req, res) => {
     if (isAdmin && previousStatus === 'pending_review' && plan.status === 'published' && plan.createdById) {
       try {
         await Notification.create({
-          recipient: plan.createdById,
-          sender: req.user?._id,
-          type: 'general',
+          userId: String(plan.createdById),
+          recipientId: plan.createdById,
+          senderId: req.user?._id || null,
+          type: 'system',
           title: 'Program Approved & Published! 🎉',
           message: `Your program "${plan.title}" has been reviewed, approved, and is now live for all GymSync trainees!`,
           link: '/programs'
@@ -474,6 +505,208 @@ export const deletePreMadePlan = async (req, res) => {
   }
 };
 
+// Shared helper to enroll/assign a PreMadePlan snapshot to any trainee without duplicating snapshot creation code
+const enrollUserInPreMadePlan = async ({ program, targetUserId, targetUserName, assignedByInstructorName }) => {
+  const targetDurationWeeks = Number(program.durationWeeks) || (Array.isArray(program.weeks) && program.weeks.length > 0 ? program.weeks.length : 4);
+  const finalWeeks = expandTemplateWeeks(Array.isArray(program.weeks) ? program.weeks : [], targetDurationWeeks);
+
+  // Deactivate previous active programs (preserves them as history)
+  await UserWorkoutProgram.updateMany({ userId: targetUserId, isActive: true }, { isActive: false });
+  await SavedAIPlan.updateMany({ userId: targetUserId, isActive: true }, { isActive: false });
+  await WeightLossEnrollment.updateMany({ userId: targetUserId, isActive: true }, { isActive: false, status: 'Replaced' });
+
+  const userProgram = await UserWorkoutProgram.create({
+    userId: targetUserId,
+    userName: targetUserName,
+    sourceProgramId: program._id,
+    programVersion: program.version || 1,
+    title: program.title,
+    goal: program.goal || program.category,
+    difficulty: program.difficulty,
+    durationWeeks: targetDurationWeeks,
+    daysPerWeek: program.daysPerWeek || 4,
+    instructorName: assignedByInstructorName || program.createdBy || 'Fitness Instructor',
+    equipmentTrack: program.equipmentTrack || 'Home (No Equipment)',
+    programLevel: program.programLevel || 'Starter',
+    isExtremeProgram: program.isExtremeProgram || false,
+    missedDayPolicy: program.missedDayPolicy || undefined,
+    cardioPrescription: program.cardioPrescription || undefined,
+    weeks: finalWeeks,
+    startDate: new Date(),
+    isActive: true,
+    progress: {
+      currentWeek: 1,
+      currentDay: 1,
+      completedSessions: []
+    }
+  });
+
+  // Automatically activate connected diet plan if linked by trainer
+  let connectedDiet = null;
+  if (program.connectedDietPlanId) {
+    try {
+      const diet = await PreMadePlan.findById(program.connectedDietPlanId);
+      if (diet && ['Diet', 'diet'].includes(diet.type)) {
+        await UserDietPlan.updateMany({ userId: targetUserId, isActive: true }, { isActive: false });
+        connectedDiet = await UserDietPlan.create({
+          userId: targetUserId,
+          userName: targetUserName,
+          sourceDietId: diet._id,
+          dietVersion: diet.version || 1,
+          title: diet.title,
+          goal: diet.goal || diet.category,
+          dietaryType: diet.dietaryType || 'Balanced',
+          calories: diet.calories || 2000,
+          protein: diet.protein || 150,
+          carbs: diet.carbs || 200,
+          fat: diet.fat || 65,
+          allergies: diet.allergies || [],
+          instructorName: diet.createdBy || 'Fitness Instructor',
+          meals: diet.meals || [],
+          startDate: new Date(),
+          isActive: true,
+          adherenceLogs: []
+        });
+      }
+    } catch (dietErr) {
+      console.warn('Failed to auto-apply connected diet:', dietErr);
+    }
+  }
+
+  return { userProgram, connectedDiet };
+};
+
+// POST /api/plans/premade/:id/clone — Duplicate a saved program cleanly as a new customizable copy
+export const clonePreMadePlan = async (req, res) => {
+  try {
+    const source = await PreMadePlan.findById(req.params.id).lean();
+    if (!source) return res.status(404).json({ error: 'Source program not found' });
+
+    const { _id, createdAt, updatedAt, __v, ...rest } = source;
+    const isSharedCopy = req.body?.isShared !== undefined ? Boolean(req.body.isShared) : false;
+
+    const cloned = await PreMadePlan.create({
+      ...rest,
+      title: req.body?.title?.trim() || `${source.title} (Copy)`,
+      createdBy: req.user?.name || 'Trainer',
+      createdById: req.user?._id,
+      authorRole: req.user?.role || 'GymTrainer',
+      version: 1,
+      status: isSharedCopy ? 'published' : 'draft',
+      isShared: isSharedCopy,
+      sharedScope: isSharedCopy ? 'public' : 'private'
+    });
+
+    apiCache.invalidatePattern('plans:*');
+    return res.status(201).json(cloned);
+  } catch (error) {
+    console.error('clonePreMadePlan Error:', error);
+    return res.status(500).json({ error: 'Failed to clone program' });
+  }
+};
+
+// POST /api/plans/premade/:id/assign-member — GymTrainer/GymOwner/FitnessInstructor assigns saved program to a member
+export const assignPreMadePlanToMember = async (req, res) => {
+  try {
+    const { memberId, memberName, gymId } = req.body || {};
+    if (!memberId && !memberName) {
+      return res.status(400).json({ error: 'Target memberId or memberName is required' });
+    }
+
+    const program = await PreMadePlan.findById(req.params.id);
+    if (!program || program.type !== 'Workout') {
+      return res.status(404).json({ error: 'Workout program template not found' });
+    }
+
+    let member = null;
+    if (memberId && /^[a-f\d]{24}$/i.test(String(memberId))) {
+      member = await User.findById(memberId).select('_id name subscribedGymName futureSubscribedGymName');
+    }
+    if (!member && memberName) {
+      member = await User.findOne({ name: memberName.trim() }).select('_id name subscribedGymName futureSubscribedGymName');
+    }
+    if (!member) {
+      return res.status(404).json({ error: 'Target member account not found' });
+    }
+
+    // Verify caller authorization when GymOwner or GymTrainer
+    const callerRole = req.user?.role;
+    if (hasAnyRole(callerRole, ['GymOwner', 'GymTrainer'])) {
+      const targetGymName = member.subscribedGymName || member.futureSubscribedGymName || '';
+      const callerGymName = req.user?.assignedGymName || '';
+      if (callerRole === 'GymTrainer' && callerGymName && targetGymName && callerGymName.toLowerCase() !== targetGymName.toLowerCase()) {
+        return res.status(403).json({ error: 'Not authorized to assign programs to members outside your assigned gym' });
+      }
+    }
+
+    const { userProgram, connectedDiet } = await enrollUserInPreMadePlan({
+      program,
+      targetUserId: member._id,
+      targetUserName: member.name,
+      assignedByInstructorName: req.user?.name || program.createdBy
+    });
+
+    // Also mirror into GymPlan so it appears in member's Your Gym portal if associated with a gym
+    let assignedGymPlan = null;
+    try {
+      const targetGymId = gymId || program.gymId || req.user?.assignedBranch;
+      let resolvedGym = null;
+      if (targetGymId && /^[a-f\d]{24}$/i.test(String(targetGymId))) {
+        resolvedGym = await Gym.findById(targetGymId).select('_id name').lean();
+      } else if (member.subscribedGymName) {
+        resolvedGym = await Gym.findOne({ name: member.subscribedGymName }).select('_id name').lean();
+      }
+
+      if (resolvedGym) {
+        const week0Days = program.weeks?.[0]?.days || [];
+        assignedGymPlan = await GymPlan.create({
+          gymId: resolvedGym._id.toString(),
+          memberId: member._id.toString(),
+          memberName: member.name,
+          assignedBy: req.user?.name || 'Trainer',
+          planType: 'Workout',
+          title: program.title,
+          description: program.description || `${program.goal} • ${program.durationWeeks} weeks`,
+          schedule: week0Days.slice(0, 7).map((d, idx) => ({
+            day: d.dayName || `Day ${d.dayNumber || idx + 1}`,
+            routine: d.focus || d.title || 'Workout Session',
+            exercises: (d.exercises || []).map(e => ({
+              name: e.name,
+              sets: String(e.sets || 3),
+              reps: String(e.reps || '10'),
+              notes: e.coachingNotes || ''
+            }))
+          }))
+        });
+      }
+    } catch (gpErr) {
+      console.warn('Mirror GymPlan warning:', gpErr.message);
+    }
+
+    // Notify member
+    await Notification.create({
+      userId: String(member._id),
+      recipientId: member._id,
+      senderId: req.user?._id || null,
+      type: 'system',
+      title: 'New Program Assigned to You! 🏋️',
+      message: `${req.user?.name || 'Your trainer'} assigned the workout program "${program.title}" to your routine.`,
+      link: '/ai-trainer',
+      relatedId: String(userProgram._id),
+      sender: req.user?.name || 'Trainer'
+    }).catch(() => {});
+
+    return res.status(201).json({
+      message: `Program "${program.title}" assigned to ${member.name}! Your reusable template remains saved.`,
+      userProgram,
+      gymPlan: assignedGymPlan,
+      connectedDiet
+    });
+  } catch (error) {
+    console.error('assignPreMadePlanToMember Error:', error);
+    return res.status(500).json({ error: 'Failed to assign program to member' });
+  }
+};
 
 // POST /api/plans/premade/:id/apply — Trainee applies instructor program to their routine
 export const applyProgramToUser = async (req, res) => {
@@ -498,7 +731,6 @@ export const applyProgramToUser = async (req, res) => {
     // Enforce R3: Exactly ONE active program per user until finished or removed
     const gate = await programGate.canJoin(userId);
     if (!gate.canJoin) {
-      // Check if user is already enrolled in this exact program
       if (
         gate.activeProgram &&
         (String(gate.activeProgram.sourceProgramId) === String(program._id) ||
@@ -518,97 +750,12 @@ export const applyProgramToUser = async (req, res) => {
       });
     }
 
-    // Prepare weeks snapshot, dynamically expanding to match durationWeeks if trainer created repeating cycles
-    let finalWeeks = Array.isArray(program.weeks) && program.weeks.length > 0 ? JSON.parse(JSON.stringify(program.weeks)) : [];
-    const targetDurationWeeks = Number(program.durationWeeks) || (finalWeeks.length > 0 ? finalWeeks.length : 4);
-
-    if (finalWeeks.length > 0 && finalWeeks.length < targetDurationWeeks) {
-      const templateWeeks = [...finalWeeks];
-      while (finalWeeks.length < targetDurationWeeks) {
-        const nextWeekIndex = finalWeeks.length;
-        const sourceWeek = templateWeeks[nextWeekIndex % templateWeeks.length];
-        const newWeekNumber = nextWeekIndex + 1;
-        const clonedWeek = {
-          ...JSON.parse(JSON.stringify(sourceWeek)),
-          weekNumber: newWeekNumber,
-          focus: sourceWeek.focus ? `${sourceWeek.focus} (Progression Week ${newWeekNumber})` : `Week ${newWeekNumber} Progression`
-        };
-        finalWeeks.push(clonedWeek);
-      }
-    }
-
-    // Deactivate previous active programs (preserves them as completed history)
-    await UserWorkoutProgram.updateMany(
-      { userId, isActive: true },
-      { isActive: false }
-    );
-    await SavedAIPlan.updateMany(
-      { userId, isActive: true },
-      { isActive: false }
-    );
-    await WeightLossEnrollment.updateMany(
-      { userId, isActive: true },
-      { isActive: false, status: 'Replaced' }
-    );
-
-    // Create user-specific instance (preserves snapshot of weeks at current version)
-    const userProgram = await UserWorkoutProgram.create({
-      userId,
-      userName,
-      sourceProgramId: program._id,
-      programVersion: program.version || 1,
-      title: program.title,
-      goal: program.goal || program.category,
-      difficulty: program.difficulty,
-      durationWeeks: targetDurationWeeks,
-      daysPerWeek: program.daysPerWeek || 4,
-      instructorName: program.createdBy || 'Fitness Instructor',
-      equipmentTrack: program.equipmentTrack || 'Home (No Equipment)',
-      programLevel: program.programLevel || 'Starter',
-      isExtremeProgram: program.isExtremeProgram || false,
-      missedDayPolicy: program.missedDayPolicy || undefined,
-      cardioPrescription: program.cardioPrescription || undefined,
-      weeks: finalWeeks,
-      startDate: new Date(),
-      isActive: true,
-      progress: {
-        currentWeek: 1,
-        currentDay: 1,
-        completedSessions: []
-      }
+    const { userProgram, connectedDiet } = await enrollUserInPreMadePlan({
+      program,
+      targetUserId: userId,
+      targetUserName: userName,
+      assignedByInstructorName: program.createdBy || 'Fitness Instructor'
     });
-
-    // Automatically activate connected diet plan if linked by trainer
-    let connectedDiet = null;
-    if (program.connectedDietPlanId) {
-      try {
-        const diet = await PreMadePlan.findById(program.connectedDietPlanId);
-        if (diet && ['Diet', 'diet'].includes(diet.type)) {
-          await UserDietPlan.updateMany({ userId, isActive: true }, { isActive: false });
-          connectedDiet = await UserDietPlan.create({
-            userId,
-            userName,
-            sourceDietId: diet._id,
-            dietVersion: diet.version || 1,
-            title: diet.title,
-            goal: diet.goal || diet.category,
-            dietaryType: diet.dietaryType || 'Balanced',
-            calories: diet.calories || 2000,
-            protein: diet.protein || 150,
-            carbs: diet.carbs || 200,
-            fat: diet.fat || 65,
-            allergies: diet.allergies || [],
-            instructorName: diet.createdBy || 'Fitness Instructor',
-            meals: diet.meals || [],
-            startDate: new Date(),
-            isActive: true,
-            adherenceLogs: []
-          });
-        }
-      } catch (dietErr) {
-        console.warn('Failed to auto-apply connected diet:', dietErr);
-      }
-    }
 
     res.status(201).json({
       message: `Successfully applied "${program.title}" to your routine!${connectedDiet ? ` Connected diet "${connectedDiet.title}" has also been activated.` : ''}`,
@@ -1020,12 +1167,70 @@ export const getUserActiveDiet = async (req, res) => {
       return res.status(401).json({ error: 'User must be authenticated' });
     }
 
-    const activeDiet = await UserDietPlan.findOne({
+    // 1. Check if user currently has an ACTIVE, INCOMPLETE workout program
+    const activeProgram = await UserWorkoutProgram.findOne({
+      $or: [{ userId }, { userName }],
+      isActive: true,
+      isCompleted: false
+    }).sort({ createdAt: -1 });
+
+    // "training finishing diet finish" & "jab program chalo hei nhi kya toh remove kero"
+    // If NO active workout program is currently in progress, any diet is inactive / null!
+    if (!activeProgram) {
+      await UserDietPlan.updateMany(
+        { $or: [{ userId }, { userName }], isActive: true },
+        { $set: { isActive: false } }
+      ).catch(() => {});
+      return res.status(200).json(null);
+    }
+
+    // 2. Check if user has an active diet plan
+    let activeDiet = await UserDietPlan.findOne({
       $or: [{ userId }, { userName }],
       isActive: true
     }).sort({ createdAt: -1 });
 
-    res.status(200).json(activeDiet || null);
+    if (activeDiet) {
+      return res.status(200).json(activeDiet);
+    }
+
+    // 3. If no active diet plan yet, check if the Fitness Trainer explicitly provided one for this program:
+    let templateDiet = null;
+    if (activeProgram.sourceProgramId) {
+      const sourceProg = await PreMadePlan.findById(activeProgram.sourceProgramId);
+      if (sourceProg?.connectedDietPlanId) {
+        templateDiet = await PreMadePlan.findById(sourceProg.connectedDietPlanId);
+      }
+    }
+
+    // "ager fitness trainer nay nhi lgai toh smajhao nhi hai koi diet"
+    // If the trainer did NOT link/set a diet plan, do NOT auto-assign random diets! Return null.
+    if (!templateDiet) {
+      return res.status(200).json(null);
+    }
+
+    // If the trainer DID set a diet plan, activate it:
+    activeDiet = await UserDietPlan.create({
+      userId,
+      userName,
+      sourceDietId: templateDiet._id,
+      dietVersion: templateDiet.version || 1,
+      title: `${activeProgram.title} - Nutrition Plan`,
+      goal: activeProgram.goal || templateDiet.goal,
+      dietaryType: templateDiet.dietaryType || 'Balanced',
+      calories: templateDiet.calories || 2000,
+      protein: templateDiet.protein || 140,
+      carbs: templateDiet.carbs || 210,
+      fat: templateDiet.fat || 60,
+      vitamins: templateDiet.vitamins || 'Multivitamin (Vitamin C, D3, B-Complex & Zinc)',
+      allergies: templateDiet.allergies || [],
+      instructorName: activeProgram.instructorName || templateDiet.createdBy || 'Fitness Instructor',
+      meals: templateDiet.meals || [],
+      startDate: activeProgram.startDate || new Date(),
+      isActive: true
+    });
+
+    res.status(200).json(activeDiet);
   } catch (error) {
     console.error('getUserActiveDiet Error:', error);
     res.status(500).json({ error: 'Failed to fetch active diet', message: 'An internal error occurred while fetching the active diet.' });
@@ -1099,6 +1304,11 @@ export const deleteUserProgram = async (req, res) => {
       { $or: [{ userId }, { userName }], userWorkoutProgramId: id },
       { $set: { isActive: false, status: 'Cancelled' } }
     ).catch(() => {});
+    // Deactivate user diet plan when program is unenrolled ("training finishing diet finish")
+    await UserDietPlan.updateMany(
+      { $or: [{ userId }, { userName }], isActive: true },
+      { $set: { isActive: false } }
+    ).catch(() => {});
     res.status(200).json({ message: 'Program successfully un-enrolled and removed' });
   } catch (error) {
     console.error('deleteUserProgram Error:', error);
@@ -1137,7 +1347,53 @@ export const reviewUserProgramOutcome = async (req, res) => {
     });
 
     userProgram.outcomeReport = outcomeReport;
+    userProgram.isCompleted = true;
+    userProgram.isActive = false;
     await userProgram.save();
+
+    // Deactivate user diet plan when program finishes ("training finishing diet finish")
+    await UserDietPlan.updateMany(
+      { $or: [{ userId }, { userName }], isActive: true },
+      { $set: { isActive: false } }
+    ).catch(() => {});
+
+    // Record measurement changes & history if provided
+    const measurements = req.body?.measurements || (req.body?.weight ? req.body : null);
+    if (measurements && (measurements.weight || measurements.height || measurements.waist)) {
+      try {
+        const user = await User.findById(userId);
+        if (user) {
+          const prevW = user.bioData?.weight ?? null;
+          const prevH = user.bioData?.height ?? null;
+          const newW = measurements.weight !== undefined && measurements.weight !== '' && measurements.weight !== null ? Number(measurements.weight) : prevW;
+          const newH = measurements.height !== undefined && measurements.height !== '' && measurements.height !== null ? Number(measurements.height) : prevH;
+          const delta = (prevW != null && newW != null) ? Number((newW - prevW).toFixed(1)) : 0;
+          
+          if (!user.bioData) user.bioData = {};
+          if (newW != null) user.bioData.weight = newW;
+          if (newH != null) user.bioData.height = newH;
+
+          if (!user.measurementHistory) user.measurementHistory = [];
+          user.measurementHistory.unshift({
+            date: new Date(),
+            weight: newW,
+            height: newH,
+            waist: measurements.waist ? Number(measurements.waist) : null,
+            chest: measurements.chest ? Number(measurements.chest) : null,
+            hips: measurements.hips ? Number(measurements.hips) : null,
+            arms: measurements.arms ? Number(measurements.arms) : null,
+            previousWeight: prevW,
+            changeDeltaKg: delta,
+            source: 'program_completion_review',
+            programTitle: userProgram.title || '',
+            notes: measurements.notes || req.body?.userFeedback?.notes || 'Program completed review update'
+          });
+          await user.save();
+        }
+      } catch (measErr) {
+        console.warn('Could not record measurements on program review:', measErr);
+      }
+    }
 
     res.status(200).json({
       message: 'Program outcome reviewed & evaluated successfully',

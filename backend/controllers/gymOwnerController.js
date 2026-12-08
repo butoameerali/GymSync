@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import Gym from '../models/Gym.js';
 import Attendance from '../models/Attendance.js';
 import GymPlan from '../models/GymPlan.js';
@@ -6,17 +7,65 @@ import TourRequest from '../models/TourRequest.js';
 import Payment from '../models/Payment.js';
 import PaymentConfig from '../models/PaymentConfig.js';
 import Notification from '../models/Notification.js';
+import { escapeRegex } from '../utils/validation.js';
+import { isAdminRole } from '../utils/roleUtils.js';
+
+const getDayBounds = (dateStr) => {
+  const base = dateStr ? new Date(dateStr) : new Date();
+  const validBase = Number.isNaN(base.getTime()) ? new Date() : base;
+  const start = new Date(validBase);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(validBase);
+  end.setHours(23, 59, 59, 999);
+  return { start, end, dateKey: start.toISOString().slice(0, 10) };
+};
+
+const resolveAuthorizedGym = async ({ gymId = null, gymName = null, user }) => {
+  if (!user) return { gym: null, authorized: false };
+  if (isAdminRole(user.role)) {
+    let g = null;
+    if (gymId && mongoose.Types.ObjectId.isValid(gymId)) g = await Gym.findById(gymId);
+    else if (gymName) g = await Gym.findOne({ name: new RegExp(`^${escapeRegex(String(gymName).trim())}$`, 'i') });
+    return { gym: g, authorized: Boolean(g) };
+  }
+
+  const roleNorm = String(user.role || '').toLowerCase().replace(/[\s_]/g, '');
+  let gym = null;
+  if (gymId && mongoose.Types.ObjectId.isValid(gymId)) {
+    gym = await Gym.findById(gymId);
+  } else if (gymName && String(gymName).trim()) {
+    gym = await Gym.findOne({ name: new RegExp(`^${escapeRegex(String(gymName).trim())}$`, 'i') });
+  } else if (roleNorm === 'gymtrainer') {
+    if (user.assignedBranch && mongoose.Types.ObjectId.isValid(user.assignedBranch)) {
+      gym = await Gym.findById(user.assignedBranch);
+    } else if (user.assignedGymName) {
+      gym = await Gym.findOne({ name: user.assignedGymName });
+    }
+  } else {
+    gym = await Gym.findOne({ $or: [{ owner: user._id }, { ownerName: user.name }] }).sort({ createdAt: 1 });
+  }
+
+  if (!gym) return { gym: null, authorized: false };
+
+  if (roleNorm === 'gymtrainer') {
+    const matchBranch = user.assignedBranch && String(user.assignedBranch) === String(gym._id);
+    const matchName = user.assignedGymName && gym.name && user.assignedGymName.toLowerCase() === gym.name.toLowerCase();
+    return { gym, authorized: Boolean(matchBranch || matchName) };
+  }
+
+  return { gym, authorized: isAuthorizedGymOwner(gym, user) };
+};
 
 // @desc    Get Gym Owner Dashboard data
 // @route   GET /api/gym-owner/dashboard/:ownerName
 // @access  Private / GymOwner, Admin
 export const getGymOwnerDashboard = async (req, res) => {
   const { ownerName } = req.params;
-  const { gymId } = req.query;
+  const { gymId, attendanceDate } = req.query;
 
   try {
     const isOwnerRole = req.user && (req.user.role === 'GymOwner' || req.user.role === 'gym_owner');
-    const isAdmin = req.user && ['Admin', 'SuperAdmin'].includes(req.user.role);
+    const isAdmin = isAdminRole(req.user?.role);
 
     if (isOwnerRole && ownerName && ownerName !== req.user.name && !isAdmin) {
       return res.status(403).json({ message: 'Access denied: You cannot view another gym owner\'s dashboard' });
@@ -24,56 +73,72 @@ export const getGymOwnerDashboard = async (req, res) => {
 
     let gym = null;
     let todayAttendance = [];
+    let trainers = [];
     let activeMembersCount = 0;
 
-    try {
-      if (isOwnerRole) {
-        if (gymId && mongoose.Types.ObjectId.isValid(gymId)) {
-          gym = await Gym.findOne({ _id: gymId, $or: [{ owner: req.user._id }, { ownerName: req.user.name }] });
-        }
-        if (!gym && req.user._id) {
-          gym = await Gym.findOne({ $or: [{ owner: req.user._id }, { ownerName: req.user.name }] });
-        }
-      } else {
-        if (gymId && mongoose.Types.ObjectId.isValid(gymId)) {
-          gym = await Gym.findOne({ _id: gymId, ownerName });
-        }
-        if (!gym) {
-          gym = await Gym.findOne({ ownerName });
-        }
+    if (isOwnerRole) {
+      if (gymId && mongoose.Types.ObjectId.isValid(gymId)) {
+        gym = await Gym.findOne({ _id: gymId, $or: [{ owner: req.user._id }, { ownerName: req.user.name }] });
       }
-      
-      if (gym) {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        todayAttendance = await Attendance.find({
-          gymId: gym._id.toString(),
-          createdAt: { $gte: startOfDay }
-        }).sort({ checkInTime: -1 });
+      if (!gym && req.user._id) {
+        gym = await Gym.findOne({ $or: [{ owner: req.user._id }, { ownerName: req.user.name }] });
+      }
+    } else {
+      if (gymId && mongoose.Types.ObjectId.isValid(gymId)) {
+        gym = await Gym.findOne({ _id: gymId, ownerName });
+      }
+      if (!gym) {
+        gym = await Gym.findOne({ ownerName });
+      }
+    }
 
+    if (gym) {
+      const { start, end } = getDayBounds(attendanceDate);
+      const [attList, enrolledUsers, trainerList] = await Promise.all([
+        Attendance.find({
+          gymId: gym._id.toString(),
+          checkInTime: { $gte: start, $lte: end }
+        }).sort({ checkInTime: -1 }),
+        User.countDocuments({
+          $or: [{ subscribedGymName: gym.name }, { futureSubscribedGymName: gym.name }]
+        }),
+        User.find({
+          role: 'GymTrainer',
+          $or: [{ assignedBranch: gym._id }, { assignedGymName: gym.name }]
+        }).select('-password -otpCode -resetToken')
+      ]);
+
+      todayAttendance = attList;
+      trainers = trainerList;
+      activeMembersCount = enrolledUsers;
+      if (activeMembersCount === 0) {
         const distinctMembers = await GymPlan.distinct('memberName', { gymId: gym._id.toString() });
         activeMembersCount = distinctMembers.length;
       }
-    } catch (e) {}
+    }
 
     const monthlyRevenue = gym ? (activeMembersCount * (gym.monthlyFee || 0)) : 0;
 
-    res.json({
+    return res.json({
       gym,
+      trainers,
       stats: {
         activeMembersCount,
+        trainersCount: trainers.length,
         todayCheckIns: todayAttendance.length,
         monthlyRevenue,
         commission15PercentOwed: monthlyRevenue * 0.15,
-        saasSubscriptionStatus: 'Active', // 50% discount feature status
+        saasSubscriptionStatus: 'Active',
         warningDaysRemaining: 10
       },
       todayAttendance
     });
   } catch (error) {
-    res.json({
-      gym: fallbackGym,
-      stats: { activeMembersCount: 0, todayCheckIns: 0, monthlyRevenue: 0, commission15PercentOwed: 0 },
+    console.error('getGymOwnerDashboard error:', error);
+    return res.status(500).json({
+      message: 'Failed to load gym owner dashboard',
+      gym: null,
+      stats: { activeMembersCount: 0, trainersCount: 0, todayCheckIns: 0, monthlyRevenue: 0, commission15PercentOwed: 0 },
       todayAttendance: []
     });
   }
@@ -209,6 +274,15 @@ export const updateGymProfile = async (req, res) => {
         if (Array.isArray(equipmentImages)) gym.equipmentImages = equipmentImages;
         if (Array.isArray(equipmentList)) gym.equipmentList = equipmentList;
         if (timings) gym.timings = timings;
+        if (req.body.coordinates && Number.isFinite(Number(req.body.coordinates.lat)) && Number.isFinite(Number(req.body.coordinates.lng))) {
+          gym.coordinates = {
+            lat: Number(req.body.coordinates.lat),
+            lng: Number(req.body.coordinates.lng)
+          };
+        }
+        if (typeof req.body.femaleFriendly !== 'undefined') gym.femaleFriendly = Boolean(req.body.femaleFriendly);
+        if (typeof req.body.femaleTrainerAvailable !== 'undefined') gym.femaleTrainerAvailable = Boolean(req.body.femaleTrainerAvailable);
+        if (typeof req.body.ladiesHours === 'string') gym.ladiesHours = req.body.ladiesHours.trim().slice(0, 120);
         if (typeof tipPayload !== 'undefined') gym.todayTrainingTip = tipPayload;
         if (typeof req.body.contactPhone !== 'undefined') gym.contactPhone = req.body.contactPhone;
         if (typeof req.body.contactEmail !== 'undefined') gym.contactEmail = req.body.contactEmail;
@@ -360,75 +434,178 @@ export const deleteGymProfile = async (req, res) => {
   }
 };
 
-// @desc    Express Member Check-In
+// @desc    Get Daily Attendance Records (Members & Trainers)
+// @route   GET /api/gym-owner/attendance?gymId=...&date=YYYY-MM-DD&attendeeType=All|Member|Trainer
+// @access  Private / GymOwner, GymTrainer, Admin
+export const getDailyAttendance = async (req, res) => {
+  try {
+    const { gymId, gymName, date, attendeeType = 'All' } = req.query || {};
+    const { gym, authorized } = await resolveAuthorizedGym({ gymId, gymName, user: req.user });
+    if (!gym) {
+      return res.status(404).json({ message: 'Authorized gym facility not found' });
+    }
+    if (!authorized) {
+      return res.status(403).json({ message: 'Not authorized to view attendance for this gym' });
+    }
+
+    const { start, end, dateKey } = getDayBounds(date);
+    const filter = {
+      gymId: gym._id.toString(),
+      $or: [
+        { checkInTime: { $gte: start, $lte: end } },
+        { dateKey }
+      ]
+    };
+    if (attendeeType === 'Member' || attendeeType === 'Trainer') {
+      filter.attendeeType = attendeeType;
+    }
+
+    const records = await Attendance.find(filter).sort({ checkInTime: -1 });
+    return res.json({
+      gymId: gym._id,
+      gymName: gym.name,
+      date: dateKey,
+      records,
+      attendance: records
+    });
+  } catch (error) {
+    console.error('getDailyAttendance error:', error);
+    return res.status(500).json({ message: 'Failed to load daily attendance' });
+  }
+};
+
+// @desc    Get Unified Trainer Workspace Context (Gym, Members, Trainers, Daily Attendance)
+// @route   GET /api/gym-owner/trainer-workspace
+// @access  Private / GymTrainer, GymOwner, Admin
+export const getTrainerWorkspace = async (req, res) => {
+  try {
+    const { gymId, attendanceDate } = req.query || {};
+    const { gym, authorized } = await resolveAuthorizedGym({ gymId, user: req.user });
+    if (!gym) {
+      return res.json({ gym: null, members: [], trainers: [], todayAttendance: [] });
+    }
+    if (!authorized) {
+      return res.status(403).json({ message: 'Not authorized for this gym workspace' });
+    }
+
+    const { start, end, dateKey } = getDayBounds(attendanceDate);
+    const [members, trainers, todayAttendance] = await Promise.all([
+      User.find({
+        $or: [{ subscribedGymName: gym.name }, { futureSubscribedGymName: gym.name }]
+      }).select('_id name email profilePic subscribedGymName fitnessGoal gymMembershipType gymJoiningDate gymMembershipExpiresAt'),
+      User.find({
+        role: 'GymTrainer',
+        $or: [{ assignedBranch: gym._id }, { assignedGymName: gym.name }]
+      }).select('_id name email profilePic assignedGymName role'),
+      Attendance.find({
+        gymId: gym._id.toString(),
+        $or: [{ checkInTime: { $gte: start, $lte: end } }, { dateKey }]
+      }).sort({ checkInTime: -1 })
+    ]);
+
+    return res.json({
+      gym,
+      members,
+      trainers,
+      todayAttendance,
+      date: dateKey
+    });
+  } catch (error) {
+    console.error('getTrainerWorkspace error:', error);
+    return res.status(500).json({ message: 'Failed to fetch trainer workspace' });
+  }
+};
+
+// @desc    Express Member or Trainer Check-In
 // @route   POST /api/gym-owner/attendance/check-in
-// @access  Private / GymOwner
+// @access  Private / GymOwner, GymTrainer, Admin
 export const checkInMember = async (req, res) => {
   try {
-    const { gymId, memberId, memberName, notes } = req.body;
+    const { gymId, gymName, memberId, memberName, attendeeType = 'Member', notes } = req.body;
 
     if (!memberName && !memberId) {
-      return res.status(400).json({ message: 'Member name or ID is required for check-in' });
+      return res.status(400).json({ message: 'Attendee name or ID is required for check-in' });
+    }
+
+    const { gym, authorized } = await resolveAuthorizedGym({ gymId, gymName, user: req.user });
+    if (!gym) {
+      return res.status(404).json({ message: 'Target gym facility not found' });
+    }
+    if (!authorized) {
+      return res.status(403).json({ message: 'Not authorized to record attendance for this gym' });
     }
 
     let member = null;
     if (memberId && /^[a-f\d]{24}$/i.test(memberId)) {
-      member = await User.findById(memberId);
+      member = await User.findById(memberId).select('_id name role');
     }
     if (!member && memberName) {
-      member = await User.findOne({ name: memberName });
+      member = await User.findOne({ name: new RegExp(`^${escapeRegex(String(memberName).trim())}$`, 'i') }).select('_id name role');
     }
 
-    const resolvedMemberId = member ? String(member._id) : (memberId || `mem_${Date.now()}`);
-    const resolvedMemberName = member ? member.name : memberName;
+    const resolvedMemberId = member ? String(member._id) : (memberId || `att_${Date.now()}`);
+    const resolvedMemberName = member ? member.name : String(memberName).trim();
+    const resolvedType = attendeeType === 'Trainer' || member?.role === 'GymTrainer' ? 'Trainer' : 'Member';
 
-    // Check if member already has an active checked-in session today
+    // Check active session strictly scoped to this gym
     const existingActive = await Attendance.findOne({
-      memberName: resolvedMemberName,
+      gymId: gym._id.toString(),
+      $or: [{ memberId: resolvedMemberId }, { memberName: resolvedMemberName }],
       status: 'CheckedIn'
     });
 
     if (existingActive) {
-      return res.status(400).json({ message: `${resolvedMemberName} is already checked in` });
+      return res.status(400).json({ message: `${resolvedMemberName} is already checked in at ${gym.name}` });
     }
 
+    const now = new Date();
     const attendance = await Attendance.create({
-      gymId: gymId || 'gym_demo_id',
+      gymId: gym._id.toString(),
       memberId: resolvedMemberId,
       memberName: resolvedMemberName,
-      checkInTime: new Date(),
+      attendeeType: resolvedType,
+      dateKey: now.toISOString().slice(0, 10),
+      checkInTime: now,
       status: 'CheckedIn',
+      recordedBy: req.user?.name || '',
+      recordedById: req.user?._id || null,
       notes: notes || ''
     });
 
     return res.status(201).json(attendance);
   } catch (error) {
     console.error('checkInMember error:', error);
-    res.status(500).json({ message: 'Failed to check in member' });
+    res.status(500).json({ message: 'Failed to check in attendee' });
   }
 };
 
-// @desc    Member Check-Out
-// @route   POST /api/gym-owner/attendance/check-out/:id
-// @access  Private / GymOwner
+// @desc    Member or Trainer Check-Out
+// @route   PUT /api/gym-owner/attendance/check-out/:id
+// @access  Private / GymOwner, GymTrainer, Admin
 export const checkOutMember = async (req, res) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid attendance record ID' });
+    }
 
-    try {
-      const attendance = await Attendance.findById(id);
-      if (attendance) {
-        attendance.checkOutTime = new Date();
-        attendance.status = 'CheckedOut';
-        await attendance.save();
-        return res.json(attendance);
-      }
-    } catch (e) {}
+    const attendance = await Attendance.findById(id);
+    if (!attendance) {
+      return res.status(404).json({ message: 'Attendance record not found' });
+    }
 
-    res.json({ _id: id, status: 'CheckedOut', checkOutTime: new Date() });
+    const { gym, authorized } = await resolveAuthorizedGym({ gymId: attendance.gymId, user: req.user });
+    if (!gym || !authorized) {
+      return res.status(403).json({ message: 'Not authorized to check out attendance for this gym' });
+    }
+
+    attendance.checkOutTime = new Date();
+    attendance.status = 'CheckedOut';
+    await attendance.save();
+    return res.json(attendance);
   } catch (error) {
     console.error('checkOutMember error:', error);
-    res.status(500).json({ message: 'Failed to check out member' });
+    res.status(500).json({ message: 'Failed to check out attendee' });
   }
 };
 

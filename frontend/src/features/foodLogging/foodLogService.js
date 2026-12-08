@@ -88,7 +88,48 @@ export const foodLogService = {
     });
     if (!res.ok) throw new Error('Failed to fetch diet report');
     return res.json();
+  },
+
+  // Get active user diet plan
+  async getActiveDietPlan() {
+    const res = await fetch(`${API_BASE}/plans/user-diet/active`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to fetch active diet plan');
+    return res.json();
+  },
+
+  // Get user measurements & change history
+  async getMeasurements() {
+    const res = await fetch(`${API_BASE}/users/measurements`, {
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) throw new Error('Failed to fetch measurements');
+    return res.json();
+  },
+
+  // Record user body measurements (Weight, Height, Waist, etc.)
+  async recordMeasurements(data) {
+    const res = await fetch(`${API_BASE}/users/measurements`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error('Failed to record measurements');
+    return res.json();
+  },
+
+  // Submit program review with optional measurement changes
+  async submitProgramReview(programId, reviewData) {
+    const res = await fetch(`${API_BASE}/plans/user-programs/${programId}/review`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(reviewData)
+    });
+    if (!res.ok) throw new Error('Failed to submit program review');
+    return res.json();
   }
 };
 
 export default foodLogService;
+

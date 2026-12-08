@@ -115,7 +115,7 @@ const ProfileTimelineTab = ({
               <div className="fb-intro-item">⚖️ Weight: <strong>{bio.weight} {bio.units === 'imperial' ? 'lbs' : 'kg'}</strong></div>
             )}
           </div>
-          {isTrainee && (
+          {isOwnProfile && isTrainee && (
             <button
               type="button"
               className="btn btn-outline btn-sm"

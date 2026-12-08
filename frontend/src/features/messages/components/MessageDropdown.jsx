@@ -63,7 +63,7 @@ const MessageDropdown = ({ userName, onClose, unreadChatCount, setUnreadChatCoun
   const isExcludedForAdmin = (contactName) => {
     const n = String(contactName || '').toLowerCase().trim();
     return [
-      'ai', 'diet_ai', 'ai workout coach', 'ai nutritionist', 'workout coach', 'nutritionist',
+      'gymsync ai', 'gymsync_ai', 'ai', 'diet_ai', 'ai workout coach', 'ai nutritionist', 'workout coach', 'nutritionist',
       'ai trainer', 'gym support', 'gymsupport', 'support desk'
     ].includes(n);
   };

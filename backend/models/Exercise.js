@@ -93,7 +93,23 @@ const exerciseSchema = new mongoose.Schema({
   tags: [{
     type: String
   }],
+  primaryMuscle: {
+    type: String,
+    default: ''
+  },
   movementPatterns: [{
+    type: String
+  }],
+  movementPattern: {
+    type: String,
+    default: ''
+  },
+  forceType: {
+    type: String,
+    enum: ['Push', 'Pull', 'Static', 'Dynamic', 'Isometric', 'Compound', 'Hinge', 'Squat', 'Lunge', 'Rotation', 'Carry', 'Other', ''],
+    default: 'Dynamic'
+  },
+  jointsInvolved: [{
     type: String
   }],
   trainingGoals: [{
@@ -132,22 +148,41 @@ const exerciseSchema = new mongoose.Schema({
   precautions: [{
     type: String
   }],
+  safetyNotes: [{
+    type: String
+  }],
   commonMistakes: [{
     type: String
   }],
   regressions: [{
     type: String
   }],
+  easierVariation: [{
+    type: String
+  }],
   progressions: [{
+    type: String
+  }],
+  harderVariation: [{
     type: String
   }],
   alternatives: [{
     type: String
   }],
+  alternativeExercise: [{
+    type: String
+  }],
   coachingCues: [{
     type: String
   }],
+  formCues: [{
+    type: String
+  }],
   breathing: {
+    type: String,
+    default: ''
+  },
+  breathingPattern: {
     type: String,
     default: ''
   },
@@ -230,6 +265,15 @@ const exerciseSchema = new mongoose.Schema({
     type: String,
     default: 'System'
   },
+  createdById: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'User',
+    default: null
+  },
+  authorRole: {
+    type: String,
+    default: 'FitnessInstructor'
+  },
   updatedBy: {
     type: String,
     default: 'System'
@@ -244,6 +288,57 @@ exerciseSchema.index({ status: 1, targetMuscles: 1 });
 exerciseSchema.index({ status: 1, sportTags: 1 });
 exerciseSchema.index({ status: 1, equipmentRequired: 1 });
 exerciseSchema.index({ name: 1, status: 1 });
+
+// Ensure bidirectional synchronization of synonymous fields
+exerciseSchema.pre('save', function() {
+  if (!this.primaryMuscle && Array.isArray(this.targetMuscles) && this.targetMuscles.length > 0) {
+    this.primaryMuscle = this.targetMuscles[0];
+  } else if (this.primaryMuscle && (!Array.isArray(this.targetMuscles) || this.targetMuscles.length === 0)) {
+    this.targetMuscles = [this.primaryMuscle];
+  }
+
+  if (!this.movementPattern && Array.isArray(this.movementPatterns) && this.movementPatterns.length > 0) {
+    this.movementPattern = this.movementPatterns[0];
+  } else if (this.movementPattern && (!Array.isArray(this.movementPatterns) || this.movementPatterns.length === 0)) {
+    this.movementPatterns = [this.movementPattern];
+  }
+
+  if ((!this.easierVariation || this.easierVariation.length === 0) && Array.isArray(this.regressions) && this.regressions.length > 0) {
+    this.easierVariation = this.regressions;
+  } else if ((!this.regressions || this.regressions.length === 0) && Array.isArray(this.easierVariation) && this.easierVariation.length > 0) {
+    this.regressions = this.easierVariation;
+  }
+
+  if ((!this.harderVariation || this.harderVariation.length === 0) && Array.isArray(this.progressions) && this.progressions.length > 0) {
+    this.harderVariation = this.progressions;
+  } else if ((!this.progressions || this.progressions.length === 0) && Array.isArray(this.harderVariation) && this.harderVariation.length > 0) {
+    this.progressions = this.harderVariation;
+  }
+
+  if ((!this.alternativeExercise || this.alternativeExercise.length === 0) && Array.isArray(this.alternatives) && this.alternatives.length > 0) {
+    this.alternativeExercise = this.alternatives;
+  } else if ((!this.alternatives || this.alternatives.length === 0) && Array.isArray(this.alternativeExercise) && this.alternativeExercise.length > 0) {
+    this.alternatives = this.alternativeExercise;
+  }
+
+  if ((!this.formCues || this.formCues.length === 0) && Array.isArray(this.coachingCues) && this.coachingCues.length > 0) {
+    this.formCues = this.coachingCues;
+  } else if ((!this.coachingCues || this.coachingCues.length === 0) && Array.isArray(this.formCues) && this.formCues.length > 0) {
+    this.coachingCues = this.formCues;
+  }
+
+  if ((!this.safetyNotes || this.safetyNotes.length === 0) && Array.isArray(this.precautions) && this.precautions.length > 0) {
+    this.safetyNotes = this.precautions;
+  } else if ((!this.precautions || this.precautions.length === 0) && Array.isArray(this.safetyNotes) && this.safetyNotes.length > 0) {
+    this.precautions = this.safetyNotes;
+  }
+
+  if (!this.breathingPattern && this.breathing) {
+    this.breathingPattern = this.breathing;
+  } else if (this.breathingPattern && !this.breathing) {
+    this.breathing = this.breathingPattern;
+  }
+});
 
 export default mongoose.model('Exercise', exerciseSchema);
 

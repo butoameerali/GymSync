@@ -5,6 +5,8 @@ import {
   createPreMadePlan,
   updatePreMadePlan,
   deletePreMadePlan,
+  clonePreMadePlan,
+  assignPreMadePlanToMember,
   applyProgramToUser,
   getUserActiveProgram,
   logUserProgramProgress,
@@ -18,6 +20,7 @@ import {
 } from '../controllers/preMadePlanController.js';
 import { protect, authorizeRoles, optionalProtect } from '../middleware/authMiddleware.js';
 import { findRelevantPrograms, rankProgramCandidates } from '../services/fitnessContentService.js';
+import { forwardProgramSuggestionToInstructors } from '../services/workout/programDiscoveryService.js';
 
 const router = express.Router();
 
@@ -30,6 +33,34 @@ router.get('/programs/search', optionalProtect, async (req, res) => {
   } catch (err) {
     console.error('programs/search error:', err);
     return res.status(500).json({ error: 'Failed to search programs' });
+  }
+});
+
+// Forward missing program suggestion directly to Fitness Trainers
+router.post('/programs/request', protect, async (req, res) => {
+  try {
+    const { topic, description } = req.body || {};
+    const topicText = String(topic || description || '').trim();
+    if (!topicText || topicText.length < 3) {
+      return res.status(400).json({ message: 'Please describe the fitness program you want to request.' });
+    }
+    const result = await forwardProgramSuggestionToInstructors({
+      userId: req.user._id,
+      userName: req.user.name || 'GymSync Member',
+      topicSummary: topicText,
+      explanationText: String(description || topicText),
+      bioContext: req.user.bioData || {}
+    });
+    return res.status(201).json({
+      message: result.alreadySubmitted
+        ? 'Your program suggestion is already with our Fitness Trainers!'
+        : 'Your program suggestion has been forwarded to our Fitness Trainers!',
+      request: result.request,
+      alreadySubmitted: result.alreadySubmitted
+    });
+  } catch (err) {
+    console.error('programs/request error:', err);
+    return res.status(500).json({ message: 'Failed to submit program request.' });
   }
 });
 
@@ -52,9 +83,11 @@ router.post('/premade/:id/apply', protect, applyProgramToUser);
 router.post('/premade/:id/apply-diet', protect, applyDietToUser);
 
 
-// Instructor / Admin management
-router.post('/premade', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor'), createPreMadePlan);
-router.put('/premade/:id', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor'), updatePreMadePlan);
-router.delete('/premade/:id', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor'), deletePreMadePlan);
+// Instructor / GymTrainer / GymOwner / Admin management
+router.post('/premade', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), createPreMadePlan);
+router.put('/premade/:id', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), updatePreMadePlan);
+router.delete('/premade/:id', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), deletePreMadePlan);
+router.post('/premade/:id/clone', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), clonePreMadePlan);
+router.post('/premade/:id/assign-member', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), assignPreMadePlanToMember);
 
 export default router;

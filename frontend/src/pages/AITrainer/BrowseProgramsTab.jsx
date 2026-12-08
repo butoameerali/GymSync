@@ -1,19 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Dumbbell, Clock, Target, ChevronRight, Check, ShieldAlert, TrendingDown, X, Info, Eye, Flame, Footprints, Calendar, Layers, Award, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Search, Dumbbell, Clock, Target, ChevronRight, Check, ShieldAlert, TrendingDown, X, Info, Eye, Flame, Footprints, Calendar, Layers, Award, AlertCircle, CheckCircle2, Sparkles, Send } from 'lucide-react';
 import { toast } from 'react-toastify';
 import weightLossService from '../../features/weightLoss/weightLossService';
 import { WeightLossMedicalWarningCard, MEDICAL_WARNING_VERSION } from '../../features/weightLoss/WeightLossMedicalWarningModal';
+import { getAuthHeaders } from '../../utils/roleUtils';
 
 const GOALS = ['All', 'Weight Loss', 'Muscle Building', 'Endurance', 'Strength', 'General Fitness'];
-const EQUIPMENT = ['All', 'Full Gym', 'Dumbbells', 'Bodyweight only', 'Resistance Bands'];
+const EQUIPMENT = ['All', 'Home (No Equipment)', 'Gym (Equipment Required)', 'Full Gym', 'Dumbbells', 'Bodyweight only', 'Resistance Bands'];
+const LEVELS = ['All Levels', 'Beginner', 'Intermediate', 'Advanced'];
 
-export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
-  const [query, setQuery] = useState('');
+export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initialProgramId = null, initialSearch = '' }) => {
+  const [query, setQuery] = useState(initialSearch || '');
   const [goalFilter, setGoalFilter] = useState('All');
   const [equipFilter, setEquipFilter] = useState('All');
+  const [levelFilter, setLevelFilter] = useState('All Levels');
   const [programs, setPrograms] = useState([]);
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(null);
+  const [forwardingRequest, setForwardingRequest] = useState(false);
 
   // Active program gate restriction
   const hasActiveProgram = Boolean(
@@ -24,18 +28,14 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
 
   // Program Details Modal State
   const [detailProgram, setDetailProgram] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(false);
   const [detailActiveTab, setDetailActiveTab] = useState('schedule'); // 'schedule' | 'cardio_recovery' | 'eligibility'
   const [detailSelectedWeek, setDetailSelectedWeek] = useState(1);
 
   // Weight Loss Modal State
   const [selectedWlProgram, setSelectedWlProgram] = useState(null);
-  const [targetWeightKg, setTargetWeightKg] = useState('');
-  const [targetDurationWeeks, setTargetDurationWeeks] = useState(12);
+  const targetWeightKg = '';
   const [medAck, setMedAck] = useState(false);
   const [seniorAck, setSeniorAck] = useState(false);
-  const [projections, setProjections] = useState(null);
-  const [calculatingProjections, setCalculatingProjections] = useState(false);
   const [enrollingWl, setEnrollingWl] = useState(false);
   const [eligibilityData, setEligibilityData] = useState(null);
 
@@ -46,6 +46,7 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
       if (query.trim()) params.set('query', query.trim());
       if (goalFilter !== 'All') params.set('goal', goalFilter);
       if (equipFilter !== 'All') params.set('equipment', equipFilter);
+      if (levelFilter !== 'All Levels') params.set('fitnessLevel', levelFilter);
 
       const res = await fetch(`/api/plans/programs/search?${params.toString()}`);
       if (res.ok) {
@@ -61,7 +62,45 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
 
   useEffect(() => {
     fetchPrograms();
-  }, [goalFilter, equipFilter]);
+  }, [goalFilter, equipFilter, levelFilter]);
+
+  useEffect(() => {
+    if (initialProgramId) {
+      handleViewProgramDetails({ _id: initialProgramId });
+    }
+  }, [initialProgramId]);
+
+  const handleAskAIToFind = () => {
+    const prompt = query.trim()
+      ? `Please find a fitness program for me matching "${query.trim()}"`
+      : 'Find a fitness program for me';
+    window.dispatchEvent(new CustomEvent('gymsync_open_ai_coach', { detail: { prefillPrompt: prompt } }));
+  };
+
+  const handleForwardProgramRequest = async () => {
+    if (forwardingRequest) return;
+    setForwardingRequest(true);
+    try {
+      const topic = query.trim() || `${goalFilter !== 'All' ? goalFilter : 'Custom'} Fitness Program`;
+      const res = await fetch('/api/plans/programs/request', {
+        method: 'POST',
+        headers: getAuthHeaders(true),
+        body: JSON.stringify({
+          topic,
+          description: `User searched "${query.trim() || topic}" (Goal: ${goalFilter}, Equipment: ${equipFilter}) and found no matching program.`
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || data.message || 'Request failed');
+      }
+      toast.success(data.message || 'Your program suggestion has been forwarded to our Fitness Trainers!');
+    } catch (err) {
+      toast.error(err.message || 'Could not forward request. Please log in and try again.');
+    } finally {
+      setForwardingRequest(false);
+    }
+  };
 
   const cleanProgramTitle = (title) => {
     if (!title) return 'Workout Program';
@@ -137,7 +176,6 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
   };
 
   const handleViewProgramDetails = async (program) => {
-    setDetailLoading(true);
     setDetailActiveTab('schedule');
     setDetailSelectedWeek(1);
 
@@ -163,8 +201,6 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
       }
     } catch (e) {
       console.warn('Failed to fetch full program details:', e);
-    } finally {
-      setDetailLoading(false);
     }
   };
 
@@ -194,7 +230,6 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
       setSelectedWlProgram(program);
       setMedAck(false);
       setSeniorAck(false);
-      setProjections(null);
 
       // Verify eligibility in background
       weightLossService.checkEligibility()
@@ -241,31 +276,6 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
       setApplying(null);
     }
   };
-
-  // Recalculate projections when target weight changes in Weight Loss modal
-  useEffect(() => {
-    if (!selectedWlProgram || !targetWeightKg || Number(targetWeightKg) <= 0) {
-      setProjections(null);
-      return;
-    }
-
-    const timer = setTimeout(async () => {
-      setCalculatingProjections(true);
-      try {
-        const res = await weightLossService.calculateProjections({
-          targetWeightKg: Number(targetWeightKg),
-          targetDurationWeeks: Number(targetDurationWeeks) || 12
-        });
-        setProjections(res);
-      } catch (err) {
-        console.warn('Projection calculation error:', err);
-      } finally {
-        setCalculatingProjections(false);
-      }
-    }, 400);
-
-    return () => clearTimeout(timer);
-  }, [selectedWlProgram, targetWeightKg, targetDurationWeeks]);
 
   // Submit Weight Loss Enrollment
   const handleEnrollWeightLoss = async (e) => {
@@ -359,6 +369,58 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
         ))}
       </div>
 
+      {/* Quick Persona Pills (Beginner / Home / Gym / Low-Impact) */}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+        <button
+          type="button"
+          onClick={() => { setLevelFilter(prev => prev === 'Beginner' ? 'All Levels' : 'Beginner'); }}
+          style={{
+            padding: '4px 11px',
+            borderRadius: '16px',
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+            border: levelFilter === 'Beginner' ? '1px solid #38bdf8' : '1px solid var(--card-border)',
+            background: levelFilter === 'Beginner' ? 'rgba(56, 189, 248, 0.15)' : 'transparent',
+            color: levelFilter === 'Beginner' ? '#38bdf8' : 'var(--text-secondary)'
+          }}
+        >
+          🌱 Beginner Friendly
+        </button>
+        <button
+          type="button"
+          onClick={() => { setEquipFilter(prev => prev === 'Home (No Equipment)' ? 'All' : 'Home (No Equipment)'); }}
+          style={{
+            padding: '4px 11px',
+            borderRadius: '16px',
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+            border: equipFilter === 'Home (No Equipment)' ? '1px solid #10b981' : '1px solid var(--card-border)',
+            background: equipFilter === 'Home (No Equipment)' ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
+            color: equipFilter === 'Home (No Equipment)' ? '#10b981' : 'var(--text-secondary)'
+          }}
+        >
+          🏠 Home (No Equipment)
+        </button>
+        <button
+          type="button"
+          onClick={() => { setEquipFilter(prev => prev === 'Gym (Equipment Required)' ? 'All' : 'Gym (Equipment Required)'); }}
+          style={{
+            padding: '4px 11px',
+            borderRadius: '16px',
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+            border: equipFilter === 'Gym (Equipment Required)' ? '1px solid #a855f7' : '1px solid var(--card-border)',
+            background: equipFilter === 'Gym (Equipment Required)' ? 'rgba(168, 85, 247, 0.15)' : 'transparent',
+            color: equipFilter === 'Gym (Equipment Required)' ? '#c084fc' : 'var(--text-secondary)'
+          }}
+        >
+          🏋️ Gym Equipment
+        </button>
+      </div>
+
       {/* Search & Filters */}
       <form onSubmit={handleSearch} style={{ display: 'flex', gap: '10px', marginBottom: '20px', flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: '200px', position: 'relative' }}>
@@ -371,23 +433,62 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram }) => {
             style={{ width: '100%', paddingLeft: '36px', padding: '10px 10px 10px 36px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '10px', color: 'var(--text-primary)', boxSizing: 'border-box' }}
           />
         </div>
+        <select value={levelFilter} onChange={e => setLevelFilter(e.target.value)}
+          aria-label="Difficulty level"
+          style={{ padding: '10px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '10px', color: 'var(--text-primary)' }}>
+          {LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+        </select>
         <select value={equipFilter} onChange={e => setEquipFilter(e.target.value)}
+          aria-label="Equipment track"
           style={{ padding: '10px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '10px', color: 'var(--text-primary)' }}>
           {EQUIPMENT.map(e => <option key={e} value={e}>{e}</option>)}
         </select>
         <button type="submit" className="btn btn-primary" style={{ padding: '10px 20px' }}>Search</button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={handleAskAIToFind}
+          title="Ask GymSync AI Coach to help find or request a program"
+          style={{ padding: '10px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+        >
+          <Sparkles size={15} /> Ask AI
+        </button>
       </form>
 
       {/* Program Cards */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>Loading programs…</div>
       ) : programs.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
-          <Dumbbell size={40} style={{ opacity: 0.3, margin: '0 auto 12px auto' }} />
-          <p>No programs found. Try adjusting your filters.</p>
+        <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-secondary)', background: 'var(--card-bg-light, rgba(255,255,255,0.03))', borderRadius: '14px', border: '1px dashed var(--card-border, rgba(255,255,255,0.12))' }}>
+          <Dumbbell size={40} style={{ opacity: 0.35, margin: '0 auto 12px auto' }} />
+          <p style={{ fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
+            No certified program matched right now.
+          </p>
+          <p style={{ fontSize: '0.88rem', marginBottom: '18px' }}>
+            Describe what you want to GymSync AI, or forward your program request directly to our Fitness Trainers.
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={handleAskAIToFind}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Sparkles size={15} /> Ask AI Coach to Find / Request
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={forwardingRequest}
+              onClick={handleForwardProgramRequest}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <Send size={15} /> {forwardingRequest ? 'Forwarding...' : 'Forward Request to Fitness Trainers'}
+            </button>
+          </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '18px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '16px' }}>
           {programs.map(prog => {
             const isWl = (prog.goal || prog.category || '').toLowerCase().includes('weight loss') ||
               (prog.title || '').toLowerCase().includes('weight loss');

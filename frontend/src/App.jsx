@@ -8,6 +8,7 @@ import ProtectedRoute from './components/common/ProtectedRoute';
 import LoadingSpinner from './components/common/LoadingSpinner';
 import AdminPortalRedirectNotice from './components/common/AdminPortalRedirectNotice';
 import MedicalDisclaimerModal from './components/common/MedicalDisclaimerModal';
+import GuestProfileModal from './components/common/GuestProfileModal';
 import { getRoleRedirectPath, useAuth } from './context/AuthContext';
 import { useTheme } from './context/ThemeContext';
 import { ToastContainer } from 'react-toastify';
@@ -23,23 +24,22 @@ const RunningTracker = lazy(() => import('./pages/Running/RunningTracker'));
 const ExploreGyms = lazy(() => import('./pages/Explore/ExploreGyms'));
 const GymDetails = lazy(() => import('./pages/Explore/GymDetails'));
 const Home = lazy(() => import('./pages/Home/Home'));
+const EventsPage = lazy(() => import('./pages/Events/EventsPage'));
 const ReelsPage = lazy(() => import('./pages/Reels/ReelsPage'));
 const Profile = lazy(() => import('./pages/Profile/Profile'));
-const PublicProfile = lazy(() => import('./pages/Profile/PublicProfile'));
 const PostDetailPage = lazy(() => import('./pages/PostDetail/PostDetailPage'));
 const SettingsPage = lazy(() => import('./pages/Settings/SettingsPage'));
 const YourGym = lazy(() => import('./pages/YourGym/YourGym'));
 const Store = lazy(() => import('./pages/Store/Store'));
-const AdminDashboard = lazy(() => import('./pages/Admin/AdminDashboard'));
 const GymOwnerDashboard = lazy(() => import('./pages/GymOwner/GymOwnerDashboard'));
 const FitnessInstructorDashboard = lazy(() => import('./pages/FitnessInstructor/FitnessInstructorDashboard'));
 const GymTrainerDashboard = lazy(() => import('./pages/GymTrainer/GymTrainerDashboard'));
 const StoreManagerDashboard = lazy(() => import('./pages/StoreManager/StoreManagerDashboard'));
-const ComplaintModeratorDashboard = lazy(() => import('./pages/ComplaintModerator/ComplaintModeratorDashboard'));
 const UserDashboard = lazy(() => import('./pages/User/UserDashboard'));
 const NotificationsPage = lazy(() => import('./pages/Notifications/NotificationsPage'));
 const MessagesPage = lazy(() => import('./pages/Messages/MessagesPage'));
 const LegalPage = lazy(() => import('./pages/Legal/LegalPage'));
+const SearchPage = lazy(() => import('./pages/Search/SearchPage'));
 const NotFound = lazy(() => import('./pages/NotFound/NotFound'));
 const RootRoute = () => {
   const token = localStorage.getItem('gymsync_token');
@@ -50,38 +50,27 @@ const RootRoute = () => {
   return <Navigate to="/login" replace />;
 };
 
-const ConsumerRoute = ({ children }) => {
-  const userRole = localStorage.getItem('gymsync_role') || '';
-  const normalized = userRole.toLowerCase().replace(/[_\s]/g, '');
-  const staffRoles = ['fitnessinstructor', 'gymtrainer', 'gymowner', 'storemanager', 'complaintmoderator', 'admin', 'superadmin'];
-  if (staffRoles.includes(normalized)) {
-    return <Navigate to={getRoleRedirectPath(userRole)} replace />;
-  }
-  return children;
+const shouldAutoPromptOnboarding = (pathname) => {
+  const isAuthPage = ['/login', '/register', '/forgot-password'].includes(pathname);
+  const userName = localStorage.getItem('gymsync_user_name');
+  const role = (localStorage.getItem('gymsync_role') || '').toLowerCase().replace(/[\s_]/g, '');
+  const isConsumer = role === 'user' || role === 'member';
+  if (isAuthPage || !userName || userName === 'Guest User' || !isConsumer) return false;
+  const isCompleted = localStorage.getItem('gymsync_onboarding_completed') === 'true';
+  const isDismissed = localStorage.getItem('gymsync_onboarding_dismissed') === 'true';
+  return !isCompleted && !isDismissed;
 };
 
 function App() {
   const location = useLocation();
   const isAuthPage = ['/login', '/register', '/forgot-password'].includes(location.pathname);
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(() => shouldAutoPromptOnboarding(location.pathname));
 
   useEffect(() => {
-    // Check onboarding status - only auto-prompt once for consumer trainees if never dismissed or completed
-    const userName = localStorage.getItem('gymsync_user_name');
-    const role = (localStorage.getItem('gymsync_role') || '').toLowerCase().replace(/[\s_]/g, '');
-    const isConsumer = role === 'user' || role === 'member';
-    if (!isAuthPage && userName && userName !== 'Guest User' && isConsumer) {
-      const isCompleted = localStorage.getItem('gymsync_onboarding_completed') === 'true';
-      const isDismissed = localStorage.getItem('gymsync_onboarding_dismissed') === 'true';
-      if (!isCompleted && !isDismissed) {
-        setShowOnboarding(true);
-      }
-    }
-
     const handleOpenWizard = () => setShowOnboarding(true);
     window.addEventListener('open-onboarding', handleOpenWizard);
     return () => window.removeEventListener('open-onboarding', handleOpenWizard);
-  }, [isAuthPage]);
+  }, []);
 
   const handleSkipOnboarding = () => {
     localStorage.setItem('gymsync_onboarding_dismissed', 'true');
@@ -113,6 +102,7 @@ function App() {
         
         {/* Public Gym Discovery & Store: accessible to all users and owners for public profile inspection */}
         <Route path="/explore" element={<ExploreGyms />} />
+        <Route path="/search" element={<SearchPage />} />
         <Route path="/gym/:id" element={<GymDetails />} />
         <Route path="/store" element={<Store />} />
         
@@ -125,6 +115,7 @@ function App() {
         
         {/* Protected Universal Community Routes (All authenticated roles participate in social feed, profile & chat) */}
         <Route path="/home" element={<ProtectedRoute><Home /></ProtectedRoute>} />
+        <Route path="/events" element={<ProtectedRoute><EventsPage /></ProtectedRoute>} />
         <Route path="/reels" element={<ProtectedRoute><ReelsPage /></ProtectedRoute>} />
         <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
         <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
@@ -170,7 +161,7 @@ function App() {
   );
 
   return (
-    <ErrorBoundary key={location.key}>
+    <ErrorBoundary key={location.pathname}>
       <div className="app-container">
         <ToastContainer position="top-right" autoClose={3000} theme={theme === 'dark' ? 'dark' : 'light'} />
         {isAuthPage ? (
@@ -183,6 +174,7 @@ function App() {
           </AppLayout>
         )}
         <GlobalChat />
+        {!isAuthPage && <GuestProfileModal />}
         {needsDisclaimer && (
           <MedicalDisclaimerModal onAccept={acceptDisclaimer} />
         )}

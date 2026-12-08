@@ -18,7 +18,9 @@ import {
   fetchWorkoutProgress 
 } from '../services/supabaseService.js';
 import { uploadToSupabaseStorage } from '../config/supabase.js';
-import { isValidObjectId } from '../utils/validation.js';
+import { isValidObjectId, escapeRegex } from '../utils/validation.js';
+import { isAdminRole } from '../utils/roleUtils.js';
+import UserWorkoutProgram from '../models/UserWorkoutProgram.js';
 import PDFDocument from 'pdfkit';
 import { isBioComplete } from '../services/user/bioValidator.js';
 
@@ -133,51 +135,228 @@ export const getActiveStreak = (progressDoc) => {
   return 0;
 };
 
-// @desc    Get a user by name (for public profile)
+const formatProgramSummary = (prog) => {
+  if (!prog) return null;
+  const totalSessions = (prog.weeks || []).reduce(
+    (acc, w) => acc + (w.days || []).filter(d => !d.isRestDay).length,
+    0
+  );
+  const completedCount = (prog.progress?.completedSessions || []).length;
+  const completionPct = totalSessions > 0 ? Math.min(100, Math.round((completedCount / totalSessions) * 100)) : 0;
+  return {
+    _id: prog._id,
+    title: prog.title,
+    goal: prog.goal || 'Fitness',
+    difficulty: prog.difficulty || 'Beginner',
+    durationWeeks: prog.durationWeeks || 4,
+    daysPerWeek: prog.daysPerWeek || 4,
+    instructorName: prog.instructorName || 'Certified Fitness Instructor',
+    isActive: Boolean(prog.isActive),
+    isCompleted: Boolean(prog.isCompleted || (totalSessions > 0 && completedCount >= totalSessions)),
+    completedSessionsCount: completedCount,
+    totalSessionsCount: totalSessions,
+    completionPercentage: completionPct,
+    outcomeScore: prog.outcomeReport?.successScore ?? null,
+    outcomeSummary: prog.outcomeReport?.summary || '',
+    startDate: prog.startDate || prog.createdAt,
+    updatedAt: prog.updatedAt
+  };
+};
+
+// @desc    Get a user by name or ID (respects privacySettings for non-owners)
 // @route   GET /api/users/:name
-// @access  Public
+// @access  Public / Optional Auth
 export const getUserByName = async (req, res) => {
   try {
     const queryParam = req.params.name;
     let user = null;
 
     if (mongoose.Types.ObjectId.isValid(queryParam)) {
-      user = await User.findById(queryParam).select('-password');
+      user = await User.findById(queryParam).select('-password -otpCode -otpExpires -resetToken -resetTokenExpires');
     }
 
     if (!user) {
-      user = await User.findOne({ name: queryParam }).select('-password');
+      user = await User.findOne({ name: queryParam }).select('-password -otpCode -otpExpires -resetToken -resetTokenExpires');
     }
 
-    if (user) {
-      const userObj = user.toObject();
-      const workoutCount = await WorkoutProgress.countDocuments({ 
-        $or: [{ userId: String(user._id) }, { userId: user.name }] 
-      });
-      const postCount = await Post.countDocuments({ 
-        $or: [{ authorId: user._id }, { authorName: user.name }] 
-      });
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
 
-      const progressDoc = await WorkoutProgress.findOne({
+    const userObj = user.toObject();
+    const isOwner = Boolean(req.user && String(req.user._id) === String(user._id));
+    const isAdmin = Boolean(req.user && isAdminRole(req.user.role));
+    const canSeePrivate = isOwner || isAdmin;
+
+    const privacy = {
+      isProfilePublic: userObj.privacySettings?.isProfilePublic !== false,
+      showActivityHistory: userObj.privacySettings?.showActivityHistory !== false,
+      showStats: userObj.privacySettings?.showStats !== false,
+      showHealthBio: Boolean(userObj.privacySettings?.showHealthBio),
+      showGymMembership: userObj.privacySettings?.showGymMembership !== false,
+      showPrograms: userObj.privacySettings?.showPrograms !== false
+    };
+
+    if (!canSeePrivate && !privacy.isProfilePublic) {
+      return res.json({
+        _id: userObj._id,
+        name: userObj.name,
+        username: userObj.username,
+        profilePic: userObj.profilePic || '',
+        role: userObj.role || 'User',
+        isPrivateProfile: true,
+        friends: [],
+        followers: [],
+        following: [],
+        privacySettings: privacy
+      });
+    }
+
+    const [workoutCount, postCount, progressDoc, recentExerciseRecords, userPrograms] = await Promise.all([
+      WorkoutProgress.countDocuments({
         $or: [{ userId: String(user._id) }, { userId: user.name }]
-      });
+      }),
+      Post.countDocuments({
+        $or: [{ authorId: user._id }, { authorName: user.name }],
+        isModerated: { $ne: true }
+      }),
+      WorkoutProgress.findOne({
+        $or: [{ userId: String(user._id) }, { userId: user.name }]
+      }).lean(),
+      ExerciseRecord.find({
+        $or: [{ userId: user._id }, { userName: user.name }]
+      })
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .select('exerciseName category equipment setsCompleted repsCompleted totalSets totalReps pointsEarned trackedViaAI estimatedCalories createdAt')
+        .lean(),
+      UserWorkoutProgram.find({
+        $or: [{ userId: user._id }, { userName: user.name }]
+      })
+        .sort({ updatedAt: -1 })
+        .limit(10)
+        .lean()
+    ]);
 
-      // Calculate true consecutive calendar-day active streak
-      const calculatedStreak = getActiveStreak(progressDoc);
+    const calculatedStreak = getActiveStreak(progressDoc);
+    const calculatedPoints = (progressDoc?.totalPoints && progressDoc.totalPoints > 0)
+      ? progressDoc.totalPoints
+      : (userObj.points ?? (workoutCount * 10 + postCount * 5));
 
-      userObj.points = (progressDoc?.totalPoints && progressDoc.totalPoints > 0)
-        ? progressDoc.totalPoints
-        : (userObj.points ?? (workoutCount * 10 + postCount * 5));
+    const programSummaries = (userPrograms || []).map(formatProgramSummary).filter(Boolean);
+    const activeProgramSummary = programSummaries.find(p => p.isActive && !p.isCompleted) || null;
+    const lastProgram = programSummaries.find(p => p.isCompleted) || programSummaries.find(p => !p.isActive) || activeProgramSummary || null;
+
+    if (canSeePrivate) {
+      userObj.isOwnProfile = isOwner;
+      userObj.points = calculatedPoints;
       userObj.streak = calculatedStreak;
       userObj.postCount = postCount;
       userObj.workoutCount = workoutCount;
-      res.json(userObj);
-    } else {
-      res.status(404).json({ message: 'User not found' });
+      userObj.privacySettings = privacy;
+      userObj.exerciseHistory = recentExerciseRecords || [];
+      userObj.activeProgramSummary = activeProgramSummary;
+      userObj.lastProgram = lastProgram;
+      userObj.programHistory = programSummaries;
+      return res.json(userObj);
     }
+
+    // Strict public profile response adhering to user's privacySettings
+    const publicPayload = {
+      _id: userObj._id,
+      name: userObj.name,
+      username: userObj.username,
+      role: userObj.role || 'User',
+      isOwnProfile: false,
+      profilePic: userObj.profilePic || '',
+      bio: userObj.bio || '',
+      city: userObj.city || '',
+      country: userObj.country || '',
+      location: userObj.location || '',
+      fitnessGoal: userObj.fitnessGoal || '',
+      friends: Array.isArray(userObj.friends) ? userObj.friends : [],
+      followers: Array.isArray(userObj.followers) ? userObj.followers : [],
+      following: Array.isArray(userObj.following) ? userObj.following : [],
+      exerciseHistory: [],
+      privacySettings: privacy
+    };
+
+    if (privacy.showGymMembership) {
+      publicPayload.subscribedGymName = userObj.subscribedGymName || '';
+      publicPayload.assignedGymName = userObj.assignedGymName || '';
+    }
+
+    if (privacy.showStats) {
+      publicPayload.points = calculatedPoints;
+      publicPayload.streak = calculatedStreak;
+      publicPayload.postCount = postCount;
+      publicPayload.workoutCount = workoutCount;
+    } else {
+      publicPayload.statsHidden = true;
+    }
+
+    if (privacy.showActivityHistory) {
+      publicPayload.exerciseHistory = recentExerciseRecords || [];
+    }
+
+    if (privacy.showPrograms) {
+      publicPayload.activeProgramSummary = activeProgramSummary;
+      publicPayload.lastProgram = lastProgram;
+      publicPayload.programHistory = programSummaries.slice(0, 5);
+    }
+
+    if (privacy.showHealthBio && userObj.bioData) {
+      publicPayload.bioData = {
+        height: userObj.bioData.height ?? null,
+        weight: userObj.bioData.weight ?? null,
+        fitnessLevel: userObj.bioData.fitnessLevel || '',
+        equipmentAccess: userObj.bioData.equipmentAccess || '',
+        trainingDaysPerWeek: userObj.bioData.trainingDaysPerWeek ?? null,
+        mainGoalArea: userObj.bioData.mainGoalArea || ''
+      };
+    }
+
+    return res.json(publicPayload);
   } catch (error) {
     console.error('getUserByName error:', error);
     res.status(500).json({ message: 'Failed to fetch user profile' });
+  }
+};
+
+// @desc    Update user privacy visibility settings in DB
+// @route   PUT /api/users/privacy
+// @access  Private
+export const updatePrivacySettingsController = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const allowedKeys = [
+      'isProfilePublic',
+      'showActivityHistory',
+      'showStats',
+      'showHealthBio',
+      'showGymMembership',
+      'showPrograms'
+    ];
+    if (!user.privacySettings) user.privacySettings = {};
+
+    allowedKeys.forEach((key) => {
+      if (typeof req.body?.[key] === 'boolean') {
+        user.privacySettings[key] = req.body[key];
+      }
+    });
+
+    await user.save();
+    return res.json({
+      message: 'Privacy settings saved',
+      privacySettings: user.privacySettings
+    });
+  } catch (error) {
+    console.error('updatePrivacySettingsController error:', error);
+    return res.status(500).json({ message: 'Failed to save privacy settings' });
   }
 };
 
@@ -1169,4 +1348,92 @@ export const acceptDisclaimerController = async (req, res) => {
     res.status(500).json({ message: 'Failed to record disclaimer acceptance' });
   }
 };
+
+// @desc    Record or update user body measurements (Weight, Height, Waist, etc.) with history
+// @route   POST /api/users/measurements
+// @access  Private
+export const recordUserMeasurementController = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    const { weight, height, waist, chest, hips, arms, notes, source, programTitle } = req.body;
+
+    const previousWeight = user.bioData?.weight ?? null;
+    const previousHeight = user.bioData?.height ?? null;
+
+    const newWeight = weight !== undefined && weight !== '' && weight !== null ? Number(weight) : previousWeight;
+    const newHeight = height !== undefined && height !== '' && height !== null ? Number(height) : previousHeight;
+
+    const changeDelta = (previousWeight != null && newWeight != null)
+      ? Number((newWeight - previousWeight).toFixed(1))
+      : 0;
+
+    if (!user.bioData) {
+      user.bioData = {};
+    }
+
+    if (newWeight != null) user.bioData.weight = newWeight;
+    if (newHeight != null) user.bioData.height = newHeight;
+
+    const historyEntry = {
+      date: new Date(),
+      weight: newWeight,
+      height: newHeight,
+      waist: waist !== undefined && waist !== '' ? Number(waist) : null,
+      chest: chest !== undefined && chest !== '' ? Number(chest) : null,
+      hips: hips !== undefined && hips !== '' ? Number(hips) : null,
+      arms: arms !== undefined && arms !== '' ? Number(arms) : null,
+      previousWeight,
+      changeDeltaKg: changeDelta,
+      source: source || 'manual_update',
+      programTitle: programTitle || '',
+      notes: notes || ''
+    };
+
+    if (!user.measurementHistory) {
+      user.measurementHistory = [];
+    }
+    user.measurementHistory.unshift(historyEntry);
+
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      message: 'Body measurements updated and history recorded',
+      currentWeight: user.bioData.weight,
+      currentHeight: user.bioData.height,
+      changeDeltaKg: changeDelta,
+      measurementHistory: user.measurementHistory
+    });
+  } catch (err) {
+    console.error('recordUserMeasurementController Error:', err);
+    res.status(500).json({ message: 'Failed to record measurements' });
+  }
+};
+
+// @desc    Get user measurement history and stats
+// @route   GET /api/users/measurements
+// @access  Private
+export const getUserMeasurementsController = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('bioData measurementHistory').lean();
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    res.status(200).json({
+      success: true,
+      currentWeight: user.bioData?.weight ?? null,
+      currentHeight: user.bioData?.height ?? null,
+      measurementHistory: user.measurementHistory || []
+    });
+  } catch (err) {
+    console.error('getUserMeasurementsController Error:', err);
+    res.status(500).json({ message: 'Failed to fetch measurements' });
+  }
+};
+
 

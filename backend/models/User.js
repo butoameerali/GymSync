@@ -93,6 +93,20 @@ const userSchema = new mongoose.Schema({
     foodPreferences: { type: String, default: '' },
     bioUnverified: { type: Boolean, default: false }
   },
+  measurementHistory: [{
+    date: { type: Date, default: Date.now },
+    weight: { type: Number, default: null },
+    height: { type: Number, default: null },
+    waist: { type: Number, default: null },
+    chest: { type: Number, default: null },
+    hips: { type: Number, default: null },
+    arms: { type: Number, default: null },
+    previousWeight: { type: Number, default: null },
+    changeDeltaKg: { type: Number, default: 0 },
+    source: { type: String, enum: ['manual_update', 'program_completion_review', 'onboarding'], default: 'manual_update' },
+    programTitle: { type: String, default: '' },
+    notes: { type: String, default: '' }
+  }],
   isOnboardingCompleted: { type: Boolean, default: false },
   disclaimerAcceptedAt: { type: Date, default: null },
   disclaimerVersion: { type: String, default: null },
@@ -104,6 +118,14 @@ const userSchema = new mongoose.Schema({
     workoutRemindersEnabled: { type: Boolean, default: true },
     mealRemindersEnabled: { type: Boolean, default: true },
     progressRemindersEnabled: { type: Boolean, default: true }
+  },
+  privacySettings: {
+    isProfilePublic: { type: Boolean, default: true },
+    showActivityHistory: { type: Boolean, default: true },
+    showStats: { type: Boolean, default: true },
+    showHealthBio: { type: Boolean, default: false },
+    showGymMembership: { type: Boolean, default: true },
+    showPrograms: { type: Boolean, default: true }
   }
 }, {
   timestamps: true

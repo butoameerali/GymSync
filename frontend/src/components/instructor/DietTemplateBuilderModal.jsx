@@ -17,6 +17,7 @@ const DietTemplateBuilderModal = ({
   const [dietaryType, setDietaryType] = useState('High-Protein');
   const [allergies, setAllergies] = useState('');
   const [dietaryRestrictions, setDietaryRestrictions] = useState('');
+  const [vitamins, setVitamins] = useState('Multivitamin (Vitamin C, D3, B-Complex & Zinc)');
   const [status, setStatus] = useState('published');
 
   // Structured Meals
@@ -51,6 +52,7 @@ const DietTemplateBuilderModal = ({
       setDietaryType(editingDiet.dietaryType || 'High-Protein');
       setAllergies(Array.isArray(editingDiet.allergies) ? editingDiet.allergies.join(', ') : (editingDiet.allergies || ''));
       setDietaryRestrictions(Array.isArray(editingDiet.dietaryRestrictions) ? editingDiet.dietaryRestrictions.join(', ') : (editingDiet.dietaryRestrictions || ''));
+      setVitamins(editingDiet.vitamins || 'Multivitamin (Vitamin C, D3, B-Complex & Zinc)');
       setStatus(editingDiet.status || 'published');
 
       if (Array.isArray(editingDiet.meals) && editingDiet.meals.length > 0) {
@@ -168,6 +170,7 @@ const DietTemplateBuilderModal = ({
       protein: totals.protein,
       carbs: totals.carbs,
       fat: totals.fat,
+      vitamins: vitamins.trim(),
       allergies: allergies.split(',').map(s => s.trim()).filter(Boolean),
       dietaryRestrictions: dietaryRestrictions.split(',').map(s => s.trim()).filter(Boolean),
       description: description.trim(),
@@ -323,7 +326,20 @@ const DietTemplateBuilderModal = ({
 
             <div>
               <label style={{ display: 'block', fontSize: '0.82rem', marginBottom: '4px', fontWeight: 600 }}>
-                Nutrition Strategy & Meal Timing Notes
+                Prescribed Vitamins &amp; Micronutrients
+              </label>
+              <input
+                type="text"
+                className="search-input"
+                placeholder="e.g. Multivitamin, Vitamin C, D3, B-Complex & Zinc"
+                value={vitamins}
+                onChange={e => setVitamins(e.target.value)}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', marginBottom: '4px', fontWeight: 600 }}>
+                Nutrition Strategy &amp; Meal Timing Notes
               </label>
               <textarea
                 rows="3"

@@ -201,7 +201,13 @@ export const updateProduct = async (req, res) => {
     if (stock !== undefined) product.stock = Number(stock);
     if (image) product.image = image;
     if (badge !== undefined) product.badge = badge;
-    if (status) product.status = status;
+    if (status) {
+      if (['Admin', 'SuperAdmin'].includes(actorRole)) {
+        product.status = status;
+      } else if (status === 'Pending') {
+        product.status = 'Pending';
+      }
+    }
 
     await product.save();
     logAuditTrail(actorName, actorRole, 'Updated Product Details', product.name, `Stock: ${product.stock}, Price: $${product.price}`, req);

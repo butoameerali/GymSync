@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, ChevronRight, ChevronLeft, Target, Briefcase, Activity, Heart, User, Dumbbell, Clock, CheckCircle, Sliders, Shield, AlertTriangle } from 'lucide-react';
 import { HealthChipSection } from "./OnboardingHelpers";
 import Body from 'react-muscle-highlighter';
@@ -11,40 +11,42 @@ const OnboardingWizard = ({ onComplete, onSkip }) => {
   const totalSteps = 5;
 
   // Form Data State
-  const [data, setData] = useState({
-    mainGoalArea: '',
-    goals: [],
-    planDuration: '1 Month',
-    trainingDaysPerWeek: 3,
-    equipmentAccess: 'Full Gym',
-    pushupBaseline: 10,
-    gender: '',
-    dob: '',
-    units: 'metric',
-    height: 170,
-    weight: 70,
-    targetMuscles: [],
-    foodPreferences: ''
-  });
-
-  useEffect(() => {
-    const userKey = (localStorage.getItem('gymsync_user_name') || 'Guest User').replace(/\s+/g, '_');
-    const localBioStr = localStorage.getItem(`gymsync_${userKey}_bio_data`) || localStorage.getItem(`gymsync_${userKey}_bio`);
-    if (localBioStr) {
-      try {
+  const [data, setData] = useState(() => {
+    const base = {
+      mainGoalArea: '',
+      goals: [],
+      planDuration: '1 Month',
+      trainingDaysPerWeek: 3,
+      equipmentAccess: 'Full Gym',
+      pushupBaseline: 10,
+      gender: '',
+      dob: '',
+      units: 'metric',
+      height: 170,
+      weight: 70,
+      targetMuscles: [],
+      foodPreferences: ''
+    };
+    try {
+      const userKey = (localStorage.getItem('gymsync_user_name') || 'Guest User').replace(/\s+/g, '_');
+      const localBioStr = localStorage.getItem(`gymsync_${userKey}_bio_data`) || localStorage.getItem(`gymsync_${userKey}_bio`);
+      if (localBioStr) {
         const parsed = JSON.parse(localBioStr);
         if (parsed && typeof parsed === 'object') {
-          setData(prev => ({
-            ...prev,
+          return {
+            ...base,
             ...parsed,
-            foodPreferences: typeof parsed.foodPreferences === 'string' ? parsed.foodPreferences : (Array.isArray(parsed.foodPreferences) ? parsed.foodPreferences.join(', ') : '')
-          }));
+            foodPreferences: typeof parsed.foodPreferences === 'string'
+              ? parsed.foodPreferences
+              : (Array.isArray(parsed.foodPreferences) ? parsed.foodPreferences.join(', ') : '')
+          };
         }
-      } catch (e) {
-        console.warn('Failed parsing local bio:', e);
       }
+    } catch (e) {
+      console.warn('Failed parsing local bio:', e);
     }
-  }, []);
+    return base;
+  });
 
   const updateData = (key, val) => setData(prev => ({ ...prev, [key]: val }));
 
@@ -187,16 +189,20 @@ const OnboardingWizard = ({ onComplete, onSkip }) => {
                 <option value="Bodyweight only">Bodyweight only (No Equipment)</option>
               </select>
 
-              <label className="wiz-label">Anchor Push-up Baseline ({data.pushupBaseline} Reps)</label>
+              <label className="wiz-label">
+                Anchor Push-up Baseline ({data.pushupBaseline === 0 ? 'Beginner (Wall / Knee)' : `${data.pushupBaseline} Reps`})
+              </label>
               <div className="slider-container">
                 <input 
                   type="range" 
-                  min="3" 
+                  min="0" 
                   max="30" 
                   value={data.pushupBaseline} 
                   onChange={e => updateData('pushupBaseline', parseInt(e.target.value))} 
                 />
-                <span className="slider-val highlight">{data.pushupBaseline} Reps</span>
+                <span className="slider-val highlight">
+                  {data.pushupBaseline === 0 ? 'Beginner' : `${data.pushupBaseline} Reps`}
+                </span>
               </div>
             </div>
           </div>

@@ -746,22 +746,8 @@ export const getPendingCashbackPosts = async (req, res) => {
   try {
     if (!verifyAdminRole(req, res, ['SuperAdmin'])) return;
 
-    try {
-      const pendingPosts = await Post.find({ isCashback: true, approvalStatus: 'pending_approval' }).sort({ createdAt: -1 });
-      if (pendingPosts.length > 0) return res.json(pendingPosts);
-    } catch (e) {}
-
-    res.json([
-      {
-        _id: 'post_cb_pending_1',
-        authorName: 'Junior Admin Alex',
-        content: '🎁 Weekend Promo: 15% Cashback on Gym Memberships!',
-        isCashback: true,
-        cashbackAmount: 15,
-        approvalStatus: 'pending_approval',
-        createdAt: new Date()
-      }
-    ]);
+    const pendingPosts = await Post.find({ isCashback: true, approvalStatus: 'pending_approval' }).sort({ createdAt: -1 });
+    return res.json(pendingPosts || []);
   } catch (error) {
     console.error('Admin controller error:', error);
     res.status(500).json({ message: 'An internal error occurred during the administrative operation' });
@@ -842,24 +828,8 @@ export const getComplaintChatsInspection = async (req, res) => {
   try {
     if (!verifyAdminRole(req, res, ['SuperAdmin'])) return;
 
-    try {
-      const complaintsWithChats = await Complaint.find({ 'chatMessages.0': { $exists: true } }).sort({ updatedAt: -1 });
-      if (complaintsWithChats.length > 0) return res.json(complaintsWithChats);
-    } catch (e) {}
-
-    res.json([
-      {
-        _id: 'cmp_chat_1',
-        complaintId: 'CMP-1001',
-        reporterName: 'John Doe',
-        assignedAdminName: 'Junior Admin Alex',
-        reason: 'Defective Product',
-        chatMessages: [
-          { senderName: 'John Doe', role: 'User', text: 'Hi, my protein tub arrived damaged.', timestamp: new Date(Date.now() - 3600000) },
-          { senderName: 'Junior Admin Alex', role: 'Admin', text: 'We are processing your replacement right away.', timestamp: new Date(Date.now() - 1800000) }
-        ]
-      }
-    ]);
+    const complaintsWithChats = await Complaint.find({ 'chatMessages.0': { $exists: true } }).sort({ updatedAt: -1 });
+    return res.json(complaintsWithChats || []);
   } catch (error) {
     console.error('Admin controller error:', error);
     res.status(500).json({ message: 'An internal error occurred during the administrative operation' });
@@ -1169,33 +1139,8 @@ export const getAuditLogs = async (req, res) => {
   try {
     if (!verifyAdminRole(req, res, ['SuperAdmin'])) return;
 
-    try {
-      const logs = await AuditLog.find().sort({ timestamp: -1 }).limit(100);
-      if (logs.length > 0) return res.json(logs);
-    } catch (e) {}
-
-    res.json([
-      {
-        _id: 'log_1',
-        user: 'Junior Admin Alex',
-        role: 'Admin',
-        action: 'Created Cashback Post',
-        targetEntity: 'post_cb_pending_1',
-        details: 'Status: pending_approval',
-        ipAddress: '127.0.0.1',
-        timestamp: new Date(Date.now() - 7200000)
-      },
-      {
-        _id: 'log_2',
-        user: 'Senior Super Admin',
-        role: 'SuperAdmin',
-        action: 'Approved Gym Application',
-        targetEntity: 'gym_pending_1',
-        details: 'Status: Approved',
-        ipAddress: '127.0.0.1',
-        timestamp: new Date(Date.now() - 3600000)
-      }
-    ]);
+    const logs = await AuditLog.find().sort({ timestamp: -1 }).limit(100);
+    return res.json(logs || []);
   } catch (error) {
     console.error('Admin controller error:', error);
     res.status(500).json({ message: 'An internal error occurred during the administrative operation' });

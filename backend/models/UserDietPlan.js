@@ -50,6 +50,10 @@ const userDietPlanSchema = new mongoose.Schema({
     type: Number,
     default: 65
   },
+  vitamins: {
+    type: String,
+    default: 'Multivitamin (Vitamin C, D3, B-Complex & Zinc)'
+  },
   allergies: [{
     type: String
   }],

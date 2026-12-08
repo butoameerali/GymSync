@@ -230,6 +230,10 @@ const preMadePlanSchema = new mongoose.Schema({
     type: Number,
     default: 65
   },
+  vitamins: {
+    type: String,
+    default: 'Multivitamin (Vitamin C, D3, B-Complex & Zinc)'
+  },
   dietaryType: {
     type: String,
     default: 'Balanced',
@@ -287,6 +291,25 @@ const preMadePlanSchema = new mongoose.Schema({
   authorRole: {
     type: String,
     default: 'FitnessInstructor'
+  },
+  gymId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Gym',
+    default: null,
+    index: true
+  },
+  gymName: {
+    type: String,
+    default: ''
+  },
+  isShared: {
+    type: Boolean,
+    default: true
+  },
+  sharedScope: {
+    type: String,
+    enum: ['public', 'gym', 'private'],
+    default: 'public'
   },
   tags: [{
     type: String

@@ -39,9 +39,13 @@ const ProfileHeader = ({
     ? new Date(userData.createdAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
     : 'Oct 2026';
 
-  const rawHeight = bio?.height || userData?.bioData?.height;
+  const privacy = userData?.privacySettings || {};
+  const showBioMeasurements = isOwnProfile || privacy.showHealthBio !== false;
+  const showStatsBoxes = isOwnProfile || privacy.showStats !== false;
+
+  const rawHeight = showBioMeasurements ? (bio?.height || userData?.bioData?.height) : null;
   const heightVal = rawHeight ? (String(rawHeight).includes('cm') || String(rawHeight).includes("'") ? rawHeight : `${rawHeight} cm`) : null;
-  const rawWeight = bio?.weight || userData?.bioData?.weight;
+  const rawWeight = showBioMeasurements ? (bio?.weight || userData?.bioData?.weight) : null;
   const weightVal = rawWeight ? (String(rawWeight).includes('kg') ? rawWeight : `${rawWeight} kg`) : null;
   const locationVal = bio?.location || userData?.city || userData?.location || null;
 
@@ -123,31 +127,37 @@ const ProfileHeader = ({
           )}
 
           {/* Athletic Performance Metric Boxes */}
-          <div className="profile-card-metrics-grid">
-            <div className="profile-metric-box">
-              <div className="metric-icon streak-icon">
-                <Flame size={16} />
+          {showStatsBoxes ? (
+            <div className="profile-card-metrics-grid">
+              <div className="profile-metric-box">
+                <div className="metric-icon streak-icon">
+                  <Flame size={16} />
+                </div>
+                <span className="metric-number">{streak}</span>
+                <span className="metric-label">DAY STREAK</span>
               </div>
-              <span className="metric-number">{streak}</span>
-              <span className="metric-label">DAY STREAK</span>
-            </div>
 
-            <div className="profile-metric-box">
-              <div className="metric-icon workout-icon">
-                <Dumbbell size={16} />
+              <div className="profile-metric-box">
+                <div className="metric-icon workout-icon">
+                  <Dumbbell size={16} />
+                </div>
+                <span className="metric-number">{totalExercises}</span>
+                <span className="metric-label">WORKOUTS</span>
               </div>
-              <span className="metric-number">{totalExercises}</span>
-              <span className="metric-label">WORKOUTS</span>
-            </div>
 
-            <div className="profile-metric-box">
-              <div className="metric-icon xp-icon">
-                <Trophy size={16} />
+              <div className="profile-metric-box">
+                <div className="metric-icon xp-icon">
+                  <Trophy size={16} />
+                </div>
+                <span className="metric-number">{points.toLocaleString()}</span>
+                <span className="metric-label">XP POINTS</span>
               </div>
-              <span className="metric-number">{points.toLocaleString()}</span>
-              <span className="metric-label">XP POINTS</span>
             </div>
-          </div>
+          ) : (
+            <div style={{ margin: '10px 0', padding: '8px 12px', borderRadius: '10px', background: 'var(--card-bg)', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+              🔒 Performance stats are set to private by this member
+            </div>
+          )}
 
           {/* Social Counts */}
           <div className="profile-card-social-counts">

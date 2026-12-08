@@ -10,7 +10,10 @@ import {
   UserPlus, 
   UserCheck, 
   ExternalLink,
-  X
+  X,
+  Calendar,
+  Award,
+  Share2
 } from 'lucide-react';
 import UserAvatar from '../../../components/common/UserAvatar';
 import { toast } from 'react-toastify';
@@ -38,22 +41,10 @@ const PostCard = ({
   const navigate = useNavigate();
   const [showComments, setShowComments] = useState(false);
   const [commentInput, setCommentInput] = useState('');
-  const [selectedMedia, setSelectedMedia] = useState(null);
   const [showMenu, setShowMenu] = useState(false);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isFollowLoading, setIsFollowLoading] = useState(false);
   const menuRef = useRef(null);
-
-  if (!post || !post._id) return null;
-
-  const authorName = post.authorName || post.author?.name || 'Unknown User';
-  const likes = Array.isArray(post.likes) ? post.likes : [];
-  const comments = Array.isArray(post.comments) ? post.comments : [];
-  const isLikedByMe = likes.includes(currentUserName);
-  const isAdmin = ['Admin', 'SuperAdmin', 'ComplaintModerator'].includes(userRole);
-  const isAuthor = authorName === currentUserName;
-  const isGuest = userRole === 'guest' || !userRole || !currentUserName || currentUserName === 'Guest User';
-  const token = localStorage.getItem('gymsync_token') || '';
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -65,6 +56,17 @@ const PostCard = ({
     if (showMenu) document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showMenu]);
+
+  if (!post || !post._id) return null;
+
+  const authorName = post.authorName || post.author?.name || 'Unknown User';
+  const likes = Array.isArray(post.likes) ? post.likes : [];
+  const comments = Array.isArray(post.comments) ? post.comments : [];
+  const isLikedByMe = likes.includes(currentUserName);
+  const isAdmin = ['Admin', 'SuperAdmin', 'ComplaintModerator'].includes(userRole);
+  const isAuthor = authorName === currentUserName;
+  const isGuest = userRole === 'guest' || !userRole || !currentUserName || currentUserName === 'Guest User';
+  const token = localStorage.getItem('gymsync_token') || '';
 
   const promptLogin = (action = 'interact with posts') => {
     toast.info(`Please log in to ${action}`);
@@ -150,11 +152,49 @@ const PostCard = ({
             size={42} 
           />
           <div className="post-meta">
-            <h4 style={{ margin: 0, fontSize: '0.95rem' }}>
-              <Link to={authorName === currentUserName ? '/profile' : `/profile/${authorName}`} style={{ color: 'var(--text-primary)', textDecoration: 'none', fontWeight: 600 }}>
-                {authorName}
-              </Link>
-            </h4>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <h4 style={{ margin: 0, fontSize: '0.95rem' }}>
+                <Link to={authorName === currentUserName ? '/profile' : `/profile/${authorName}`} style={{ color: 'var(--text-primary)', textDecoration: 'none', fontWeight: 600 }}>
+                  {authorName}
+                </Link>
+              </h4>
+              {(post.postType === 'event' || /(^|\s)@event\b/i.test(post.content || '')) && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    background: 'rgba(16, 185, 129, 0.16)',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                    color: '#10b981',
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  <Calendar size={11} /> Event
+                </span>
+              )}
+              {post.postType === 'achievement' && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    background: 'rgba(251, 191, 36, 0.16)',
+                    border: '1px solid rgba(251, 191, 36, 0.35)',
+                    color: '#fbbf24',
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                  }}
+                >
+                  <Award size={11} /> Certificate
+                </span>
+              )}
+            </div>
             <span className="post-time" style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
               {post.createdAt ? new Date(post.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Recently'}
             </span>
@@ -362,11 +402,28 @@ const PostCard = ({
           color: 'var(--text-primary)', 
           lineHeight: 1.5, 
           marginBottom: '12px',
-          cursor: 'pointer'
+          cursor: 'pointer',
+          whiteSpace: 'pre-wrap',
         }}
         title="Click to view full post discussion"
       >
-        {post.content}
+        {String(post.content || '').split(/(#[a-zA-Z0-9_]+|@event\b)/gi).map((part, idx) => {
+          if (/^#[a-zA-Z0-9_]+$/i.test(part)) {
+            return (
+              <span key={idx} style={{ color: '#60a5fa', fontWeight: 600 }}>
+                {part}
+              </span>
+            );
+          }
+          if (/^@event$/i.test(part)) {
+            return (
+              <span key={idx} style={{ color: '#10b981', fontWeight: 700 }}>
+                {part}
+              </span>
+            );
+          }
+          return part;
+        })}
       </p>
 
       {/* Post Media - Clickable */}
@@ -432,6 +489,33 @@ const PostCard = ({
             <MessageCircle size={16} /> {comments.length}
           </button>
         </div>
+
+        <button
+          type="button"
+          className="action-btn"
+          onClick={async (e) => {
+            e.stopPropagation();
+            const postUrl = `${window.location.origin}/post/${post._id}`;
+            if (navigator.share) {
+              try {
+                await navigator.share({
+                  title: `${authorName} on GymSync`,
+                  text: (post.content || 'Check out this post on GymSync!').slice(0, 140),
+                  url: postUrl,
+                });
+                return;
+              } catch {
+                // fallback to clipboard
+              }
+            }
+            navigator.clipboard.writeText(postUrl);
+            toast.success('Public post link copied! Share it anywhere.');
+          }}
+          title="Share post publicly"
+          style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.84rem' }}
+        >
+          <Share2 size={15} /> Share
+        </button>
       </div>
 
       {/* Comments & Replies Collapsible Section */}

@@ -30,10 +30,10 @@ router.route('/products/:id')
   .delete(protect, authorizeRoles('StoreManager', 'Admin', 'SuperAdmin'), deleteProduct);
 
 router.route('/products/:id/status')
-  .put(protect, authorizeRoles('StoreManager', 'Admin', 'SuperAdmin'), updateProductStatus);
+  .put(protect, authorizeRoles('Admin', 'SuperAdmin'), updateProductStatus);
 
 router.route('/admin/products/:id/status')
-  .put(protect, authorizeRoles('StoreManager', 'Admin', 'SuperAdmin'), updateProductStatus);
+  .put(protect, authorizeRoles('Admin', 'SuperAdmin'), updateProductStatus);
 
 router.route('/orders')
   .get(protect, authorizeRoles('StoreManager', 'Admin', 'SuperAdmin'), getOrders)

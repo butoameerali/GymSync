@@ -31,7 +31,6 @@ import { toast } from 'react-toastify';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { MissedSessionCard } from './MissedSessionCard';
 import { MissionRunner } from './MissionRunner';
-import { SwapMealItemModal } from './SwapMealItemModal';
 import { AchievementCard } from './AchievementCard';
 import { NextGoalPrompt } from './NextGoalPrompt';
 import PlanVsRealityCard from './PlanVsRealityCard';
@@ -120,7 +119,6 @@ const AITrainerAIMode = ({
   const navigate = useNavigate();
   const [showMissionRunner, setShowMissionRunner] = useState(false);
   const [missionRunnerInitialIndex, setMissionRunnerInitialIndex] = useState(0);
-  const [swapModalInfo, setSwapModalInfo] = useState(null);
   const [completedGoalGroup, setCompletedGoalGroup] = useState(null); // Part 19
   const [showNextGoalPrompt, setShowNextGoalPrompt] = useState(false); // Part 20
   const [activeCoachTick, setActiveCoachTick] = useState(null);
@@ -309,11 +307,12 @@ const AITrainerAIMode = ({
           <MedicalDisclaimer variant="banner" style={{ margin: '0 0 10px 0' }} />
 
           {/* ── SECTION 1: YOUR WORKOUT PLANS (Buttons & Cards) ── */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Dumbbell size={20} color="#3b82f6" /> Your Workout Plans ({allWorkoutPlans.length})
-              </h3>
+          {allWorkoutPlans.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Dumbbell size={20} color="#3b82f6" /> Your Workout Plans ({allWorkoutPlans.length})
+                </h3>
 
               <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
                 <button
@@ -362,11 +361,11 @@ const AITrainerAIMode = ({
 
             {(() => {
               const hasActiveProgram = allWorkoutPlans.some(p => !p.isCompleted);
-              return allWorkoutPlans.length > 0 ? (
+              return (
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
                     gap: '18px',
                     alignItems: 'stretch'
                   }}
@@ -419,23 +418,6 @@ const AITrainerAIMode = ({
                               <span className="hub-plan-duration-tag">
                                 {plan.durationWeeks} Weeks • {plan.daysPerWeek || 4} Days/Wk
                               </span>
-                              {!isFullyCompleted && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (handleDeleteUserProgram) {
-                                      handleDeleteUserProgram(plan._id, e);
-                                    }
-                                  }}
-                                  title="Remove / Leave program"
-                                  aria-label="Remove Program"
-                                  className="hub-btn-unenroll"
-                                  style={{ flex: 'none', padding: '5px 8px', borderRadius: '8px' }}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              )}
                             </div>
                           </div>
 
@@ -611,7 +593,7 @@ const AITrainerAIMode = ({
                                   }}
                                   title="Leave this program"
                                 >
-                                  <Trash2 size={14} /> Un-enroll
+                                  <X size={14} /> Un-enroll
                                 </button>
                               </div>
                             </>
@@ -749,7 +731,7 @@ const AITrainerAIMode = ({
                         Start Your Next Program
                       </h4>
                       <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)', maxWidth: '300px', lineHeight: 1.5 }}>
-                        Aapka pichla program complete ho chuka hai! Certified trainer programs browse karein aur apna agla fitness cycle shuru karein.
+                        Your previous program has been completed! Browse certified trainer programs to begin your next fitness cycle.
                       </p>
                     </div>
                     <button
@@ -777,150 +759,10 @@ const AITrainerAIMode = ({
                   </div>
                 )}
               </div>
-            ) : (
-              /* No saved plans yet - render starter buttons */
-              <div
-                style={{
-                  background: 'var(--card-bg-light)',
-                  border: '1px dashed var(--card-border)',
-                  borderRadius: '16px',
-                  padding: '28px',
-                  textAlign: 'center'
-                }}
-              >
-                <h4 style={{ margin: '0 0 8px 0', fontSize: '1.15rem', color: 'var(--text-primary)' }}>
-                  No Active AI Workout Plans Yet
-                </h4>
-                <p style={{ margin: '0 0 20px 0', color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
-                  Click one of the starter plan buttons below to immediately create and launch your personalized routine:
-                </p>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-                    gap: '16px',
-                    textAlign: 'left'
-                  }}
-                >
-                  {/* Starter Button 1: Weight Loss */}
-                  <div
-                    style={{
-                      background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.1) 0%, rgba(239, 68, 68, 0.03) 100%)',
-                      border: '1px solid rgba(239, 68, 68, 0.3)',
-                      borderRadius: '14px',
-                      padding: '20px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: '14px'
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                        <span style={{ fontSize: '1.4rem' }}>🔥</span>
-                        <h4 className="starter-heading-red" style={{ margin: 0, fontSize: '1.15rem' }}>Weight Loss Plan</h4>
-                      </div>
-                      <p style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', margin: 0 }}>
-                        High-calorie burn, HIIT &amp; progressive metabolic conditioning split for rapid fat loss.
-                      </p>
-                    </div>
-                    <button
-                      className="btn btn-primary"
-                      style={{
-                        background: 'linear-gradient(135deg, #ef4444, #dc2626)',
-                        border: 'none',
-                        padding: '10px 16px',
-                        borderRadius: '10px',
-                        fontWeight: 700,
-                        fontSize: '0.88rem'
-                      }}
-                      onClick={() => handleCreateStarterPlan && handleCreateStarterPlan('weight_loss')}
-                    >
-                      + Start Weight Loss Plan
-                    </button>
-                  </div>
-
-                  {/* Starter Button 2: Body Development */}
-                  <div
-                    style={{
-                      background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.1) 0%, rgba(16, 185, 129, 0.03) 100%)',
-                      border: '1px solid rgba(16, 185, 129, 0.3)',
-                      borderRadius: '14px',
-                      padding: '20px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: '14px'
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                        <span style={{ fontSize: '1.4rem' }}>💪</span>
-                        <h4 className="starter-heading-green" style={{ margin: 0, fontSize: '1.15rem' }}>Body Development Plan</h4>
-                      </div>
-                      <p style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', margin: 0 }}>
-                        Hypertrophy &amp; progressive muscle growth split (Chest, Back, Legs, Arms &amp; Shoulders).
-                      </p>
-                    </div>
-                    <button
-                      className="btn btn-primary"
-                      style={{
-                        background: 'linear-gradient(135deg, #10b981, #059669)',
-                        border: 'none',
-                        padding: '10px 16px',
-                        borderRadius: '10px',
-                        fontWeight: 700,
-                        fontSize: '0.88rem'
-                      }}
-                      onClick={() => handleCreateStarterPlan && handleCreateStarterPlan('body_dev')}
-                    >
-                      + Start Body Development Plan
-                    </button>
-                  </div>
-
-                  {/* Starter Button 3: Strength & Power */}
-                  <div
-                    style={{
-                      background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.1) 0%, rgba(59, 130, 246, 0.03) 100%)',
-                      border: '1px solid rgba(59, 130, 246, 0.3)',
-                      borderRadius: '14px',
-                      padding: '20px',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      gap: '14px'
-                    }}
-                  >
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                        <span style={{ fontSize: '1.4rem' }}>⚡</span>
-                        <h4 className="starter-heading-blue" style={{ margin: 0, fontSize: '1.15rem' }}>Strength &amp; Muscle Plan</h4>
-                      </div>
-                      <p style={{ fontSize: '0.83rem', color: 'var(--text-secondary)', margin: 0 }}>
-                        Compound lift strength periodization with progressive overload benchmarks.
-                      </p>
-                    </div>
-                    <button
-                      className="btn btn-primary"
-                      style={{
-                        background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-                        border: 'none',
-                        padding: '10px 16px',
-                        borderRadius: '10px',
-                        fontWeight: 700,
-                        fontSize: '0.88rem'
-                      }}
-                      onClick={() => handleCreateStarterPlan && handleCreateStarterPlan('strength')}
-                    >
-                      + Start Strength Plan
-                    </button>
-                  </div>
-                </div>
-              </div>
             );
           })()}
         </div>
+      )}
 
           {/* ── SECTION 2: CHOOSE HOW YOU WANT TO TRAIN (Options A & B) ── */}
           {allWorkoutPlans.length === 0 && (
@@ -932,7 +774,7 @@ const AITrainerAIMode = ({
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
                   gap: '20px'
                 }}
               >
@@ -2819,20 +2661,6 @@ const AITrainerAIMode = ({
           }}
         />
       )}
-
-      {/* ── INTERACTIVE DIET SWAP MODAL ────────────────────────────────────── */}
-      <SwapMealItemModal
-        isOpen={!!swapModalInfo}
-        itemName={swapModalInfo?.itemName}
-        mealId={swapModalInfo?.mealId}
-        planId={swapModalInfo?.planId}
-        onClose={() => setSwapModalInfo(null)}
-        onSwapComplete={(updatedPlan, message) => {
-          toast.success(message);
-          // A full refresh would be ideal or triggering parent update:
-          setTimeout(() => window.location.reload(), 2000);
-        }}
-      />
 
       {completedGoalGroup && !showNextGoalPrompt && (
         <AchievementCard

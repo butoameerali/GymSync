@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, memo } from 'react';
-import { Search, Star, Eye, Dumbbell, Loader2, Sparkles } from 'lucide-react';
+import { Search, Star, Eye, Dumbbell, Loader2, Sparkles, Download, FileSpreadsheet, FileCode } from 'lucide-react';
 import useDebounce from '../../hooks/useDebounce';
 import useInfiniteScroll from '../../hooks/useInfiniteScroll';
 
@@ -8,8 +8,10 @@ const CATEGORIES = ['All', 'Favorites', 'Chest', 'Back', 'Legs', 'Shoulders', 'A
 // Memoized individual exercise card to avoid re-rendering entire grid
 const ExerciseCard = memo(({ ex, isFavorite, onToggleFavorite, onSelect }) => {
   const exId = ex._id || ex.id || ex.exerciseId;
-  const muscles = Array.isArray(ex.targetMuscles) ? ex.targetMuscles.join(', ') : (ex.category || 'General');
+  const muscles = ex.primaryMuscle || (Array.isArray(ex.targetMuscles) ? ex.targetMuscles.join(', ') : (ex.category || 'General'));
   const equipment = ex.equipmentRequired || 'Bodyweight';
+  const movement = ex.movementPattern || (Array.isArray(ex.movementPatterns) && ex.movementPatterns[0]) || '';
+  const force = ex.forceType || '';
 
   return (
     <div className="exercise-card">
@@ -34,6 +36,16 @@ const ExerciseCard = memo(({ ex, isFavorite, onToggleFavorite, onSelect }) => {
 
       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '4px 0 8px 0' }}>
         <span className="ex-category">{muscles}</span>
+        {movement && (
+          <span className="category-badge" style={{ background: 'rgba(59,130,246,0.1)', color: '#93c5fd', fontSize: '0.7rem' }}>
+            🔄 {movement}
+          </span>
+        )}
+        {force && (
+          <span className="category-badge" style={{ background: 'rgba(234,179,8,0.1)', color: '#facc15', fontSize: '0.7rem' }}>
+            ⚡ {force}
+          </span>
+        )}
         {ex.difficulty && (
           <span className="category-badge" style={{ background: 'rgba(255,255,255,0.05)', fontSize: '0.7rem' }}>
             {ex.difficulty}
@@ -44,9 +56,6 @@ const ExerciseCard = memo(({ ex, isFavorite, onToggleFavorite, onSelect }) => {
             🏠 Home
           </span>
         )}
-        <span className="category-badge" style={{ background: 'rgba(147,51,234,0.12)', color: '#c084fc', fontSize: '0.7rem' }}>
-          👥 Men &amp; Women (16+)
-        </span>
         {ex.calorieEstimation?.estimatedKcalPerMinute && (
           <span className="category-badge" style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171', fontSize: '0.7rem' }}>
             🔥 ~{ex.calorieEstimation.estimatedKcalPerMinute} kcal/m
@@ -170,12 +179,43 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
 
   return (
     <div className="library-view glass-panel">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+        <div>
+          <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Dumbbell size={22} color="var(--primary-accent)" /> Authoritative Exercise Library
+          </h3>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+            Complete 1,360+ Exercise Guide • Calisthenics, Gym, Cardio &amp; School PT
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <a
+            href="/api/exercises/export?format=csv"
+            download="gymsync_exercises_library.csv"
+            className="btn btn-outline btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', textDecoration: 'none' }}
+            title="Download full exercise library as CSV (Excel/Sheets)"
+          >
+            <FileSpreadsheet size={15} color="#10b981" /> Download CSV
+          </a>
+          <a
+            href="/api/exercises/export?format=json"
+            download="gymsync_exercises_library.json"
+            className="btn btn-outline btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', textDecoration: 'none' }}
+            title="Download full exercise library as JSON"
+          >
+            <FileCode size={15} color="#60a5fa" /> Download JSON
+          </a>
+        </div>
+      </div>
+
       <div className="filter-controls">
         <div className="search-bar">
           <Search size={20} color="var(--text-secondary)" />
           <input
             type="text"
-            placeholder="Search exercises by name, muscles, or movement..."
+            placeholder="Search exercises (e.g. Push-up, Walking, Running, Arm Circles, PT)..."
             value={search}
             onChange={e => setSearch(e.target.value)}
           />

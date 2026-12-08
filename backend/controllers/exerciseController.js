@@ -7,6 +7,25 @@ import { apiCache } from '../utils/cache.js';
 import { safeRegex, safeExactRegex } from '../utils/validation.js';
 import { getOllamaChatUrl } from '../services/ai/ollamaCoachService.js';
 
+// Helper for smart exercise search: normalizes spaces/hyphens and respects word boundaries for short terms
+const buildExerciseSearchRegex = (term) => {
+  if (!term || !term.trim()) return null;
+  const clean = term.trim();
+  let pattern = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // Match both spaces and hyphens interchangeably (e.g. "push up" <-> "push-up" <-> "pushup")
+  pattern = pattern.replace(/[- ]+/g, '[- ]?');
+  
+  // For short tokens (e.g. "run", "walk", "jog", "dip"), require word boundary or start of word
+  // so that "run" does not erroneously match "Band Bicycle Crunch"
+  if (/^(run|runs|running|jog|jogging|walk|walks|walking|dip|dips|row|rows|fly|flys)$/i.test(clean)) {
+    pattern = `(?:\\b|^)${pattern}`;
+  }
+  return new RegExp(pattern, 'i');
+};
+
+// All 21-point specification fields for comprehensive card and detail views
+const FULL_EXERCISE_PROJECTION = '_id exerciseId name aliases category movementPattern movementPatterns forceType equipmentRequired difficulty primaryMuscle targetMuscles secondaryMuscles jointsInvolved setup executionSteps breathing breathingPattern coachingCues formCues commonMistakes safetyNotes precautions regressions easierVariation progressions harderVariation alternatives alternativeExercise mediaUrl gifUrl videoUrl status isAiTrackable aiDetection calorieEstimation targetGender isHomeWorkout primaryBenefits description';
+
 // GET /api/exercises - Public / User fetch with search, filters and optional cursor pagination
 export const getAllExercises = async (req, res) => {
   try {
@@ -20,13 +39,17 @@ export const getAllExercises = async (req, res) => {
 
       if (search && search.trim()) {
         const cleanSearch = search.trim();
-        const sRegex = safeRegex(cleanSearch);
+        const sRegex = buildExerciseSearchRegex(cleanSearch);
         const words = cleanSearch.split(/\s+/).filter(w => w.length > 2);
-        const tokenRegexes = words.map(w => safeRegex(w.replace(/(es|s)$/i, ''))).filter(Boolean);
+        const tokenRegexes = words.map(w => buildExerciseSearchRegex(w.replace(/(es|s)$/i, ''))).filter(Boolean);
 
         const searchOr = [
           { name: sRegex },
+          { aliases: sRegex },
           { targetMuscles: sRegex },
+          { primaryMuscle: sRegex },
+          { category: sRegex },
+          { movementPatterns: sRegex },
           { description: sRegex }
         ];
 
@@ -44,7 +67,8 @@ export const getAllExercises = async (req, res) => {
           andConditions.push({
             $or: [
               { category: cRegexExact },
-              { targetMuscles: cRegex }
+              { targetMuscles: cRegex },
+              { primaryMuscle: cRegex }
             ]
           });
         }
@@ -79,28 +103,69 @@ export const getAllExercises = async (req, res) => {
         mongoQuery.status = { $ne: 'archived' };
       }
 
-      // Lightweight card DTO projection with rich metadata
-      const cardProjection = '_id exerciseId name category targetMuscles secondaryMuscles equipmentRequired difficulty mediaUrl gifUrl videoUrl status isAiTrackable calorieEstimation targetGender isHomeWorkout primaryBenefits description';
-
       const paginatedResult = await paginateQuery(Exercise, mongoQuery, {
         cursor,
         page,
         limit: Number(limit) || 24,
         cursorField: '_id',
         direction: -1,
-        select: cardProjection
+        select: FULL_EXERCISE_PROJECTION
       });
 
       return res.status(200).json(paginatedResult);
     }
 
-    const exercises = await fetchAllExercises({
-      search,
-      category,
-      equipment,
-      status,
-      includeArchived: includeArchived === 'true' || includeArchived === true
-    });
+    // Non-paginated query (Admin or bulk fetch): Use MongoDB authoritative collection
+    const mongoQuery = {};
+    const andConditions = [];
+
+    if (search && search.trim()) {
+      const sRegex = buildExerciseSearchRegex(search.trim());
+      andConditions.push({
+        $or: [
+          { name: sRegex },
+          { aliases: sRegex },
+          { targetMuscles: sRegex },
+          { primaryMuscle: sRegex },
+          { category: sRegex },
+          { description: sRegex }
+        ]
+      });
+    }
+
+    if (category && category !== 'All' && category !== 'Favorites') {
+      const cRegexExact = safeExactRegex(category);
+      if (cRegexExact) mongoQuery.category = cRegexExact;
+    }
+
+    if (equipment && equipment !== 'All') {
+      if (equipment === 'No Equipment' || equipment === 'Bodyweight') {
+        mongoQuery.equipmentRequired = { $regex: 'bodyweight|none', $options: 'i' };
+      } else if (equipment === 'With Equipment') {
+        mongoQuery.equipmentRequired = { $not: /bodyweight|none/i, $nin: [null, ''] };
+      } else {
+        const eqRegex = safeRegex(equipment);
+        if (eqRegex) mongoQuery.equipmentRequired = eqRegex;
+      }
+    }
+
+    if (status) {
+      mongoQuery.status = status;
+    } else if (includeArchived !== 'true' && includeArchived !== true) {
+      mongoQuery.status = { $ne: 'archived' };
+    }
+
+    if (andConditions.length > 0) {
+      mongoQuery.$and = andConditions;
+    }
+
+    const queryLimit = Number(limit) > 0 ? Number(limit) : 3000;
+    const exercises = await Exercise.find(mongoQuery)
+      .select(FULL_EXERCISE_PROJECTION)
+      .sort({ name: 1 })
+      .limit(queryLimit)
+      .lean();
+
     res.status(200).json(exercises);
   } catch (error) {
     if (error.name === 'InvalidCursorError' || error.statusCode === 400) {
@@ -108,6 +173,87 @@ export const getAllExercises = async (req, res) => {
     }
     console.error('getAllExercises Error:', error);
     res.status(500).json({ error: 'Failed to fetch exercises', message: 'An internal error occurred while fetching exercises.' });
+  }
+};
+
+// GET /api/exercises/export?format=csv|json - Download the entire exercise library with all 21 fields
+export const exportExercises = async (req, res) => {
+  try {
+    const { format = 'csv' } = req.query;
+    const exercises = await Exercise.find({ status: { $ne: 'archived' } })
+      .sort({ name: 1 })
+      .lean();
+
+    if (format === 'json') {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', 'attachment; filename="gymsync_exercises_library.json"');
+      return res.status(200).send(JSON.stringify(exercises, null, 2));
+    }
+
+    // 21-Field Definitive CSV Specification
+    const headers = [
+      'Exercise ID',
+      'Exercise Name',
+      'Alternative Names',
+      'Category',
+      'Movement Pattern',
+      'Force Type',
+      'Equipment',
+      'Difficulty Level',
+      'Primary Muscle',
+      'Secondary Muscles',
+      'Joints Involved',
+      'Setup',
+      'Execution Steps',
+      'Breathing Pattern',
+      'Form Cues',
+      'Common Mistakes',
+      'Safety / Injury Notes',
+      'Easier Variation',
+      'Harder Variation',
+      'Alternative Exercise',
+      'Video URL'
+    ];
+
+    const escapeCsv = (val) => {
+      if (val === null || val === undefined) return '""';
+      let str = Array.isArray(val) ? val.join(' | ') : String(val);
+      str = str.replace(/"/g, '""');
+      return `"${str}"`;
+    };
+
+    const rows = exercises.map(ex => [
+      escapeCsv(ex.exerciseId),
+      escapeCsv(ex.name),
+      escapeCsv(ex.aliases || []),
+      escapeCsv(ex.category || ''),
+      escapeCsv(ex.movementPattern || (ex.movementPatterns && ex.movementPatterns[0]) || ''),
+      escapeCsv(ex.forceType || 'Dynamic'),
+      escapeCsv(ex.equipmentRequired || 'Bodyweight'),
+      escapeCsv(ex.difficulty || 'Beginner'),
+      escapeCsv(ex.primaryMuscle || (ex.targetMuscles && ex.targetMuscles[0]) || ''),
+      escapeCsv(ex.secondaryMuscles || []),
+      escapeCsv(ex.jointsInvolved || []),
+      escapeCsv(ex.setup || ''),
+      escapeCsv(ex.executionSteps || (ex.instructions ? [ex.instructions] : [])),
+      escapeCsv(ex.breathingPattern || ex.breathing || ''),
+      escapeCsv(ex.formCues || ex.coachingCues || []),
+      escapeCsv(ex.commonMistakes || []),
+      escapeCsv(ex.safetyNotes || ex.precautions || []),
+      escapeCsv(ex.easierVariation || ex.regressions || []),
+      escapeCsv(ex.harderVariation || ex.progressions || []),
+      escapeCsv(ex.alternativeExercise || ex.alternatives || []),
+      escapeCsv(ex.videoUrl || ex.mediaUrl || ex.gifUrl || '')
+    ]);
+
+    const csvContent = [headers.map(h => `"${h}"`).join(','), ...rows.map(r => r.join(','))].join('\n');
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="gymsync_exercises_library.csv"');
+    return res.status(200).send(csvContent);
+  } catch (error) {
+    console.error('exportExercises Error:', error);
+    res.status(500).json({ error: 'Failed to export exercises', message: 'An internal error occurred while exporting exercises.' });
   }
 };
 
@@ -257,6 +403,8 @@ export const createExercise = async (req, res) => {
       aiDetection: parsedAiDetection,
       isAiTrackable: parsedAiDetection.enabled,
       createdBy: userIdentifier,
+      createdById: req.user?._id || null,
+      authorRole: req.user?.role || 'FitnessInstructor',
       updatedBy: userIdentifier
     };
 
@@ -271,10 +419,22 @@ export const createExercise = async (req, res) => {
   }
 };
 
+const canModifyExercise = (exercise, user) => {
+  if (!exercise || !user) return false;
+  if (['Admin', 'SuperAdmin', 'FitnessInstructor'].includes(user.role)) return true;
+  const isOwnerId = exercise.createdById && String(exercise.createdById) === String(user._id);
+  const isOwnerName = exercise.createdBy && user.name && exercise.createdBy === user.name;
+  return Boolean(isOwnerId || isOwnerName);
+};
 
-// PUT /api/exercises/:id (FitnessInstructor, Admin, SuperAdmin)
+// PUT /api/exercises/:id (FitnessInstructor, GymTrainer, GymOwner, Admin, SuperAdmin)
 export const updateExercise = async (req, res) => {
   try {
+    const existing = await Exercise.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Exercise not found' });
+    if (!canModifyExercise(existing, req.user)) {
+      return res.status(403).json({ error: 'Not authorized to modify this exercise' });
+    }
     const {
       name,
       category,
@@ -409,11 +569,14 @@ export const updateExercise = async (req, res) => {
   }
 };
 
-// PUT /api/exercises/:id/archive (FitnessInstructor, Admin, SuperAdmin)
+// PUT /api/exercises/:id/archive (FitnessInstructor, GymTrainer, GymOwner, Admin, SuperAdmin)
 export const archiveExercise = async (req, res) => {
   try {
     const exercise = await Exercise.findById(req.params.id);
     if (!exercise) return res.status(404).json({ error: 'Exercise not found' });
+    if (!canModifyExercise(exercise, req.user)) {
+      return res.status(403).json({ error: 'Not authorized to modify this exercise' });
+    }
 
     const newStatus = req.body.status || (exercise.status === 'archived' ? 'active' : 'archived');
     exercise.status = newStatus;
@@ -433,11 +596,16 @@ export const archiveExercise = async (req, res) => {
   }
 };
 
-// DELETE /api/exercises/:id (Admin, SuperAdmin only)
+// DELETE /api/exercises/:id (Admin, SuperAdmin, FitnessInstructor, or creator GymTrainer/GymOwner)
 export const deleteExercise = async (req, res) => {
   try {
-    const deleted = await Exercise.findByIdAndDelete(req.params.id);
-    if (!deleted) return res.status(404).json({ error: 'Exercise not found' });
+    const existing = await Exercise.findById(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Exercise not found' });
+    if (!canModifyExercise(existing, req.user)) {
+      return res.status(403).json({ error: 'Not authorized to delete this exercise' });
+    }
+
+    await existing.deleteOne();
 
     exerciseRegistry.syncDatabaseExercises({ force: true }).catch(e => console.warn('AI registry sync warning:', e.message));
     apiCache.invalidatePattern('exercises:*');

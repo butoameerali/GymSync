@@ -230,11 +230,10 @@ const Store = () => {
 
   const handleCheckoutSubmit = async (e) => {
     e.preventDefault();
-    if (!authToken) {
-      if (!guestInfo.name.trim() || !guestInfo.email.trim()) {
-        toast.error('Please enter your name and email address for order confirmation.');
-        return;
-      }
+    const role = (localStorage.getItem('gymsync_role') || '').toLowerCase();
+    if (!authToken || role === 'guest') {
+      toast.error('Please sign in to buy items from the GymSync Store.');
+      return;
     }
     if (!shippingAddress.trim()) {
       toast.error('Please enter a valid shipping address');
