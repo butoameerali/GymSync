@@ -39,7 +39,7 @@ const WorkoutProgramsPage = () => {
   const [libraryFilterCategory, setLibraryFilterCategory] = useState('All');
   const [previewExercise, setPreviewExercise] = useState(null);
 
-  // Clean, focused Step 1 Form (Title, Difficulty, Weeks, Days/Wk, Equipment)
+  // Clean, focused Step 1 Form (Title, Difficulty, Weeks, Days/Wk, Equipment, Dynamic Rules & Diet Rules)
   const initialForm = {
     title: '',
     goal: 'Muscle Building',
@@ -47,6 +47,14 @@ const WorkoutProgramsPage = () => {
     durationWeeks: 4,
     daysPerWeek: 4,
     equipmentTrack: 'Gym (Equipment Required)',
+    eligibilityRules: [],
+    dietRules: {
+      minCalories: 1800,
+      maxCalories: 2100,
+      mealsPerDay: 3,
+      waterTargetLiters: 3.0,
+      notes: 'Stay within your daily calorie range across your chosen meals. Use the Food Library to pick your foods.'
+    },
     weeks: []
   };
 
@@ -150,6 +158,8 @@ const WorkoutProgramsPage = () => {
         durationWeeks: numWeeks,
         daysPerWeek: numDays,
         equipmentTrack: fullProg.equipmentTrack || 'Gym (Equipment Required)',
+        eligibilityRules: Array.isArray(fullProg.eligibilityRules) ? fullProg.eligibilityRules : [],
+        dietRules: fullProg.dietRules || initialForm.dietRules,
         weeks: weeks.map((w, wIdx) => ({
           weekNumber: w.weekNumber || wIdx + 1,
           focus: w.focus || `Week ${wIdx + 1}`,
@@ -164,6 +174,9 @@ const WorkoutProgramsPage = () => {
               targetMuscle: ex.targetMuscle || '',
               sets: Number(ex.sets) || 3,
               reps: String(ex.reps || '10'),
+              duration: Number(ex.duration) || 0,
+              prescriptionMode: ex.prescriptionMode || (Number(ex.duration) > 0 ? 'duration' : 'sets_reps'),
+              aiDetectorId: ex.aiDetectorId || '',
               targetWeight: ex.intensity || (ex.notes?.includes('Weight:') ? ex.notes.split('Weight:')[1] : '') || '',
               restSeconds: Number(ex.restSeconds) || 60,
               notes: ex.notes || '',
@@ -524,6 +537,9 @@ const WorkoutProgramsPage = () => {
             order: oIdx + 1,
             sets: Number(ex.sets) || 3,
             reps: String(ex.reps || '10'),
+            duration: Number(ex.duration) || 0,
+            prescriptionMode: ex.prescriptionMode || 'sets_reps',
+            aiDetectorId: ex.aiDetectorId || '',
             restSeconds: Number(ex.restSeconds) || 60,
             intensity: ex.targetWeight || 'Moderate',
             notes: ex.targetWeight ? `Target Weight / Progression: ${ex.targetWeight}` : (ex.notes || ''),
@@ -541,6 +557,35 @@ const WorkoutProgramsPage = () => {
         durationWeeks: Number(formData.durationWeeks) || structuredWeeks.length,
         daysPerWeek: Number(formData.daysPerWeek) || 4,
         equipmentTrack: formData.equipmentTrack,
+        eligibilityRules: (formData.eligibilityRules || [])
+          .filter(r => String(r.fieldKey || r.label || '').trim())
+          .map(r => ({
+            fieldKey: String(r.fieldKey || r.label).trim(),
+            label: String(r.label || r.fieldKey).trim(),
+            operator: r.operator || 'equals',
+            value: String(r.value || '').trim(),
+            minValue: r.minValue !== '' && r.minValue !== null && r.minValue !== undefined ? Number(r.minValue) : null,
+            maxValue: r.maxValue !== '' && r.maxValue !== null && r.maxValue !== undefined ? Number(r.maxValue) : null
+          })),
+        dietRules: (() => {
+          const dr = formData.dietRules || initialForm.dietRules;
+          const count = Number(dr.mealsPerDay) || 3;
+          const minC = Number(dr.minCalories) || 1800;
+          const maxC = Math.max(Number(dr.maxCalories) || 2100, minC);
+          return {
+            minCalories: minC,
+            maxCalories: maxC,
+            mealsPerDay: count,
+            waterTargetLiters: Number(dr.waterTargetLiters) || 3.0,
+            mealSplits: Array.from({ length: count }, (_, idx) => ({
+              mealNumber: idx + 1,
+              label: `Meal ${idx + 1}`,
+              minCalories: Math.round(minC / count),
+              maxCalories: Math.round(maxC / count)
+            })),
+            notes: String(dr.notes || '').trim()
+          };
+        })(),
         description: `${formData.title} - ${formData.goal} program (${formData.durationWeeks} weeks, ${formData.daysPerWeek} days/week)`,
         weeks: structuredWeeks,
         status: submitStatus || (isAdmin ? 'published' : 'pending_review')
@@ -819,7 +864,7 @@ const WorkoutProgramsPage = () => {
         gap: '14px'
       }}>
         {/* Status Tabs */}
-        <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid #1f2937', paddingBottom: '12px', overflowX: 'auto' }}>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', borderBottom: '1px solid #1f2937', paddingBottom: '12px' }}>
           {[
             { id: 'all', label: 'All Programs', count: programs.length },
             { id: 'pending_review', label: 'Pending Review', count: pendingCount, highlight: pendingCount > 0 },
@@ -1208,6 +1253,150 @@ const WorkoutProgramsPage = () => {
                         <option key={opt} value={opt}>{opt}</option>
                       ))}
                     </select>
+                  </div>
+                </div>
+
+                {/* 100% Dynamic Eligibility Rules */}
+                <div style={{ marginTop: '18px', padding: '14px', borderRadius: '10px', background: '#111827', border: '1px solid #374151' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                    <div>
+                      <strong style={{ fontSize: '0.88rem', color: '#60a5fa' }}>Dynamic Eligibility Rules (Zero Hardcoded Limits)</strong>
+                      <div style={{ fontSize: '0.76rem', color: '#9ca3af' }}>Add any custom bio rule (e.g. age, gender, weight, or custom field). Unmatched users are blocked.</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({
+                        ...formData,
+                        eligibilityRules: [...(formData.eligibilityRules || []), { fieldKey: '', label: '', operator: 'equals', value: '', minValue: '', maxValue: '' }]
+                      })}
+                      style={{ background: '#2563eb', color: '#fff', border: 'none', borderRadius: '6px', padding: '6px 10px', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer' }}
+                    >
+                      + Add Rule
+                    </button>
+                  </div>
+                  {(formData.eligibilityRules || []).map((rule, rIdx) => (
+                    <div key={rIdx} style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1.4fr auto', gap: '8px', marginBottom: '8px', alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        placeholder="Field (e.g. age, gender, weight)"
+                        value={rule.fieldKey}
+                        onChange={e => {
+                          const next = [...(formData.eligibilityRules || [])];
+                          next[rIdx] = { ...next[rIdx], fieldKey: e.target.value, label: e.target.value };
+                          setFormData({ ...formData, eligibilityRules: next });
+                        }}
+                        style={{ padding: '6px 8px', borderRadius: '6px', background: '#1f2937', border: '1px solid #374151', color: '#fff', fontSize: '0.8rem' }}
+                      />
+                      <select
+                        value={rule.operator}
+                        onChange={e => {
+                          const next = [...(formData.eligibilityRules || [])];
+                          next[rIdx] = { ...next[rIdx], operator: e.target.value };
+                          setFormData({ ...formData, eligibilityRules: next });
+                        }}
+                        style={{ padding: '6px 8px', borderRadius: '6px', background: '#1f2937', border: '1px solid #374151', color: '#fff', fontSize: '0.8rem' }}
+                      >
+                        <option value="equals">Equals</option>
+                        <option value="not_equals">Not Equals</option>
+                        <option value="range">Min - Max Range</option>
+                        <option value="includes">Includes</option>
+                        <option value="excludes">Excludes</option>
+                      </select>
+                      {rule.operator === 'range' ? (
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <input
+                            type="number"
+                            placeholder="Min"
+                            value={rule.minValue ?? ''}
+                            onChange={e => {
+                              const next = [...(formData.eligibilityRules || [])];
+                              next[rIdx] = { ...next[rIdx], minValue: e.target.value };
+                              setFormData({ ...formData, eligibilityRules: next });
+                            }}
+                            style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', background: '#1f2937', border: '1px solid #374151', color: '#fff', fontSize: '0.8rem' }}
+                          />
+                          <input
+                            type="number"
+                            placeholder="Max"
+                            value={rule.maxValue ?? ''}
+                            onChange={e => {
+                              const next = [...(formData.eligibilityRules || [])];
+                              next[rIdx] = { ...next[rIdx], maxValue: e.target.value };
+                              setFormData({ ...formData, eligibilityRules: next });
+                            }}
+                            style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', background: '#1f2937', border: '1px solid #374151', color: '#fff', fontSize: '0.8rem' }}
+                          />
+                        </div>
+                      ) : (
+                        <input
+                          type="text"
+                          placeholder="Value (e.g. Female)"
+                          value={rule.value || ''}
+                          onChange={e => {
+                            const next = [...(formData.eligibilityRules || [])];
+                            next[rIdx] = { ...next[rIdx], value: e.target.value };
+                            setFormData({ ...formData, eligibilityRules: next });
+                          }}
+                          style={{ padding: '6px 8px', borderRadius: '6px', background: '#1f2937', border: '1px solid #374151', color: '#fff', fontSize: '0.8rem' }}
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, eligibilityRules: (formData.eligibilityRules || []).filter((_, i) => i !== rIdx) })}
+                        style={{ background: 'transparent', border: 'none', color: '#f87171', cursor: 'pointer' }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Dynamic Diet & Water Rules */}
+                <div style={{ marginTop: '14px', padding: '14px', borderRadius: '10px', background: '#111827', border: '1px solid #374151' }}>
+                  <strong style={{ display: 'block', fontSize: '0.88rem', color: '#34d399', marginBottom: '4px' }}>
+                    Dynamic Diet &amp; Hydration Rules (No Forced Recipes)
+                  </strong>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginTop: '8px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.74rem', color: '#9ca3af', marginBottom: '4px' }}>Min Calories</label>
+                      <input
+                        type="number"
+                        value={formData.dietRules?.minCalories ?? 1800}
+                        onChange={e => setFormData({ ...formData, dietRules: { ...(formData.dietRules || initialForm.dietRules), minCalories: Number(e.target.value) } })}
+                        style={{ width: '100%', padding: '7px 8px', borderRadius: '6px', background: '#1f2937', border: '1px solid #374151', color: '#fff', fontSize: '0.82rem' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.74rem', color: '#9ca3af', marginBottom: '4px' }}>Max Calories</label>
+                      <input
+                        type="number"
+                        value={formData.dietRules?.maxCalories ?? 2100}
+                        onChange={e => setFormData({ ...formData, dietRules: { ...(formData.dietRules || initialForm.dietRules), maxCalories: Number(e.target.value) } })}
+                        style={{ width: '100%', padding: '7px 8px', borderRadius: '6px', background: '#1f2937', border: '1px solid #374151', color: '#fff', fontSize: '0.82rem' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.74rem', color: '#9ca3af', marginBottom: '4px' }}>Meals / Day</label>
+                      <select
+                        value={formData.dietRules?.mealsPerDay ?? 3}
+                        onChange={e => setFormData({ ...formData, dietRules: { ...(formData.dietRules || initialForm.dietRules), mealsPerDay: Number(e.target.value) } })}
+                        style={{ width: '100%', padding: '7px 8px', borderRadius: '6px', background: '#1f2937', border: '1px solid #374151', color: '#fff', fontSize: '0.82rem' }}
+                      >
+                        <option value={2}>2 Times / Day</option>
+                        <option value={3}>3 Times / Day</option>
+                        <option value={4}>4 Times / Day</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.74rem', color: '#9ca3af', marginBottom: '4px' }}>Water (Liters)</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        value={formData.dietRules?.waterTargetLiters ?? 3.0}
+                        onChange={e => setFormData({ ...formData, dietRules: { ...(formData.dietRules || initialForm.dietRules), waterTargetLiters: Number(e.target.value) } })}
+                        style={{ width: '100%', padding: '7px 8px', borderRadius: '6px', background: '#1f2937', border: '1px solid #374151', color: '#fff', fontSize: '0.82rem' }}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1654,7 +1843,7 @@ const WorkoutProgramsPage = () => {
                           </div>
 
                           {/* Quick Category & Intent Pills */}
-                          <div style={{ display: 'flex', gap: '6px', overflowX: 'auto', marginBottom: '10px', paddingBottom: '2px' }}>
+                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px', paddingBottom: '2px' }}>
                             {['All', 'Warm-up & Stretch', 'Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio'].map(cat => (
                               <button
                                 key={cat}
@@ -1727,8 +1916,8 @@ const WorkoutProgramsPage = () => {
                                     border: '1px solid #232d42'
                                   }}
                                 >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
-                                    <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#f3f4f6', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0, flexWrap: 'wrap' }}>
+                                    <span style={{ fontSize: '0.84rem', fontWeight: 700, color: '#f3f4f6' }}>
                                       {ex.name}
                                     </span>
                                     <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(59, 130, 246, 0.15)', color: '#60a5fa', whiteSpace: 'nowrap' }}>
@@ -1913,34 +2102,109 @@ const WorkoutProgramsPage = () => {
                                     </div>
                                   </div>
 
-                                  {/* Inputs Grid (Sets, Reps, Weight/Overload, Rest) */}
-                                  <div style={{ display: 'grid', gridTemplateColumns: '80px 100px 1fr 90px', gap: '10px' }}>
-                                    <div>
-                                      <label style={{ display: 'block', fontSize: '0.72rem', color: '#9ca3af', marginBottom: '4px' }}>
-                                        Sets
-                                      </label>
-                                      <input
-                                        type="number"
-                                        min="1"
-                                        max="20"
-                                        value={ex.sets}
-                                        onChange={(e) => handleUpdateExercise(exIdx, 'sets', Number(e.target.value))}
-                                        style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', background: '#111827', border: '1px solid #4b5563', color: '#60a5fa', fontSize: '0.85rem', fontWeight: 700 }}
-                                      />
+                                  {/* Prescription Mode & AI Detector Row */}
+                                  <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center', marginBottom: '8px' }}>
+                                    <div style={{ display: 'inline-flex', borderRadius: '6px', overflow: 'hidden', border: '1px solid #374151' }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleUpdateExercise(exIdx, 'prescriptionMode', 'sets_reps')}
+                                        style={{
+                                          padding: '4px 10px',
+                                          fontSize: '0.74rem',
+                                          fontWeight: 700,
+                                          border: 'none',
+                                          cursor: 'pointer',
+                                          background: ex.prescriptionMode !== 'duration' ? '#2563eb' : '#111827',
+                                          color: ex.prescriptionMode !== 'duration' ? '#fff' : '#9ca3af'
+                                        }}
+                                      >
+                                        Sets &amp; Reps
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          handleUpdateExercise(exIdx, 'prescriptionMode', 'duration');
+                                          if (!ex.duration || ex.duration <= 0) {
+                                            handleUpdateExercise(exIdx, 'duration', 600);
+                                            handleUpdateExercise(exIdx, 'reps', '10 mins');
+                                          }
+                                        }}
+                                        style={{
+                                          padding: '4px 10px',
+                                          fontSize: '0.74rem',
+                                          fontWeight: 700,
+                                          border: 'none',
+                                          cursor: 'pointer',
+                                          background: ex.prescriptionMode === 'duration' ? '#2563eb' : '#111827',
+                                          color: ex.prescriptionMode === 'duration' ? '#fff' : '#9ca3af'
+                                        }}
+                                      >
+                                        Duration (Mins)
+                                      </button>
                                     </div>
+                                    <select
+                                      value={ex.aiDetectorId || ''}
+                                      onChange={(e) => handleUpdateExercise(exIdx, 'aiDetectorId', e.target.value)}
+                                      style={{ padding: '4px 8px', borderRadius: '6px', background: '#111827', border: '1px solid #4b5563', color: '#c4b5fd', fontSize: '0.75rem' }}
+                                    >
+                                      <option value="">AI Camera: None (Manual)</option>
+                                      <option value="pushup_v1">Pushup Camera AI (pushup_v1)</option>
+                                      <option value="running_v1">Running GPS Tracker (running_v1)</option>
+                                      <option value="steps_v1">Steps / NEAT Counter (steps_v1)</option>
+                                    </select>
+                                  </div>
 
-                                    <div>
-                                      <label style={{ display: 'block', fontSize: '0.72rem', color: '#9ca3af', marginBottom: '4px' }}>
-                                        Reps
-                                      </label>
-                                      <input
-                                        type="text"
-                                        value={ex.reps}
-                                        onChange={(e) => handleUpdateExercise(exIdx, 'reps', e.target.value)}
-                                        placeholder="10-12"
-                                        style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', background: '#111827', border: '1px solid #4b5563', color: '#34d399', fontSize: '0.85rem', fontWeight: 700 }}
-                                      />
-                                    </div>
+                                  {/* Inputs Grid (Sets/Reps OR Duration, Weight/Overload, Rest) */}
+                                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '10px' }}>
+                                    {ex.prescriptionMode === 'duration' ? (
+                                      <div>
+                                        <label style={{ display: 'block', fontSize: '0.72rem', color: '#9ca3af', marginBottom: '4px' }}>
+                                          Duration (Minutes)
+                                        </label>
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          max="180"
+                                          value={Math.max(1, Math.round((Number(ex.duration) || 600) / 60))}
+                                          onChange={(e) => {
+                                            const mins = Math.max(1, Number(e.target.value) || 1);
+                                            handleUpdateExercise(exIdx, 'duration', mins * 60);
+                                            handleUpdateExercise(exIdx, 'reps', `${mins} mins`);
+                                            handleUpdateExercise(exIdx, 'sets', 1);
+                                          }}
+                                          style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', background: '#111827', border: '1px solid #4b5563', color: '#34d399', fontSize: '0.85rem', fontWeight: 700 }}
+                                        />
+                                      </div>
+                                    ) : (
+                                      <>
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: '0.72rem', color: '#9ca3af', marginBottom: '4px' }}>
+                                            Sets
+                                          </label>
+                                          <input
+                                            type="number"
+                                            min="1"
+                                            max="20"
+                                            value={ex.sets}
+                                            onChange={(e) => handleUpdateExercise(exIdx, 'sets', Number(e.target.value))}
+                                            style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', background: '#111827', border: '1px solid #4b5563', color: '#60a5fa', fontSize: '0.85rem', fontWeight: 700 }}
+                                          />
+                                        </div>
+
+                                        <div>
+                                          <label style={{ display: 'block', fontSize: '0.72rem', color: '#9ca3af', marginBottom: '4px' }}>
+                                            Reps
+                                          </label>
+                                          <input
+                                            type="text"
+                                            value={ex.reps}
+                                            onChange={(e) => handleUpdateExercise(exIdx, 'reps', e.target.value)}
+                                            placeholder="10-12"
+                                            style={{ width: '100%', padding: '6px 8px', borderRadius: '6px', background: '#111827', border: '1px solid #4b5563', color: '#34d399', fontSize: '0.85rem', fontWeight: 700 }}
+                                          />
+                                        </div>
+                                      </>
+                                    )}
 
                                     <div>
                                       <label style={{ display: 'block', fontSize: '0.72rem', color: '#f59e0b', marginBottom: '4px' }}>

@@ -251,7 +251,7 @@ export const loginUser = async (req, res) => {
       user.accountStatus = 'Active';
     }
 
-    const requires2FA = ['Admin', 'SuperAdmin', 'GymOwner', 'StoreManager'].includes(user.role) || user.twoFactorEnabled;
+    const requires2FA = ['Admin', 'SuperAdmin'].includes(user.role) || user.twoFactorEnabled;
     
     if (requires2FA) {
       const otp = crypto.randomInt(100000, 999999).toString();
@@ -552,9 +552,17 @@ export const googleAuth = async (req, res) => {
     // --- Existing user: log them in directly ---
     const existing = await User.findOne({ email });
     if (existing) {
-      // Sync profile picture
+      // Sync profile picture and mark Google-authenticated email as verified
+      let dirty = false;
       if (picture && existing.profilePic !== picture) {
         existing.profilePic = picture;
+        dirty = true;
+      }
+      if (!existing.isEmailVerified) {
+        existing.isEmailVerified = true;
+        dirty = true;
+      }
+      if (dirty) {
         await existing.save();
       }
       const token = generateToken(existing._id);

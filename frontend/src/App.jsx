@@ -1,7 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from 'react';
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import AppLayout from './components/layout/AppLayout';
-import GlobalChat from './components/chat/GlobalChat';
 import OnboardingWizard from './components/onboarding/OnboardingWizard';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import ProtectedRoute from './components/common/ProtectedRoute';
@@ -175,7 +174,6 @@ function App() {
             {appRoutes}
           </AppLayout>
         )}
-        <GlobalChat />
         {!isAuthPage && <GuestProfileModal />}
         {needsDisclaimer && (
           <MedicalDisclaimerModal onAccept={acceptDisclaimer} />

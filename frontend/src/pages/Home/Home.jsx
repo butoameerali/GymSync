@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ImageIcon, Video, Send, AlertTriangle, Trash2, Award, Calendar } from 'lucide-react';
+import { ImageIcon, Video, Send, AlertTriangle, Trash2, Calendar, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import Modal from '../../components/common/Modal';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import PostList from '../../features/social/components/PostList';
-import CertificateShareModal from '../../features/social/components/CertificateShareModal';
+import EventFieldsForm from '../../features/social/components/EventFieldsForm';
 import UserAvatar from '../../components/common/UserAvatar';
 import { rankFeedPosts } from '../../features/social/utils/feedRanking';
 import { postService } from '../../services/postService';
@@ -15,14 +15,18 @@ const Home = () => {
   const [loading, setLoading] = useState(true);
   const [posts, setPosts] = useState([]);
   const [newPost, setNewPost] = useState('');
+  const [isEventMode, setIsEventMode] = useState(false);
+  const [eventStart, setEventStart] = useState('');
+  const [eventEnd, setEventEnd] = useState('');
+  const [eventLocation, setEventLocation] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [isPosting, setIsPosting] = useState(false);
-  const [showCertModal, setShowCertModal] = useState(false);
   const [globalUsers, setGlobalUsers] = useState({});
   const fileInputRef = useRef(null);
   
   const userRole = localStorage.getItem('gymsync_role') || 'guest';
-  const isGuest = userRole === 'guest';
+  const hasToken = Boolean(localStorage.getItem('gymsync_token'));
+  const isGuest = userRole === 'guest' || !hasToken;
   const userName = localStorage.getItem('gymsync_user_name') || 'Guest User';
   const [currentUser, setCurrentUser] = useState(null);
 
@@ -75,26 +79,48 @@ const Home = () => {
     }
   };
 
-  const isComposingEvent = /(^|\s)@event\b/i.test(newPost);
+  const handlePostTextChange = (e) => {
+    const val = e.target.value;
+    if (/(^|\s)@event(?:\s|$)/i.test(val)) {
+      const cleaned = val
+        .replace(/(^|\s)@event\b\s*/gi, '$1')
+        .replace(/^\s+/, '');
+      setIsEventMode(true);
+      setNewPost(cleaned);
+      return;
+    }
+    setNewPost(val);
+  };
 
   const handleCreatePost = async () => {
     if (isGuest) {
       toast.error("Guests cannot post. Please log in.");
       return;
     }
-    if (!newPost.trim() && !selectedFile) {
+
+    const contentText = newPost
+      .replace(/(^|\s)@event\b/gi, '$1')
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim();
+    const isEvent = isEventMode || /(^|\s)@event\b/i.test(newPost);
+
+    if (!contentText && !selectedFile && !(isEvent && eventLocation.trim())) {
       toast.warning("Please enter some text or select a photo/video before publishing.");
       return;
     }
 
-    const contentText = newPost.trim();
     const extractedTags = Array.from(
       new Set((contentText.match(/#[a-zA-Z0-9_]+/g) || []).map((t) => t.slice(1)))
     );
 
     const formData = new FormData();
     formData.append('content', contentText);
-    formData.append('postType', isComposingEvent ? 'event' : 'announcement');
+    formData.append('postType', isEvent ? 'event' : 'announcement');
+    if (isEvent) {
+      if (eventStart) formData.append('eventStart', eventStart);
+      if (eventEnd) formData.append('eventEnd', eventEnd);
+      if (eventLocation.trim()) formData.append('eventLocation', eventLocation.trim());
+    }
     if (extractedTags.length > 0) {
       formData.append('tags', JSON.stringify(extractedTags));
     }
@@ -109,9 +135,13 @@ const Home = () => {
       setPosts(prev => [createdPost, ...prev]);
       setVisibleCount(prev => prev + 1);
       setNewPost('');
+      setIsEventMode(false);
+      setEventStart('');
+      setEventEnd('');
+      setEventLocation('');
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = null;
-      toast.success(isComposingEvent ? "Event published to Home & Events!" : "Post published to Timeline!");
+      toast.success(isEvent ? "Event published to Home & Events!" : "Post published to Timeline!");
     } catch (err) {
       toast.error(err.message || "Error creating post");
     } finally {
@@ -210,6 +240,26 @@ const Home = () => {
     }
   };
 
+  const handleEditPost = async (postId, updates) => {
+    try {
+      const updated = await postService.updatePost(postId, updates);
+      setPosts(prev => prev.map(p => (p._id === postId ? { ...p, ...updated } : p)));
+      toast.success(updates.eventStatus === 'ended' ? 'Event marked as ended' : updates.eventStatus === 'active' ? 'Event reopened' : 'Post updated');
+    } catch (err) {
+      toast.error(err.message || 'Failed to update post');
+    }
+  };
+
+  const handleDeletePost = async (postId) => {
+    try {
+      await postService.deletePost(postId);
+      setPosts(prev => prev.filter(p => p._id !== postId));
+      toast.success('Post deleted');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete post');
+    }
+  };
+
   // Rank posts deterministically using feed ranking algorithm
   const rankedPosts = rankFeedPosts(posts, {
     currentUserName: userName,
@@ -242,6 +292,39 @@ const Home = () => {
       <div className="feed-container">
         {/* Main Social Feed Column */}
         <div className="feed-main">
+          {isGuest && (
+            <div
+              className="glass-panel"
+              style={{
+                padding: '12px 16px',
+                marginBottom: '12px',
+                borderRadius: '14px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '10px',
+              }}
+            >
+              <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                Sign in required to create posts &amp; share photos.
+              </span>
+              <a
+                href="/login"
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '9px',
+                  background: 'var(--primary-accent, #2563eb)',
+                  color: '#fff',
+                  fontSize: '0.82rem',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                  flexShrink: 0,
+                }}
+              >
+                Sign In
+              </a>
+            </div>
+          )}
           {!isGuest && (
             <div className="glass-panel create-post-card">
               <div className="post-input-container">
@@ -252,31 +335,66 @@ const Home = () => {
                 />
                 <textarea
                   className="create-post-textarea"
-                  placeholder={`What's on your fitness mind, ${userName}? Use #tags or @event`}
+                  placeholder={
+                    isEventMode
+                      ? 'Describe your event details...'
+                      : `What's on your fitness mind, ${userName}? Type @event to create an event, or use #tags`
+                  }
                   value={newPost}
-                  onChange={(e) => setNewPost(e.target.value)}
+                  onChange={handlePostTextChange}
                   rows={2}
                 />
               </div>
 
-              {isComposingEvent && (
-                <div
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '5px 10px',
-                    borderRadius: '999px',
-                    background: 'rgba(16, 185, 129, 0.14)',
-                    border: '1px solid rgba(16, 185, 129, 0.35)',
-                    color: '#10b981',
-                    fontSize: '0.78rem',
-                    fontWeight: 700,
-                    marginBottom: '10px',
-                  }}
-                >
-                  <Calendar size={14} /> Posting as Event (shows in Home &amp; Events)
-                </div>
+              {isEventMode && (
+                <>
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '5px 10px',
+                      borderRadius: '999px',
+                      background: 'rgba(16, 185, 129, 0.14)',
+                      border: '1px solid rgba(16, 185, 129, 0.35)',
+                      color: '#10b981',
+                      fontSize: '0.78rem',
+                      fontWeight: 700,
+                      marginBottom: '10px',
+                    }}
+                  >
+                    <Calendar size={14} /> Posting as Event (shows in Home &amp; Events)
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsEventMode(false);
+                        setEventStart('');
+                        setEventEnd('');
+                        setEventLocation('');
+                      }}
+                      title="Switch back to regular post"
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: '#10b981',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: 0,
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <EventFieldsForm
+                    eventStart={eventStart}
+                    setEventStart={setEventStart}
+                    eventEnd={eventEnd}
+                    setEventEnd={setEventEnd}
+                    eventLocation={eventLocation}
+                    setEventLocation={setEventLocation}
+                  />
+                </>
               )}
 
               {selectedFile && (
@@ -301,17 +419,9 @@ const Home = () => {
                   <button className="btn-icon" onClick={() => fileInputRef.current?.click()} type="button">
                     <Video size={16} /> Video
                   </button>
-                  <button
-                    className="btn-icon"
-                    onClick={() => setShowCertModal(true)}
-                    type="button"
-                    title="Share a Program Completion Certificate"
-                  >
-                    <Award size={16} color="#fbbf24" /> Certificate
-                  </button>
                 </div>
                 <button className="btn-glow btn-sm" onClick={handleCreatePost} disabled={isPosting}>
-                  <Send size={15} /> {isPosting ? 'Posting...' : 'Post'}
+                  <Send size={15} /> {isPosting ? 'Posting...' : isEventMode ? 'Post Event' : 'Post'}
                 </button>
               </div>
             </div>
@@ -334,6 +444,8 @@ const Home = () => {
                 onDeleteReply={handleDeleteReply}
                 onReport={(id) => setReportPostId(id)}
                 onAdminRemove={(id) => setRemovalPostId(id)}
+                onEditPost={handleEditPost}
+                onDeletePost={handleDeletePost}
               />
 
               {/* Infinite Scroll Sentinel & Loader */}
@@ -417,16 +529,6 @@ const Home = () => {
           </div>
         </Modal>
       )}
-      <CertificateShareModal
-        isOpen={showCertModal}
-        onClose={() => setShowCertModal(false)}
-        userName={userName}
-        defaultProgramTitle={currentUser?.fitnessGoal || 'Fitness & Conditioning Program'}
-        onPostPublished={(createdPost) => {
-          setPosts((prev) => [createdPost, ...prev]);
-          setVisibleCount((prev) => prev + 1);
-        }}
-      />
     </div>
   );
 };

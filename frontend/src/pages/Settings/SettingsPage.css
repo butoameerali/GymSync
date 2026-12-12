@@ -186,14 +186,16 @@
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid var(--card-border);
-  background: var(--input-bg, rgba(15, 23, 42, 0.65));
+  background: var(--input-bg, var(--card-bg, #ffffff));
   color: var(--text-primary);
   font-size: 0.9rem;
   outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .settings-input:focus {
   border-color: var(--primary-accent);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
 .settings-input:disabled {

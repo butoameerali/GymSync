@@ -25,6 +25,7 @@ import {
   getUserBioController,
   updateUserProfileController,
   updatePrivacySettingsController,
+  updateCardSettingsController,
   acceptDisclaimerController,
   recordUserMeasurementController,
   getUserMeasurementsController
@@ -48,6 +49,9 @@ router.route('/profile')
 
 router.route('/privacy')
   .put(protect, updatePrivacySettingsController);
+
+router.route('/card-settings')
+  .put(protect, updateCardSettingsController);
 
 router.route('/bio')
   .put(protect, saveUserBioController)

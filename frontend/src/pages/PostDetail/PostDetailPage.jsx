@@ -10,7 +10,7 @@ import {
   UserCheck, 
   AlertTriangle, 
   MoreHorizontal, 
-  Copy, 
+  Pencil, 
   Send,
   X
 } from 'lucide-react';
@@ -29,6 +29,9 @@ const PostDetailPage = () => {
   const [commentInput, setCommentInput] = useState('');
   const [isFollowing, setIsFollowing] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editContent, setEditContent] = useState('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
   const menuRef = useRef(null);
 
   const handleClose = () => {
@@ -138,10 +141,50 @@ const PostDetailPage = () => {
     }
   };
 
-  const handleCopyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
-    toast.success('Post link copied to clipboard!');
+  const handleSharePost = async () => {
     setShowMenu(false);
+    const postUrl = window.location.href;
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `${authorName} on GymSync`,
+          text: (post?.content || 'Check out this post on GymSync!').slice(0, 140),
+          url: postUrl,
+        });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    navigator.clipboard.writeText(postUrl);
+    toast.success('Public post link copied! Share it anywhere.');
+  };
+
+  const handleSaveEdit = async () => {
+    if (!post?._id && !post?.id) return;
+    setIsSavingEdit(true);
+    try {
+      const updated = await postService.updatePost(post._id || post.id, { content: editContent });
+      setPost(prev => ({ ...prev, ...(updated || {}), content: editContent }));
+      setIsEditing(false);
+      toast.success('Post updated');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update post');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleDeletePost = async () => {
+    setShowMenu(false);
+    if (!post?._id && !post?.id) return;
+    try {
+      await postService.deletePost(post._id || post.id);
+      toast.success('Post deleted');
+      handleClose();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to delete post');
+    }
   };
 
   const handleToggleFollow = async () => {
@@ -323,7 +366,7 @@ const PostDetailPage = () => {
                     >
                       <button
                         type="button"
-                        onClick={handleCopyLink}
+                        onClick={handleSharePost}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
@@ -340,8 +383,60 @@ const PostDetailPage = () => {
                           textAlign: 'left'
                         }}
                       >
-                        <Copy size={15} color="var(--primary-accent)" /> Copy Link
+                        <Share2 size={15} color="#3b82f6" /> Share Post
                       </button>
+
+                      {(isAuthor || isAdmin) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditContent(post?.content || '');
+                            setIsEditing(true);
+                            setShowMenu(false);
+                          }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            width: '100%',
+                            padding: '8px 12px',
+                            background: 'none',
+                            border: 'none',
+                            borderRadius: '8px',
+                            color: 'var(--text-primary)',
+                            fontSize: '0.88rem',
+                            fontWeight: 500,
+                            cursor: 'pointer',
+                            textAlign: 'left'
+                          }}
+                        >
+                          <Pencil size={15} color="#38bdf8" /> Edit Post
+                        </button>
+                      )}
+
+                      {(isAuthor || isAdmin) && (
+                        <button
+                          type="button"
+                          onClick={handleDeletePost}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            width: '100%',
+                            padding: '8px 12px',
+                            background: 'none',
+                            border: 'none',
+                            borderRadius: '8px',
+                            color: '#ef4444',
+                            fontSize: '0.88rem',
+                            fontWeight: 500,
+                            cursor: 'pointer',
+                            textAlign: 'left'
+                          }}
+                        >
+                          <Trash2 size={15} /> Delete Post
+                        </button>
+                      )}
 
                       {!isGuest && !isAuthor && (
                         <button
@@ -373,9 +468,64 @@ const PostDetailPage = () => {
             </div>
 
             {/* Post Text Content */}
-            <div className="post-detail-content">
-              {post.content}
-            </div>
+            {isEditing ? (
+              <div style={{ marginBottom: '14px' }}>
+                <textarea
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  rows={4}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--card-border)',
+                    background: 'var(--bg-secondary, rgba(255,255,255,0.04))',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.95rem',
+                    marginBottom: '10px',
+                    resize: 'vertical'
+                  }}
+                />
+                <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    disabled={isSavingEdit}
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--card-border)',
+                      background: 'transparent',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveEdit}
+                    disabled={isSavingEdit || !editContent.trim()}
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: 'var(--primary-accent, #3b82f6)',
+                      color: '#fff',
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {isSavingEdit ? 'Saving...' : 'Save'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="post-detail-content">
+                {post.content}
+              </div>
+            )}
 
             {/* Media Player / Image */}
             {post.mediaUrl && (

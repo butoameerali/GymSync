@@ -339,7 +339,9 @@ const GymOwnerDashboard = () => {
 
   const fetchGymMembers = async (gymName) => {
     try {
-      const res = await fetch(`/api/users/gym-members/${encodeURIComponent(gymName)}`);
+      const res = await fetch(`/api/users/gym-members/${encodeURIComponent(gymName)}`, {
+        headers: { 'Authorization': `Bearer ${localStorage.getItem('gymsync_token') || ''}` }
+      });
       if (res.ok) {
         const memberList = await res.json();
         setMembers(Array.isArray(memberList) ? memberList : []);

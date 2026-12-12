@@ -278,7 +278,8 @@ export const getUserByName = async (req, res) => {
       followers: Array.isArray(userObj.followers) ? userObj.followers : [],
       following: Array.isArray(userObj.following) ? userObj.following : [],
       exerciseHistory: [],
-      privacySettings: privacy
+      privacySettings: privacy,
+      cardSettings: userObj.cardSettings || {}
     };
 
     if (privacy.showGymMembership) {
@@ -357,6 +358,57 @@ export const updatePrivacySettingsController = async (req, res) => {
   } catch (error) {
     console.error('updatePrivacySettingsController error:', error);
     return res.status(500).json({ message: 'Failed to save privacy settings' });
+  }
+};
+
+// @desc    Update user profile card design & visibility settings
+// @route   PUT /api/users/card-settings
+// @access  Private
+export const updateCardSettingsController = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (!user.cardSettings) user.cardSettings = {};
+
+    const allowedColors = ['gold', 'obsidian', 'emerald', 'crimson', 'platinum', 'royal', 'cyber', 'rose'];
+    const allowedDesigns = ['metallic', 'glass', 'carbon', 'neon'];
+    const boolKeys = [
+      'showPowerRank',
+      'showStreak',
+      'showWorkouts',
+      'showXp',
+      'showPhysicalSpecs',
+      'showSocialCounts',
+      'showMotto',
+      'showPhotoRankBadge'
+    ];
+
+    if (typeof req.body?.color === 'string' && allowedColors.includes(req.body.color)) {
+      user.cardSettings.color = req.body.color;
+    }
+    if (typeof req.body?.design === 'string' && allowedDesigns.includes(req.body.design)) {
+      user.cardSettings.design = req.body.design;
+    }
+    if (typeof req.body?.motto === 'string') {
+      user.cardSettings.motto = req.body.motto.trim().slice(0, 60) || 'TRAIN HARD. GROW STRONGER.';
+    }
+    boolKeys.forEach((key) => {
+      if (typeof req.body?.[key] === 'boolean') {
+        user.cardSettings[key] = req.body[key];
+      }
+    });
+
+    await user.save();
+    return res.json({
+      message: 'Card settings saved',
+      cardSettings: user.cardSettings
+    });
+  } catch (error) {
+    console.error('updateCardSettingsController error:', error);
+    return res.status(500).json({ message: 'Failed to save card settings' });
   }
 };
 

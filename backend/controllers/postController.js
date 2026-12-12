@@ -13,9 +13,16 @@ import {
   editPostReply,
   deletePostReply,
   reportPostService,
-  removePost
+  removePost,
+  updatePostById
 } from '../services/supabaseService.js';
 import { uploadToSupabaseStorage } from '../config/supabase.js';
+
+const stripEventTrigger = (text = '') =>
+  String(text || '')
+    .replace(/(^|\s)@event\b/gi, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -96,7 +103,19 @@ export const getPostById = async (req, res) => {
 // @route   POST /api/posts
 // @access  Private
 export const createPost = async (req, res) => {
-  const { content, gymId, gymName, postType, title, tags, locationTag } = req.body;
+  const {
+    content,
+    gymId,
+    gymName,
+    postType,
+    title,
+    tags,
+    locationTag,
+    eventStart,
+    eventEnd,
+    eventLocation,
+    eventStatus
+  } = req.body;
   let mediaUrl = '';
   
   if (req.file) {
@@ -130,7 +149,12 @@ export const createPost = async (req, res) => {
   }
 
   try {
-    if (!content?.trim() && !mediaUrl && !title?.trim()) {
+    const rawContent = content?.trim() || '';
+    const isEventMention = /(^|\s)@event\b/i.test(rawContent);
+    const resolvedPostType = (isEventMention || postType === 'event') ? 'event' : (postType || 'announcement');
+    const contentText = stripEventTrigger(rawContent);
+
+    if (!contentText && !mediaUrl && !title?.trim() && !(resolvedPostType === 'event' && eventLocation?.trim())) {
       return res.status(400).json({ message: 'Add text, title, or media before publishing.' });
     }
 
@@ -154,8 +178,7 @@ export const createPost = async (req, res) => {
       }
     }
 
-    // Extract #hashtags from post content automatically
-    const contentText = content?.trim() || '';
+    // Extract #hashtags from cleaned post content automatically
     const inlineHashtags = contentText.match(/#[a-zA-Z0-9_]+/g) || [];
     inlineHashtags.forEach((rawTag) => {
       const cleanTag = rawTag.slice(1);
@@ -163,10 +186,6 @@ export const createPost = async (req, res) => {
         parsedTags.push(cleanTag);
       }
     });
-
-    // Detect @event mention to classify as an event post
-    const isEventMention = /(^|\s)@event\b/i.test(contentText);
-    const resolvedPostType = isEventMention ? 'event' : (postType || 'announcement');
 
     const createdPost = await insertPost({
       authorId,
@@ -180,7 +199,11 @@ export const createPost = async (req, res) => {
       gymId: gymId || null,
       gymName: gymName || '',
       isGymPost: Boolean(gymId),
-      postType: resolvedPostType
+      postType: resolvedPostType,
+      eventStart: resolvedPostType === 'event' ? (eventStart || null) : null,
+      eventEnd: resolvedPostType === 'event' ? (eventEnd || null) : null,
+      eventLocation: resolvedPostType === 'event' ? (eventLocation?.trim() || '') : '',
+      eventStatus: resolvedPostType === 'event' && eventStatus === 'ended' ? 'ended' : 'active'
     });
 
     res.status(201).json(createdPost);
@@ -347,6 +370,42 @@ export const deletePost = async (req, res) => {
     }
     console.error('deletePost error:', error);
     res.status(500).json({ message: 'Failed to delete post' });
+  }
+};
+
+// @desc    Update a post or event (edit details, start/end times, location, or mark ended)
+// @route   PUT /api/posts/:id
+// @access  Private
+export const updatePost = async (req, res) => {
+  try {
+    const isModerator = ['Admin', 'SuperAdmin', 'ComplaintModerator'].includes(req.user.role);
+    const { content, eventStart, eventEnd, eventLocation, eventStatus, postType } = req.body;
+
+    const updates = {};
+    if (typeof content === 'string') {
+      updates.content = stripEventTrigger(content);
+      const inlineHashtags = updates.content.match(/#[a-zA-Z0-9_]+/g) || [];
+      if (inlineHashtags.length > 0) {
+        updates.tags = Array.from(new Set(inlineHashtags.map(t => t.slice(1))));
+      }
+    }
+    if (typeof postType === 'string') updates.postType = postType;
+    if (eventStart !== undefined) updates.eventStart = eventStart;
+    if (eventEnd !== undefined) updates.eventEnd = eventEnd;
+    if (eventLocation !== undefined) updates.eventLocation = eventLocation;
+    if (eventStatus !== undefined) updates.eventStatus = eventStatus;
+
+    const updated = await updatePostById(req.params.id, updates, req.user.name, isModerator);
+    if (!updated) {
+      return res.status(404).json({ message: 'Post not found' });
+    }
+    res.json(updated);
+  } catch (error) {
+    if (error.message === 'Unauthorized') {
+      return res.status(403).json({ message: 'You can only edit your own posts.' });
+    }
+    console.error('updatePost error:', error);
+    res.status(500).json({ message: 'Failed to update post' });
   }
 };
 

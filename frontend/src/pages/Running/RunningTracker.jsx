@@ -29,6 +29,16 @@ const RunningTracker = () => {
     return R * c; 
   };
 
+  const getUserWeightKg = () => {
+    try {
+      const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
+      const w = Number(userInfo?.bioData?.weight);
+      return w > 25 ? w : 70;
+    } catch {
+      return 70;
+    }
+  };
+
   const startTracking = () => {
     if (!navigator.geolocation) {
       setStatus('Geolocation is not supported by your browser');
@@ -36,12 +46,14 @@ const RunningTracker = () => {
     }
 
     setStatus('Locating GPS...');
+    setDistance(0);
+    setTime(0);
+    setCalories(0);
+    lastPosRef.current = null;
     
     // Start Time
     timerRef.current = setInterval(() => {
       setTime(prev => prev + 1);
-      // Rough calorie calculation: ~10 calories per minute of running
-      setCalories(prev => prev + (10 / 60)); 
     }, 1000);
 
     // Watch Position
@@ -58,9 +70,12 @@ const RunningTracker = () => {
             lastPosRef.current.lat, lastPosRef.current.lon,
             currentPos.lat, currentPos.lon
           );
-          // Only add distance if user moved more than 2 meters to avoid GPS noise
-          if (dist > 2) {
+          // Only add distance & calories if user actually moved (> 3m to avoid GPS drift)
+          if (dist > 3 && dist < 80) {
+            const weightKg = getUserWeightKg();
+            const addedKcal = weightKg * (dist / 1000) * 1.036;
             setDistance(prev => prev + dist);
+            setCalories(prev => prev + addedKcal);
           }
         }
         lastPosRef.current = currentPos;

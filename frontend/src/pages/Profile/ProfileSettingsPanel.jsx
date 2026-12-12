@@ -21,10 +21,13 @@ import {
   ShieldCheck,
   Smartphone,
   LogOut,
-  RefreshCw
+  RefreshCw,
+  Palette,
+  Camera
 } from 'lucide-react';
 import { can } from '../../config/permissions';
 import { getAuthHeaders } from '../../utils/roleUtils';
+import CardDesignSettings from './CardDesignSettings';
 
 const FITNESS_GOALS = [
   'Muscle Hypertrophy & Strength',
@@ -120,8 +123,14 @@ const ProfileSettingsPanel = ({
   const [formName, setFormName] = useState(userName || '');
   const [formCity, setFormCity] = useState(userData?.city || '');
   const [formCountry, setFormCountry] = useState(userData?.country || '');
-  const [formGoal, setFormGoal] = useState(userData?.fitnessGoal || bio?.fitnessGoals || '');
+  const [formGoal, setFormGoal] = useState(userData?.fitnessGoal || bio?.fitnessGoals || bio?.mainGoalArea || '');
   const [formBio, setFormBio] = useState(userData?.bio || '');
+  const [formHeight, setFormHeight] = useState(bio?.height ? String(bio.height) : '');
+  const [formWeight, setFormWeight] = useState(bio?.weight ? String(bio.weight) : '');
+  const [formAge, setFormAge] = useState(bio?.age ? String(bio.age) : '');
+  const [formGender, setFormGender] = useState(bio?.gender || 'Male');
+  const [avatarPreview, setAvatarPreview] = useState(profilePic || userData?.profilePic || '');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDetectingLocation, setIsDetectingLocation] = useState(false);
   const [showNameSudoModal, setShowNameSudoModal] = useState(false);
@@ -250,8 +259,60 @@ const ProfileSettingsPanel = ({
       if (userData.country !== undefined) setFormCountry(userData.country || '');
       if (userData.fitnessGoal !== undefined) setFormGoal(userData.fitnessGoal || '');
       if (userData.bio !== undefined) setFormBio(userData.bio || '');
+      if (userData.profilePic) setAvatarPreview(userData.profilePic);
     }
-  }, [userName, userData]);
+    const b = userData?.bioData || bio;
+    if (b) {
+      if (b.height) setFormHeight(String(b.height));
+      if (b.weight) setFormWeight(String(b.weight));
+      if (b.age) setFormAge(String(b.age));
+      if (b.gender) setFormGender(b.gender);
+      if (!userData?.fitnessGoal && (b.mainGoalArea || b.fitnessGoals)) {
+        setFormGoal(b.mainGoalArea || b.fitnessGoals);
+      }
+    }
+    if (profilePic) setAvatarPreview(profilePic);
+  }, [userName, userData, bio, profilePic]);
+
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Image must be under 5MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = reader.result;
+      setAvatarPreview(dataUrl);
+      setUploadingAvatar(true);
+      try {
+        const token = localStorage.getItem('gymsync_token') || '';
+        const res = await fetch('/api/users/profile-pic', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ profilePic: dataUrl, userName }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.message || 'Failed to update photo');
+        const updatedPic = data.profilePic || data.url || dataUrl;
+        setAvatarPreview(updatedPic);
+        const userKey = (userName || 'Member').replace(/\s+/g, '_');
+        localStorage.setItem(`gymsync_${userKey}_pic`, updatedPic);
+        if (onProfileUpdate) onProfileUpdate({ profilePic: updatedPic });
+        window.dispatchEvent(new Event('gymsync_user_updated'));
+        toast.success('Profile photo updated!');
+      } catch (err) {
+        toast.error(err.message || 'Failed to upload photo');
+      } finally {
+        setUploadingAvatar(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   const fallbackIpDetect = async () => {
     try {
@@ -335,13 +396,38 @@ const ProfileSettingsPanel = ({
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Failed to update profile settings');
 
+      // Also sync Physical Bio fields for Trainees
+      let updatedBioData = userData?.bioData || bio || {};
+      if (isTrainee && (formHeight || formWeight || formAge || formGender || formGoal)) {
+        const bioPayload = {
+          ...updatedBioData,
+          ...(formHeight ? { height: Number(formHeight) } : {}),
+          ...(formWeight ? { weight: Number(formWeight) } : {}),
+          ...(formAge ? { age: Number(formAge) } : {}),
+          ...(formGender ? { gender: formGender } : {}),
+          ...(formGoal ? { mainGoalArea: formGoal.trim(), fitnessGoals: formGoal.trim() } : {}),
+        };
+        const bioRes = await fetch('/api/users/bio', {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify(bioPayload)
+        });
+        if (bioRes.ok) {
+          const bioJson = await bioRes.json().catch(() => ({}));
+          updatedBioData = bioJson.bioData || bioPayload;
+        }
+      }
+
       toast.success('Account profile updated successfully!');
       setIsEditingProfile(false);
       setShowNameSudoModal(false);
       setSudoPassword('');
 
       if (onProfileUpdate && data.user) {
-        onProfileUpdate(data.user);
+        onProfileUpdate({ ...data.user, bioData: updatedBioData });
       } else if (data.user?.name && data.user.name !== userName) {
         localStorage.setItem('gymsync_user_name', data.user.name);
         window.dispatchEvent(new Event('gymsync_user_updated'));
@@ -393,6 +479,12 @@ const ProfileSettingsPanel = ({
             <User size={18} /> General Account
           </button>
           <button
+            className={`fb-settings-nav-btn ${activeSettingSection === 'card' ? 'active' : ''}`}
+            onClick={() => setActiveSettingSection('card')}
+          >
+            <Palette size={18} /> Card Design
+          </button>
+          <button
             className={`fb-settings-nav-btn ${activeSettingSection === 'security' ? 'active' : ''}`}
             onClick={() => setActiveSettingSection('security')}
           >
@@ -415,11 +507,29 @@ const ProfileSettingsPanel = ({
 
       {/* Right Settings Content Card */}
       <div className="glass-panel fb-settings-card">
+        {activeSettingSection === 'card' && (
+          <CardDesignSettings
+            userName={userName}
+            userRole={userRole}
+            bio={bio}
+            profilePic={profilePic}
+            userData={userData}
+            stats={stats}
+            onProfileUpdate={onProfileUpdate}
+            toast={toast}
+          />
+        )}
+
         {activeSettingSection === 'general' && (
           <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '10px' }}>
-              <h3 className="section-title" style={{ margin: 0 }}><User size={20} /> General Account Settings</h3>
-              {!isEditingProfile ? (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
+              <div>
+                <h3 className="section-title" style={{ margin: 0, color: 'var(--text-primary)' }}><User size={20} /> General Account Settings</h3>
+                <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                  Manage your public profile, personal stats, and account details
+                </p>
+              </div>
+              {!isEditingProfile && (
                 <button
                   type="button"
                   className="btn btn-outline btn-sm"
@@ -428,56 +538,90 @@ const ProfileSettingsPanel = ({
                 >
                   <Edit3 size={15} /> Edit Profile
                 </button>
-              ) : (
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    onClick={() => {
-                      setFormName(userName);
-                      setFormCity(userData?.city || '');
-                      setFormCountry(userData?.country || '');
-                      setFormGoal(userData?.fitnessGoal || '');
-                      setFormBio(userData?.bio || '');
-                      setIsEditingProfile(false);
-                    }}
-                    disabled={isSaving}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={handleSaveProfile}
-                    disabled={isSaving}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                  >
-                    <Save size={15} /> {isSaving ? 'Saving...' : 'Save Changes'}
-                  </button>
-                </div>
               )}
             </div>
 
+            {/* Profile Photo / Avatar Card */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '16px',
+                padding: '16px',
+                borderRadius: '14px',
+                border: '1px solid var(--card-border)',
+                background: 'var(--card-bg)',
+                marginBottom: '16px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div
+                style={{
+                  width: '68px',
+                  height: '68px',
+                  borderRadius: '50%',
+                  overflow: 'hidden',
+                  background: 'rgba(37, 99, 235, 0.1)',
+                  border: '2px solid rgba(37, 99, 235, 0.25)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                {avatarPreview ? (
+                  <img
+                    src={avatarPreview}
+                    alt={userName}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  <User size={28} color="var(--primary-accent)" />
+                )}
+              </div>
+              <div style={{ flex: 1, minWidth: '180px' }}>
+                <div style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text-primary)' }}>
+                  {userName}
+                </div>
+                <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  JPG or PNG, max 5MB
+                </div>
+              </div>
+              <label
+                className="btn btn-primary btn-sm"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: uploadingAvatar ? 'wait' : 'pointer', margin: 0 }}
+              >
+                <Camera size={14} /> {uploadingAvatar ? 'Uploading...' : 'Change Photo'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleAvatarChange}
+                  disabled={uploadingAvatar}
+                  style={{ display: 'none' }}
+                />
+              </label>
+            </div>
+
             {isEditingProfile ? (
-              <form onSubmit={handleSaveProfile} style={{ display: 'grid', gap: '16px' }}>
-                <div style={{ background: 'var(--card-bg)', padding: '16px', borderRadius: '10px' }}>
-                  <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+              <form onSubmit={handleSaveProfile} style={{ display: 'grid', gap: '14px' }}>
+                <div className="settings-card" style={{ padding: '16px' }}>
+                  <label className="settings-label" style={{ display: 'block', marginBottom: '6px' }}>
                     Full Name / Member Handle * (Requires password verification to change)
                   </label>
                   <input
                     type="text"
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
-                    className="input-field"
+                    className="settings-input"
                     placeholder="Your Full Name"
                     required
                   />
                 </div>
 
                 {/* Location with Auto-Detect */}
-                <div style={{ background: 'var(--card-bg)', padding: '16px', borderRadius: '10px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0 }}>
+                <div className="settings-card" style={{ padding: '16px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+                    <label className="settings-label" style={{ margin: 0 }}>
                       Location (City &amp; Country)
                     </label>
                     <button
@@ -490,36 +634,89 @@ const ProfileSettingsPanel = ({
                       <Compass size={13} /> {isDetectingLocation ? 'Detecting...' : 'Auto-Detect Location'}
                     </button>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                  <div className="settings-form-grid">
                     <input
                       type="text"
                       value={formCity}
                       onChange={(e) => setFormCity(e.target.value)}
-                      className="input-field"
+                      className="settings-input"
                       placeholder="City (e.g. London)"
                     />
                     <input
                       type="text"
                       value={formCountry}
                       onChange={(e) => setFormCountry(e.target.value)}
-                      className="input-field"
+                      className="settings-input"
                       placeholder="Country (e.g. United Kingdom)"
                     />
                   </div>
                 </div>
 
-                {/* Trainee-Only Fitness Goals & Bio (Applicable strictly for Trainees) */}
+                {/* Trainee-Only Physical Bio, Fitness Goals & Bio Summary */}
                 {isTrainee && (
                   <>
-                    <div style={{ background: 'var(--card-bg)', padding: '16px', borderRadius: '10px' }}>
-                      <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                    <div className="settings-card" style={{ padding: '16px' }}>
+                      <div className="settings-label" style={{ marginBottom: '10px' }}>Physical Bio</div>
+                      <div className="settings-form-grid">
+                        <div className="settings-field">
+                          <label className="settings-label">Height (cm)</label>
+                          <input
+                            type="number"
+                            min="100"
+                            max="250"
+                            value={formHeight}
+                            onChange={(e) => setFormHeight(e.target.value)}
+                            className="settings-input"
+                            placeholder="175"
+                          />
+                        </div>
+                        <div className="settings-field">
+                          <label className="settings-label">Weight (kg)</label>
+                          <input
+                            type="number"
+                            min="25"
+                            max="300"
+                            value={formWeight}
+                            onChange={(e) => setFormWeight(e.target.value)}
+                            className="settings-input"
+                            placeholder="75"
+                          />
+                        </div>
+                        <div className="settings-field">
+                          <label className="settings-label">Age</label>
+                          <input
+                            type="number"
+                            min="10"
+                            max="100"
+                            value={formAge}
+                            onChange={(e) => setFormAge(e.target.value)}
+                            className="settings-input"
+                            placeholder="24"
+                          />
+                        </div>
+                        <div className="settings-field">
+                          <label className="settings-label">Gender</label>
+                          <select
+                            value={formGender}
+                            onChange={(e) => setFormGender(e.target.value)}
+                            className="settings-input"
+                          >
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="settings-card" style={{ padding: '16px' }}>
+                      <label className="settings-label" style={{ display: 'block', marginBottom: '6px' }}>
                         Primary Fitness Goal
                       </label>
                       <select
                         value={formGoal}
                         onChange={(e) => setFormGoal(e.target.value)}
-                        className="input-field"
-                        style={{ background: 'var(--input-bg, #1e293b)', color: '#fff' }}
+                        className="settings-input"
                       >
                         <option value="">-- Select Goal --</option>
                         {FITNESS_GOALS.map((g) => (
@@ -528,14 +725,14 @@ const ProfileSettingsPanel = ({
                       </select>
                     </div>
 
-                    <div style={{ background: 'var(--card-bg)', padding: '16px', borderRadius: '10px' }}>
-                      <label style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
+                    <div className="settings-card" style={{ padding: '16px' }}>
+                      <label className="settings-label" style={{ display: 'block', marginBottom: '6px' }}>
                         About / Bio Summary
                       </label>
                       <textarea
                         value={formBio}
                         onChange={(e) => setFormBio(e.target.value)}
-                        className="input-field"
+                        className="settings-input"
                         rows={3}
                         placeholder="Tell other athletes about your fitness journey, achievements, or favorite lifts..."
                       />
@@ -543,11 +740,18 @@ const ProfileSettingsPanel = ({
                   </>
                 )}
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
                   <button
                     type="button"
                     className="btn btn-outline"
-                    onClick={() => setIsEditingProfile(false)}
+                    onClick={() => {
+                      setFormName(userName);
+                      setFormCity(userData?.city || '');
+                      setFormCountry(userData?.country || '');
+                      setFormGoal(userData?.fitnessGoal || bio?.mainGoalArea || bio?.fitnessGoals || '');
+                      setFormBio(userData?.bio || '');
+                      setIsEditingProfile(false);
+                    }}
                     disabled={isSaving}
                   >
                     Cancel
@@ -563,26 +767,29 @@ const ProfileSettingsPanel = ({
                 </div>
               </form>
             ) : (
-              <div style={{ display: 'grid', gap: '14px' }}>
+              <div style={{ display: 'grid', gap: '12px' }}>
                 {/* Full Name Card */}
-                <div style={{ background: 'var(--card-bg)', padding: '16px', borderRadius: '10px' }}>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Full Name</div>
-                  <div style={{ fontWeight: 600, fontSize: '1.05rem', marginTop: '4px', color: '#fff' }}>{userName}</div>
+                <div className="settings-card" style={{ padding: '16px' }}>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Full Name</div>
+                  <div style={{ fontWeight: 700, fontSize: '1.02rem', marginTop: '4px', color: 'var(--text-primary)' }}>{userName}</div>
                 </div>
 
-                {/* Google Gmail Address Card with Edit / 2MFA Verify */}
-                <div style={{ background: 'var(--card-bg)', padding: '16px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                {/* Email Address Card with Edit / OTP Verify */}
+                <div className="settings-card" style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                   <div>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Google Gmail Address</div>
-                    <div style={{ fontWeight: 600, fontSize: '1.05rem', marginTop: '4px', color: '#fff' }}>{userData?.email || 'Not connected'}</div>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Email Address</div>
+                    <div style={{ fontWeight: 700, fontSize: '1.02rem', marginTop: '4px', color: 'var(--text-primary)' }}>
+                      {userData?.email || 'Not connected'}
+                    </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     {userData?.isGoogleApproved || userData?.isEmailVerified ? (
-                      <span style={{ color: '#10b981', fontWeight: 600, background: 'rgba(16, 185, 129, 0.15)', padding: '6px 12px', borderRadius: '8px', fontSize: '0.85rem' }}>
-                        ✅ Verified
+                      <span style={{ color: '#10b981', fontWeight: 600, background: 'rgba(16, 185, 129, 0.14)', padding: '6px 12px', borderRadius: '8px', fontSize: '0.82rem' }}>
+                        Verified
                       </span>
                     ) : null}
                     <button
+                      type="button"
                       className="btn btn-outline btn-sm"
                       onClick={() => {
                         setVerifyEmailInput(userData?.email || '');
@@ -596,10 +803,10 @@ const ProfileSettingsPanel = ({
                 </div>
 
                 {/* Location Card with Auto-Detect */}
-                <div style={{ background: 'var(--card-bg)', padding: '16px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                <div className="settings-card" style={{ padding: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
                   <div>
-                    <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Location</div>
-                    <div style={{ fontWeight: 600, fontSize: '1.02rem', marginTop: '4px', color: '#fff' }}>
+                    <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Location</div>
+                    <div style={{ fontWeight: 700, fontSize: '1.02rem', marginTop: '4px', color: 'var(--text-primary)' }}>
                       {formCity || formCountry ? `${formCity}${formCity && formCountry ? ', ' : ''}${formCountry}` : (userData?.location || 'Not configured')}
                     </div>
                   </div>
@@ -615,24 +822,44 @@ const ProfileSettingsPanel = ({
                   </button>
                 </div>
 
-                {/* Trainee-Only Info: Goals and Bio (Applicable strictly for Trainees) */}
+                {/* Trainee-Only Info: Physical Bio, Goals and Bio */}
                 {isTrainee && (
                   <>
-                    <div style={{ background: 'var(--card-bg)', padding: '16px', borderRadius: '10px' }}>
-                      <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Primary Fitness Goal</div>
-                      <div style={{ fontWeight: 600, fontSize: '1.02rem', marginTop: '4px', color: formGoal ? '#10b981' : 'var(--text-secondary)' }}>
+                    <div className="settings-card" style={{ padding: '16px' }}>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginBottom: '10px' }}>Physical Bio</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '10px' }}>
+                        <div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Height</div>
+                          <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>{formHeight ? `${formHeight} cm` : '—'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Weight</div>
+                          <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>{formWeight ? `${formWeight} kg` : '—'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Age</div>
+                          <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>{formAge ? `${formAge} yrs` : '—'}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Gender</div>
+                          <div style={{ fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>{formGender || '—'}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="settings-card" style={{ padding: '16px' }}>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Primary Fitness Goal</div>
+                      <div style={{ fontWeight: 700, fontSize: '1.02rem', marginTop: '4px', color: formGoal ? '#10b981' : 'var(--text-secondary)' }}>
                         {formGoal || 'General Fitness'}
                       </div>
                     </div>
 
-                    {formBio && (
-                      <div style={{ background: 'var(--card-bg)', padding: '16px', borderRadius: '10px' }}>
-                        <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>Bio / Summary</div>
-                        <div style={{ fontWeight: 400, fontSize: '0.95rem', marginTop: '4px', lineHeight: 1.6, color: 'var(--text-secondary)' }}>
-                          {formBio}
-                        </div>
+                    <div className="settings-card" style={{ padding: '16px' }}>
+                      <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>Bio / Summary</div>
+                      <div style={{ fontWeight: 400, fontSize: '0.94rem', marginTop: '4px', lineHeight: 1.6, color: formBio ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                        {formBio || 'No bio added yet. Click Edit Profile to tell other athletes about your journey.'}
                       </div>
-                    )}
+                    </div>
                   </>
                 )}
               </div>
@@ -649,7 +876,7 @@ const ProfileSettingsPanel = ({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                       <Key size={20} color="var(--primary-accent)" />
-                      <h3 style={{ margin: 0, color: '#fff', fontSize: '1.1rem' }}>2MFA Password Verification</h3>
+                      <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '1.1rem' }}>2MFA Password Verification</h3>
                     </div>
                     <button onClick={() => setShowNameSudoModal(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>
                       <X size={18} />
@@ -710,7 +937,7 @@ const ProfileSettingsPanel = ({
                   </div>
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <h4 style={{ margin: 0, fontSize: '1.1rem', color: '#fff', fontWeight: 600 }}>Two-Factor Authentication (2FA)</h4>
+                      <h4 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--text-primary)', fontWeight: 600 }}>Two-Factor Authentication (2FA)</h4>
                       <span style={{
                         background: twoFactorEnabled ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.2)',
                         color: twoFactorEnabled ? '#10b981' : '#94a3b8',
@@ -943,7 +1170,7 @@ const ProfileSettingsPanel = ({
                         <Smartphone size={20} color={s.isCurrent ? '#3b82f6' : '#94a3b8'} />
                         <div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                            <span style={{ fontWeight: 600, fontSize: '0.9rem', color: '#fff' }}>
+                            <span style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>
                               {s.deviceInfo || 'Web Browser'}
                             </span>
                             {s.isCurrent && (

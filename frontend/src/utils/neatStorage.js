@@ -2,6 +2,49 @@
 
 const NEAT_ENABLED_KEY = 'gymsync_neat_enabled';
 const CLOUD_BACKUP_KEY = 'gymsync_cloud_backup';
+const NEAT_CHECKPOINT_KEY = 'gymsync_neat_checkpoint_config';
+
+const DEFAULT_CHECKPOINT_CONFIG = {
+  mode: 'distance', // 'distance' | 'time'
+  value: 500,       // default: 500 meters
+  unit: 'm',        // 'm' | 'km' | 'sec' | 'min'
+};
+
+export const getNeatCheckpointConfig = () => {
+  try {
+    const raw = localStorage.getItem(NEAT_CHECKPOINT_KEY);
+    if (!raw) return { ...DEFAULT_CHECKPOINT_CONFIG };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_CHECKPOINT_CONFIG };
+    const mode = parsed.mode === 'time' ? 'time' : 'distance';
+    const unit = mode === 'time'
+      ? (parsed.unit === 'min' ? 'min' : 'sec')
+      : (parsed.unit === 'km' ? 'km' : 'm');
+    const value = Math.max(1, Number(parsed.value) || (mode === 'time' ? 60 : 500));
+    return { mode, value, unit };
+  } catch {
+    return { ...DEFAULT_CHECKPOINT_CONFIG };
+  }
+};
+
+export const setNeatCheckpointConfig = (config) => {
+  const mode = config?.mode === 'time' ? 'time' : 'distance';
+  const unit = mode === 'time'
+    ? (config?.unit === 'min' ? 'min' : 'sec')
+    : (config?.unit === 'km' ? 'km' : 'm');
+  const value = Math.max(1, Number(config?.value) || (mode === 'time' ? 60 : 500));
+  const next = { mode, value, unit };
+  localStorage.setItem(NEAT_CHECKPOINT_KEY, JSON.stringify(next));
+  window.dispatchEvent(new Event('gymsync-neat-updated'));
+  return next;
+};
+
+export const getCheckpointThreshold = (config = getNeatCheckpointConfig()) => {
+  if (config.mode === 'time') {
+    return config.unit === 'min' ? config.value * 60 : config.value;
+  }
+  return config.unit === 'km' ? config.value * 1000 : config.value;
+};
 
 const getUserKey = () => {
   const name = localStorage.getItem('gymsync_user_name') || 'Guest_User';
@@ -10,7 +53,7 @@ const getUserKey = () => {
 
 const getRecordsStorageKey = () => `gymsync_neat_records_${getUserKey()}`;
 
-export const getTodayDateKey = () => new Date().toISOString().split('T')[0];
+export const getTodayDateKey = () => new Date().toLocaleDateString('en-CA');
 
 export const isNeatEnabled = () => {
   return localStorage.getItem(NEAT_ENABLED_KEY) === 'true';
@@ -26,7 +69,7 @@ export const isCloudBackupEnabled = () => {
   const token = localStorage.getItem('gymsync_token');
   if (!token || role === 'guest') return false;
   const saved = localStorage.getItem(CLOUD_BACKUP_KEY);
-  return saved === null ? true : saved === 'true';
+  return saved === 'true';
 };
 
 export const setCloudBackupEnabled = (enabled) => {
@@ -71,6 +114,8 @@ export const saveNeatSession = ({
   durationSeconds = 0,
   caloriesBurned = 0,
   routePoints = [],
+  checkpoints = [],
+  checkpointConfig = null,
   startedAt,
   endedAt,
 }) => {
@@ -93,6 +138,8 @@ export const saveNeatSession = ({
     durationSeconds: Math.round(durationSeconds),
     caloriesBurned: Math.round(caloriesBurned),
     routePoints: Array.isArray(routePoints) ? routePoints.slice(-150) : [],
+    checkpoints: Array.isArray(checkpoints) ? checkpoints.slice(-100) : [],
+    checkpointConfig: checkpointConfig || getNeatCheckpointConfig(),
     startedAt: startedAt || new Date().toISOString(),
     endedAt: endedAt || new Date().toISOString(),
   };

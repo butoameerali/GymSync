@@ -2,7 +2,46 @@ import ActivityLog from '../models/ActivityLog.js';
 import UserWorkoutProgram from '../models/UserWorkoutProgram.js';
 import UserDietPlan from '../models/UserDietPlan.js';
 import GoalGroup from '../models/GoalGroup.js';
+import WorkoutProgress from '../models/WorkoutProgress.js';
 import { computeTodaysEnergy } from '../services/nutrition/dailyEnergyAggregator.js';
+
+/**
+ * Updates the user's Fitness Day Streak on any fitness activity (NEAT, Run, or Workout)
+ * and awards points proportionally to calories burned (1 pt per 10 kcal burned).
+ */
+const awardActivityStreakAndPoints = async (userName, caloriesDelta = 0) => {
+  if (!userName) return;
+  try {
+    let prog = await WorkoutProgress.findOne({ userId: userName });
+    if (!prog) {
+      prog = new WorkoutProgress({ userId: userName, streak: 0, totalPoints: 0 });
+    }
+
+    const now = new Date();
+    const lastCompletion = prog.lastWorkoutCompletionTime ? new Date(prog.lastWorkoutCompletionTime) : null;
+    if (!lastCompletion) {
+      prog.streak = 1;
+    } else {
+      const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const startOfLast = new Date(lastCompletion.getFullYear(), lastCompletion.getMonth(), lastCompletion.getDate()).getTime();
+      const diffDays = Math.round((startOfToday - startOfLast) / (24 * 60 * 60 * 1000));
+      if (diffDays === 1) {
+        prog.streak = (prog.streak || 0) + 1;
+      } else if (diffDays > 1) {
+        prog.streak = 1;
+      }
+      // diffDays === 0: same day, keep existing streak
+    }
+
+    const cal = Math.max(0, Number(caloriesDelta) || 0);
+    const pointsDelta = cal >= 5 ? Math.max(1, Math.round(cal / 10)) : 0;
+    prog.totalPoints = (prog.totalPoints || 0) + pointsDelta;
+    prog.lastWorkoutCompletionTime = now;
+    await prog.save();
+  } catch (err) {
+    console.warn('awardActivityStreakAndPoints warning:', err.message);
+  }
+};
 
 export const syncActivity = async (req, res) => {
   try {
@@ -47,6 +86,10 @@ export const syncActivity = async (req, res) => {
     // Keep totalCaloriesBurned unified
     log.totalCaloriesBurned = (log.estimatedWalkingCalories || 0) + (log.workoutCalories || 0);
     await log.save();
+
+    if (safeSteps > 0 || safeDistance > 0 || safeMinutes > 0) {
+      await awardActivityStreakAndPoints(req.user.name, estimatedCaloriesDelta);
+    }
 
     return res.status(200).json(log);
   } catch (error) {
@@ -116,6 +159,7 @@ export const logWorkoutExercise = async (req, res) => {
     log.lastSyncedAt = new Date();
 
     await log.save();
+    await awardActivityStreakAndPoints(req.user.name, calculatedCalories);
     return res.status(201).json(log);
   } catch (error) {
     console.error('logWorkoutExercise error:', error);

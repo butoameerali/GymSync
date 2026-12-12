@@ -10,6 +10,7 @@ const SecurityPage = () => {
   const [toggling2FA, setToggling2FA] = useState(false);
 
   // Password change state
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -294,15 +295,36 @@ const SecurityPage = () => {
           padding: '24px',
           boxShadow: '0 10px 25px -5px rgba(0,0,0,0.3)'
         }}>
-          <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#f9fafb', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Key size={18} color="#eab308" />
-            Update Password
-          </h3>
-          <p style={{ color: '#9ca3af', fontSize: '0.85rem', marginBottom: '18px' }}>
-            Choose a strong passphrase with at least 6 characters including numbers and symbols.
-          </p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <div>
+              <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#f9fafb', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Key size={18} color="#eab308" />
+                Password &amp; Credentials
+              </h3>
+              <p style={{ color: '#9ca3af', fontSize: '0.85rem', margin: 0 }}>
+                Update your account password securely (minimum 6 characters).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPasswordForm((prev) => !prev)}
+              style={{
+                padding: '9px 16px',
+                borderRadius: '8px',
+                fontWeight: 600,
+                fontSize: '0.86rem',
+                border: '1px solid #374151',
+                background: showPasswordForm ? '#1f2937' : '#2563eb',
+                color: '#fff',
+                cursor: 'pointer'
+              }}
+            >
+              {showPasswordForm ? 'Cancel' : 'Change Password'}
+            </button>
+          </div>
 
-          <form onSubmit={handleChangePassword} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px', alignItems: 'flex-end' }}>
+          {showPasswordForm && (
+          <form onSubmit={handleChangePassword} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', alignItems: 'flex-end', marginTop: '18px', paddingTop: '18px', borderTop: '1px solid #1f2937' }}>
             <div>
               <label style={{ display: 'block', fontSize: '0.8rem', color: '#9ca3af', marginBottom: '6px' }}>Current Password</label>
               <input
@@ -387,6 +409,7 @@ const SecurityPage = () => {
               </button>
             </div>
           </form>
+          )}
         </div>
 
       </div>

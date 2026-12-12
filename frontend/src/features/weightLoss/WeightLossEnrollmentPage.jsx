@@ -60,6 +60,12 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
   };
 
   const fetchEligibility = async () => {
+    const token = localStorage.getItem('gymsync_token');
+    if (!token) {
+      setEligibility(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setErrorMsg('');
     try {

@@ -12,6 +12,12 @@ export default function WeightLossPage() {
   }, []);
 
   const checkActiveEnrollment = async () => {
+    const token = localStorage.getItem('gymsync_token');
+    if (!token) {
+      setActiveEnrollment(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const res = await weightLossService.getActiveEnrollment();

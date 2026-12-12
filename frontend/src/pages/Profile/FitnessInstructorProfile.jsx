@@ -11,6 +11,7 @@ import ImageCropper from '../../components/layout/ImageCropper';
 import PostList from '../../features/social/components/PostList';
 import ProfileVerifyEmailModal from './ProfileVerifyEmailModal';
 import { postService } from '../../services/postService';
+import { getStoredToken } from '../../services/api';
 import './FitnessInstructorProfile.css';
 
 const FitnessInstructorProfile = () => {
@@ -60,10 +61,13 @@ const FitnessInstructorProfile = () => {
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
 
-  const getHeaders = () => ({
-    'Content-Type': 'application/json',
-    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-  });
+  const getHeaders = () => {
+    const currentToken = getStoredToken();
+    return {
+      'Content-Type': 'application/json',
+      ...(currentToken ? { 'Authorization': `Bearer ${currentToken}` } : {})
+    };
+  };
 
   const loadData = async () => {
     try {

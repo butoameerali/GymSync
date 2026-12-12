@@ -6,6 +6,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { toast } from 'react-toastify';
 import './Profile.css';
 import { postService } from '../../services/postService';
+import { getStoredToken } from '../../services/api';
 
 import ProfileHeader from './ProfileHeader';
 import ProfileTimelineTab from './ProfileTimelineTab';
@@ -168,7 +169,7 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
   // Settings State
   const [hideHealthData, setHideHealthData] = useState(() => localStorage.getItem('gymsync_privacy_hideHealth') === 'true');
   const isAdminUser = ['SuperAdmin', 'Admin', 'ComplaintModerator'].includes(profileRole);
-  const authToken = localStorage.getItem('gymsync_token');
+  const authToken = getStoredToken();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -327,12 +328,28 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
 
   const onCropComplete = async (croppedDataUrl) => {
     if (!isOwnProfile) return;
+    const token = getStoredToken();
+    const isGuest = String(loggedInRole || '').toLowerCase() === 'guest' || activeUserName === 'Guest User';
+
+    if (!token) {
+      if (isGuest) {
+        setProfilePic(croppedDataUrl);
+        localStorage.setItem(`gymsync_${userKey}_pic`, croppedDataUrl);
+        setRawImageSrc(null);
+        toast.success('Profile photo updated locally (Guest mode)!');
+        window.dispatchEvent(new Event('gymsync_user_updated'));
+        return;
+      }
+      toast.error('Session missing or expired. Please log in again to update your profile photo.');
+      return;
+    }
+
     try {
       const res = await fetch('/api/users/profile-pic', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           profilePic: croppedDataUrl,
@@ -611,6 +628,7 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
       workoutProgress={workoutProgress}
       history={history}
       setActiveTab={setActiveTab}
+      setActiveSettingSection={setActiveSettingSection}
       isOwnProfile={isOwnProfile}
       isFollowing={isFollowing}
       isFollowPending={isFollowPending}
@@ -745,54 +763,15 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
   );
 
   return (
-    <div className={`profile-page ${mobileSlide === 0 ? 'profile-mobile-locked' : ''}`}>
+    <div className="profile-page">
       <div className="container">
-        {/* Desktop 2-Column Grid */}
-        <div className="profile-desktop-grid">
-          <aside className="profile-desktop-card-col">
+        <div className="profile-unified-stack">
+          <section className="profile-cards-stage">
             {renderCardHeader()}
-          </aside>
-          <main className="profile-desktop-main-col">
+          </section>
+          <main className="profile-timeline-stage">
             {renderMainFeedContent()}
           </main>
-        </div>
-
-        {/* Mobile Swipeable 2-Slide Experience */}
-        <div 
-          className="profile-mobile-swipe-wrapper"
-          onTouchStart={handleMobileTouchStart}
-          onTouchMove={handleMobileTouchMove}
-          onTouchEnd={handleMobileTouchEnd}
-        >
-          <div 
-            className="profile-mobile-slides-track"
-            style={{ transform: `translateX(-${mobileSlide * 100}%)` }}
-          >
-            {/* Slide 0: Card View (Fixed, viewport fit, zero scroll) */}
-            <div className="profile-mobile-slide profile-card-slide">
-              {renderCardHeader()}
-              <div 
-                className="profile-mobile-swipe-guide" 
-                onClick={() => setMobileSlide(1)}
-              >
-                <span>Swipe left for activity &amp; feed</span>
-                <ChevronRight size={14} />
-              </div>
-            </div>
-
-            {/* Slide 1: Feed & Activity Hub (Scrollable) */}
-            <div className="profile-mobile-slide profile-feed-slide">
-              <button 
-                type="button" 
-                className="profile-mobile-back-btn" 
-                onClick={() => setMobileSlide(0)}
-              >
-                <ChevronLeft size={14} />
-                <span>Back to Athlete Card</span>
-              </button>
-              {renderMainFeedContent()}
-            </div>
-          </div>
         </div>
       </div>
 

@@ -13,7 +13,9 @@ const PostList = ({
   onAddReply,
   onDeleteReply,
   onReport,
-  onAdminRemove
+  onAdminRemove,
+  onEditPost,
+  onDeletePost
 }) => {
   if (!Array.isArray(posts) || posts.length === 0) {
     return (
@@ -40,6 +42,8 @@ const PostList = ({
           onDeleteReply={onDeleteReply}
           onReport={onReport}
           onAdminRemove={onAdminRemove}
+          onEditPost={onEditPost}
+          onDeletePost={onDeletePost}
         />
       ))}
     </div>

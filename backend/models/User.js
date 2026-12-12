@@ -126,6 +126,19 @@ const userSchema = new mongoose.Schema({
     showHealthBio: { type: Boolean, default: false },
     showGymMembership: { type: Boolean, default: true },
     showPrograms: { type: Boolean, default: true }
+  },
+  cardSettings: {
+    color: { type: String, default: 'gold' },
+    design: { type: String, default: 'metallic' },
+    motto: { type: String, default: 'TRAIN HARD. GROW STRONGER.' },
+    showPowerRank: { type: Boolean, default: true },
+    showStreak: { type: Boolean, default: true },
+    showWorkouts: { type: Boolean, default: true },
+    showXp: { type: Boolean, default: true },
+    showPhysicalSpecs: { type: Boolean, default: true },
+    showSocialCounts: { type: Boolean, default: true },
+    showMotto: { type: Boolean, default: true },
+    showPhotoRankBadge: { type: Boolean, default: true }
   }
 }, {
   timestamps: true

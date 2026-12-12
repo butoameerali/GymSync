@@ -1488,25 +1488,19 @@ body.light-mode .profile-card-footer-meta {
   min-height: calc(100vh + 1px);
 }
 
-/* LEFT: Sticky — locks in place while right column scrolls */
+/* LEFT: Sticky — locks in place while right column scrolls, with zero internal scroll */
 .profile-desktop-card-col {
   width: 320px;
   flex-shrink: 0;
   position: sticky;
-  top: 0;
-  height: 100vh;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  top: 76px;
+  height: auto;
+  overflow: visible;
   z-index: 10;
-  padding: 24px 0;
+  padding: 16px 0 24px 0;
   box-sizing: border-box;
   /* Align self so it doesn't stretch */
   align-self: start;
-}
-.profile-desktop-card-col::-webkit-scrollbar {
-  display: none;
 }
 
 /* RIGHT: Natural scroll — it overflows naturally with the page */

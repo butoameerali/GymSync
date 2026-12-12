@@ -67,6 +67,19 @@ export const postService = {
     });
   },
 
+  async updatePost(postId, data) {
+    return await apiJson(`/api/posts/${postId}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  },
+
+  async deletePost(postId) {
+    return await apiJson(`/api/posts/${postId}`, {
+      method: 'DELETE'
+    });
+  },
+
   async removePostWithReason(postId, reason) {
     return await apiJson(`/api/admin/posts/${postId}/remove-with-reason`, {
       method: 'DELETE',

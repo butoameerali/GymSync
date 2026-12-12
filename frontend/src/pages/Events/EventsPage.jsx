@@ -3,6 +3,7 @@ import { Calendar, ImageIcon, Send, Sparkles } from 'lucide-react';
 import { toast } from 'react-toastify';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import PostList from '../../features/social/components/PostList';
+import EventFieldsForm from '../../features/social/components/EventFieldsForm';
 import { postService } from '../../services/postService';
 
 const isEventPost = (post) => {
@@ -19,7 +20,10 @@ export default function EventsPage() {
   const [loading, setLoading] = useState(true);
   const [events, setEvents] = useState([]);
   const [globalUsers, setGlobalUsers] = useState({});
-  const [eventText, setEventText] = useState('@event ');
+  const [eventText, setEventText] = useState('');
+  const [eventStart, setEventStart] = useState('');
+  const [eventEnd, setEventEnd] = useState('');
+  const [eventLocation, setEventLocation] = useState('');
   const [selectedFile, setSelectedFile] = useState(null);
   const [isPosting, setIsPosting] = useState(false);
   const fileInputRef = useRef(null);
@@ -58,19 +62,24 @@ export default function EventsPage() {
       toast.info('Please sign in to post an event.');
       return;
     }
-    const cleaned = eventText.trim();
-    if (!cleaned || cleaned.toLowerCase() === '@event') {
+    const cleaned = eventText
+      .replace(/(^|\s)@event\b/gi, '$1')
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim();
+    if (!cleaned && !selectedFile && !eventLocation.trim()) {
       toast.warning('Please describe your event (date, time, location, details).');
       return;
     }
-    const contentWithEvent = /(^|\s)@event\b/i.test(cleaned) ? cleaned : `@event ${cleaned}`;
     const extractedTags = Array.from(
-      new Set((contentWithEvent.match(/#[a-zA-Z0-9_]+/g) || []).map((t) => t.slice(1)))
+      new Set((cleaned.match(/#[a-zA-Z0-9_]+/g) || []).map((t) => t.slice(1)))
     );
 
     const formData = new FormData();
-    formData.append('content', contentWithEvent);
+    formData.append('content', cleaned);
     formData.append('postType', 'event');
+    if (eventStart) formData.append('eventStart', eventStart);
+    if (eventEnd) formData.append('eventEnd', eventEnd);
+    if (eventLocation.trim()) formData.append('eventLocation', eventLocation.trim());
     if (extractedTags.length > 0) {
       formData.append('tags', JSON.stringify(extractedTags));
     }
@@ -83,7 +92,10 @@ export default function EventsPage() {
       const created = await postService.createPost(formData);
       created.author = { name: userName, role: userRole };
       setEvents((prev) => [created, ...prev]);
-      setEventText('@event ');
+      setEventText('');
+      setEventStart('');
+      setEventEnd('');
+      setEventLocation('');
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = null;
       toast.success('Event published to Events & Home!');
@@ -154,6 +166,32 @@ export default function EventsPage() {
     }
   };
 
+  const handleEditPost = async (postId, updates) => {
+    try {
+      const updated = await postService.updatePost(postId, updates);
+      setEvents((prev) => prev.map((p) => (p._id === postId ? { ...p, ...updated } : p)));
+      toast.success(
+        updates.eventStatus === 'ended'
+          ? 'Event marked as ended'
+          : updates.eventStatus === 'active'
+          ? 'Event reopened'
+          : 'Event updated'
+      );
+    } catch (err) {
+      toast.error(err.message || 'Failed to update event');
+    }
+  };
+
+  const handleDeletePost = async (postId) => {
+    try {
+      await postService.deletePost(postId);
+      setEvents((prev) => prev.filter((p) => p._id !== postId));
+      toast.success('Event deleted');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete event');
+    }
+  };
+
   return (
     <div style={{ width: '100%', maxWidth: '680px', margin: '0 auto', padding: '12px 12px 84px', boxSizing: 'border-box' }}>
       {/* Header */}
@@ -174,7 +212,7 @@ export default function EventsPage() {
           </h2>
         </div>
         <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-          All posts tagged with <strong style={{ color: '#10b981' }}>@event</strong> appear both on Home and here.
+          All events — including posts started with <strong style={{ color: '#10b981' }}>@event</strong> on Home — appear both on Home and here.
         </p>
       </div>
 
@@ -183,11 +221,26 @@ export default function EventsPage() {
         <div className="glass-panel" style={{ padding: '14px', borderRadius: '16px', marginBottom: '18px' }}>
           <textarea
             value={eventText}
-            onChange={(e) => setEventText(e.target.value)}
-            placeholder="@event Morning 5K Run at Liberty Park this Sunday at 7 AM #running #community"
+            onChange={(e) => {
+              const val = e.target.value;
+              if (/(^|\s)@event(?:\s|$)/i.test(val)) {
+                setEventText(val.replace(/(^|\s)@event\b\s*/gi, '$1').replace(/^\s+/, ''));
+                return;
+              }
+              setEventText(val);
+            }}
+            placeholder="Describe your event (e.g., Morning 5K Run — all fitness levels welcome! #running #community)"
             rows={2}
             className="create-post-textarea"
             style={{ width: '100%', boxSizing: 'border-box', marginBottom: '10px' }}
+          />
+          <EventFieldsForm
+            eventStart={eventStart}
+            setEventStart={setEventStart}
+            eventEnd={eventEnd}
+            setEventEnd={setEventEnd}
+            eventLocation={eventLocation}
+            setEventLocation={setEventLocation}
           />
           {selectedFile && (
             <div className="selected-file-preview">
@@ -230,7 +283,7 @@ export default function EventsPage() {
           <Sparkles size={32} color="#10b981" style={{ marginBottom: '10px' }} />
           <h3 style={{ margin: '0 0 6px 0', color: 'var(--text-primary)' }}>No events posted yet</h3>
           <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-            Write <strong style={{ color: '#10b981' }}>@event</strong> in any post on Home to feature it here!
+            Type <strong style={{ color: '#10b981' }}>@event</strong> in any post on Home or create one above!
           </p>
         </div>
       ) : (
@@ -244,6 +297,8 @@ export default function EventsPage() {
           onDeleteComment={handleDeleteComment}
           onAddReply={handleAddReply}
           onDeleteReply={handleDeleteReply}
+          onEditPost={handleEditPost}
+          onDeletePost={handleDeletePost}
         />
       )}
     </div>

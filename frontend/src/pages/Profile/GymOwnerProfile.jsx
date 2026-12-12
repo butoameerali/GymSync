@@ -13,6 +13,7 @@ import PostList from '../../features/social/components/PostList';
 import ProfileVerifyEmailModal from './ProfileVerifyEmailModal';
 import EditFacilityModal from '../GymOwner/EditFacilityModal';
 import { postService } from '../../services/postService';
+import { getStoredToken } from '../../services/api';
 import './GymOwnerProfile.css';
 
 const GymOwnerProfile = () => {
@@ -83,10 +84,13 @@ const GymOwnerProfile = () => {
     }
   };
 
-  const getHeaders = () => ({
-    'Content-Type': 'application/json',
-    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-  });
+  const getHeaders = () => {
+    const currentToken = getStoredToken();
+    return {
+      'Content-Type': 'application/json',
+      ...(currentToken ? { 'Authorization': `Bearer ${currentToken}` } : {})
+    };
+  };
 
   // Load Data
   const loadOwnerData = async () => {
@@ -846,24 +850,26 @@ const GymOwnerProfile = () => {
                   </p>
                   {userData?.isEmailVerified ? (
                     <div className="verified-status-tag success">
-                      <CheckCircle2 size={16} /> Verified Google Gmail
+                      <CheckCircle2 size={16} /> Verified Email
                     </div>
                   ) : (
-                    <div className="verified-status-tag warning">
-                      <AlertCircle size={16} /> Email unverified
-                    </div>
+                    <>
+                      <div className="verified-status-tag warning">
+                        <AlertCircle size={16} /> Email unverified
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
+                        style={{ marginTop: '12px' }}
+                        onClick={() => {
+                          setVerifyEmailInput(userData?.email || '');
+                          setIsVerifyModalOpen(true);
+                        }}
+                      >
+                        Verify Email with OTP
+                      </button>
+                    </>
                   )}
-                  <button
-                    type="button"
-                    className="btn btn-outline btn-sm"
-                    style={{ marginTop: '12px' }}
-                    onClick={() => {
-                      setVerifyEmailInput(userData?.email || '');
-                      setIsVerifyModalOpen(true);
-                    }}
-                  >
-                    {userData?.isEmailVerified ? 'Re-verify Account Email' : 'Verify Email with OTP'}
-                  </button>
                 </div>
 
                 <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--card-border)' }}>

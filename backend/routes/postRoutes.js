@@ -7,6 +7,7 @@ import {
   addComment, 
   addReply, 
   deletePost, 
+  updatePost,
   deleteReply, 
   editReply,
   reportPost,
@@ -29,6 +30,7 @@ router.route('/:id/appeal')
 
 router.route('/:id')
   .get(getPostById)
+  .put(protect, updatePost)
   .delete(protect, deletePost);
 
 router.route('/:id/like')

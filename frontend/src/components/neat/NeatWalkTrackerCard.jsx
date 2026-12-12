@@ -1,7 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Activity,
+  Clock,
   Flame,
   Footprints,
   Gauge,
@@ -14,9 +15,12 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import NeatRouteMap from './NeatRouteMap';
+import createStepDetector from '../../ai-detectors/steps-v1';
 import {
   formatDistance,
   formatDuration,
+  getCheckpointThreshold,
+  getNeatCheckpointConfig,
   getTodayNeatRecord,
   isNeatEnabled,
   saveNeatSession,
@@ -63,15 +67,20 @@ const NeatWalkTrackerCard = () => {
   const [currentLocation, setCurrentLocation] = useState(null);
   const [gpsAccuracy, setGpsAccuracy] = useState(null);
   const [gpsStatus, setGpsStatus] = useState('Ready');
+  const [gpsError, setGpsError] = useState(null);
   const [completedRecord, setCompletedRecord] = useState(null);
   const [todaySummary, setTodaySummary] = useState(() => getTodayNeatRecord());
+  const [cpConfig, setCpConfig] = useState(() => getNeatCheckpointConfig());
+  const [checkpoints, setCheckpoints] = useState([]);
 
   const watchIdRef = useRef(null);
   const timerRef = useRef(null);
   const lastPosRef = useRef(null);
   const startedAtRef = useRef(null);
-  const lastAccelStepRef = useRef(0);
-  const recentStepTimestampsRef = useRef([]);
+  const stepDetectorRef = useRef(null);
+  const lastStepAtRef = useRef(0);
+  const hasMotionSensorRef = useRef(false);
+  const gpsStatusRef = useRef('Ready');
 
   const stepsRef = useRef(0);
   const distanceRef = useRef(0);
@@ -79,89 +88,202 @@ const NeatWalkTrackerCard = () => {
   const elapsedRef = useRef(0);
   const routeRef = useRef([]);
   const activityRef = useRef('Stationary');
+  const checkpointsRef = useRef([]);
+  const lastCheckpointDistRef = useRef(0);
+  const lastCheckpointTimeRef = useRef(0);
+  const cpConfigRef = useRef(getNeatCheckpointConfig());
 
   useEffect(() => {
     const syncState = () => {
       setEnabled(isNeatEnabled());
       setTodaySummary(getTodayNeatRecord());
+      const nextCfg = getNeatCheckpointConfig();
+      setCpConfig(nextCfg);
+      cpConfigRef.current = nextCfg;
     };
     window.addEventListener('gymsync-neat-updated', syncState);
     return () => window.removeEventListener('gymsync-neat-updated', syncState);
   }, []);
 
-  // Automatic step & cadence detection via device accelerometer
+  const recordCheckpointIfDue = useCallback((forceMode = null) => {
+    const cfg = cpConfigRef.current || getNeatCheckpointConfig();
+    const threshold = getCheckpointThreshold(cfg);
+    if (!threshold || threshold <= 0) return;
+
+    if (cfg.mode === 'distance' && forceMode !== 'time') {
+      const distDelta = distanceRef.current - lastCheckpointDistRef.current;
+      if (distDelta >= threshold) {
+        const splitSecs = elapsedRef.current - lastCheckpointTimeRef.current;
+        const idx = checkpointsRef.current.length + 1;
+        const cp = {
+          index: idx,
+          label: `${formatDistance(distanceRef.current)}`,
+          distanceMeters: Math.round(distanceRef.current),
+          elapsedSeconds: elapsedRef.current,
+          splitSeconds: splitSecs,
+          caloriesBurned: Math.round(caloriesRef.current),
+          timestamp: new Date().toISOString(),
+        };
+        lastCheckpointDistRef.current = distanceRef.current;
+        lastCheckpointTimeRef.current = elapsedRef.current;
+        checkpointsRef.current = [...checkpointsRef.current, cp];
+        setCheckpoints(checkpointsRef.current);
+      }
+    } else if (cfg.mode === 'time' && forceMode !== 'distance') {
+      const timeDelta = elapsedRef.current - lastCheckpointTimeRef.current;
+      if (timeDelta >= threshold) {
+        const idx = checkpointsRef.current.length + 1;
+        const cp = {
+          index: idx,
+          label: `${formatDuration(elapsedRef.current)}`,
+          distanceMeters: Math.round(distanceRef.current),
+          elapsedSeconds: elapsedRef.current,
+          splitSeconds: timeDelta,
+          caloriesBurned: Math.round(caloriesRef.current),
+          timestamp: new Date().toISOString(),
+        };
+        lastCheckpointDistRef.current = distanceRef.current;
+        lastCheckpointTimeRef.current = elapsedRef.current;
+        checkpointsRef.current = [...checkpointsRef.current, cp];
+        setCheckpoints(checkpointsRef.current);
+      }
+    }
+  }, []);
+
+  const updateGpsStatus = useCallback((status) => {
+    gpsStatusRef.current = status;
+    setGpsStatus(status);
+  }, []);
+
+  const reportGpsError = useCallback(
+    (codeOrMessage) => {
+      const msg = typeof codeOrMessage === 'string' ? codeOrMessage : codeOrMessage?.message || '';
+      const code = typeof codeOrMessage === 'object' ? codeOrMessage?.code : null;
+      const isDenied =
+        code === 1 || /denied|permission/i.test(msg);
+
+      if (isDenied) {
+        updateGpsStatus('Location permission denied');
+        setGpsError({
+          title: 'Location Permission Denied',
+          message:
+            'Please turn ON your phone Location (GPS) and allow Location permission in browser/app settings, then tap Retry GPS.',
+        });
+        toast.warning('Please turn ON Location (GPS) and allow permission to track your route.');
+      } else {
+        updateGpsStatus('Location (GPS) unavailable');
+        setGpsError({
+          title: 'Turn ON Location (GPS)',
+          message:
+            'Could not get GPS signal. Make sure your phone Location / GPS is turned ON and try outdoors or near a window, then tap Retry GPS.',
+        });
+      }
+    },
+    [updateGpsStatus]
+  );
+
+  // Automatic rhythmic step & cadence detection via steps-v1 detector (rejects hand-shaking)
   useEffect(() => {
     if (!isTracking || typeof window === 'undefined' || !window.DeviceMotionEvent) {
       return undefined;
     }
 
-    const handleMotion = (event) => {
-      const acc = event.accelerationIncludingGravity || event.acceleration;
-      if (!acc) return;
-      const mag = Math.sqrt((acc.x || 0) ** 2 + (acc.y || 0) ** 2 + (acc.z || 0) ** 2);
-      const now = Date.now();
-      if (mag > 12.2 && now - lastAccelStepRef.current > 320) {
-        lastAccelStepRef.current = now;
-        recentStepTimestampsRef.current = [
-          ...recentStepTimestampsRef.current.filter((t) => now - t < 4000),
-          now,
-        ];
+    hasMotionSensorRef.current = false;
+    let latestCadenceHz = 1.7;
 
-        const stepsPerSec = recentStepTimestampsRef.current.length / 4;
-        const isRunningCadence = stepsPerSec >= 2.3;
+    const detector = createStepDetector({
+      onCadence: (hz) => {
+        latestCadenceHz = hz;
+      },
+      onStepCount: (_total, deltaSteps) => {
+        lastStepAtRef.current = Date.now();
+        const isRunningCadence = latestCadenceHz >= 2.3;
         const nextActivity = isRunningCadence ? 'Running' : 'Walking';
         activityRef.current = nextActivity;
         setDetectedActivity(nextActivity);
 
         const { weightKg, heightCm } = getUserBiometrics();
         const strideMeters = (heightCm / 100) * (isRunningCadence ? 0.62 : 0.415);
-        stepsRef.current += 1;
+
+        stepsRef.current += deltaSteps;
         setSteps(stepsRef.current);
 
-        // Estimate kcal per step scaled by user weight & intensity
-        const met = isRunningCadence ? 8.5 : 3.5;
-        const stepDurationHrs = (isRunningCadence ? 0.4 : 0.58) / 3600;
-        caloriesRef.current += met * weightKg * stepDurationHrs;
-        setCalories(caloriesRef.current);
-
-        // If GPS hasn't moved (indoor treadmill/walk), accumulate stride distance
-        if (gpsStatus !== 'Live GPS Connected') {
-          distanceRef.current += strideMeters;
+        // When GPS is not connected (indoor/treadmill), estimate distance & calories from strides
+        if (gpsStatusRef.current !== 'Live GPS Connected') {
+          distanceRef.current += strideMeters * deltaSteps;
           setDistanceMeters(distanceRef.current);
+
+          const met = isRunningCadence ? 8.5 : 3.5;
+          const stepDurationHrs = ((isRunningCadence ? 0.4 : 0.58) * deltaSteps) / 3600;
+          caloriesRef.current += met * weightKg * stepDurationHrs;
+          setCalories(caloriesRef.current);
+          recordCheckpointIfDue('distance');
         }
+      },
+    });
+    stepDetectorRef.current = detector;
+
+    const onMotionProbe = () => {
+      hasMotionSensorRef.current = true;
+    };
+    window.addEventListener('devicemotion', onMotionProbe, { once: true });
+
+    detector.start().catch(() => {
+      // Motion permission denied or unsupported; GPS will still track distance
+    });
+
+    return () => {
+      window.removeEventListener('devicemotion', onMotionProbe);
+      detector.stop();
+      stepDetectorRef.current = null;
+    };
+  }, [isTracking]);
+
+  const handleGpsCoordinates = useCallback(
+    (lat, lon, accuracy = 0, rawSpeed = null) => {
+      setGpsAccuracy(accuracy);
+      setGpsError(null);
+
+      // Reject coarse cell-tower/Wi-Fi fixes (>35m) so initial or noisy fixes never cause 300m jumps
+      if (accuracy > 35) {
+        updateGpsStatus(`Waiting for accurate GPS (±${Math.round(accuracy)}m)...`);
+        return;
       }
-    };
 
-    window.addEventListener('devicemotion', handleMotion);
-    return () => window.removeEventListener('devicemotion', handleMotion);
-  }, [isTracking, gpsStatus]);
+      const point = {
+        lat,
+        lon,
+        ts: Date.now(),
+      };
+      setCurrentLocation(point);
+      updateGpsStatus('Live GPS Connected');
 
-  const handleGpsCoordinates = (lat, lon, accuracy = 0, rawSpeed = null) => {
-    setGpsAccuracy(accuracy);
-    const point = {
-      lat,
-      lon,
-      ts: Date.now(),
-    };
-    setCurrentLocation(point);
-    setGpsStatus('Live GPS Connected');
+      if (lastPosRef.current) {
+        const delta = calculateDistanceMeters(
+          lastPosRef.current.lat,
+          lastPosRef.current.lon,
+          point.lat,
+          point.lon
+        );
+        const dtSeconds = Math.max(1, (point.ts - lastPosRef.current.ts) / 1000);
+        const impliedSpeedMs = delta / dtSeconds;
 
-    if (accuracy > 60 && lastPosRef.current) {
-      return;
-    }
+        // Ignore GPS drift smaller than accuracy noise floor, and reject impossible teleport jumps (>6.5 m/s or >45m)
+        const minMoveMeters = Math.max(5, Math.min((accuracy || 10) * 0.65, 15));
+        if (delta < minMoveMeters || delta > 45 || impliedSpeedMs > 6.5) {
+          return;
+        }
 
-    if (lastPosRef.current) {
-      const delta = calculateDistanceMeters(
-        lastPosRef.current.lat,
-        lastPosRef.current.lon,
-        point.lat,
-        point.lon
-      );
-      const dtSeconds = Math.max(1, (point.ts - lastPosRef.current.ts) / 1000);
+        // If device has a working motion sensor and user hasn't stepped recently, ignore small GPS drift (<12m)
+        const recentlyStepped = Date.now() - lastStepAtRef.current <= 8000;
+        if (hasMotionSensorRef.current && !recentlyStepped && delta < 12) {
+          return;
+        }
 
-      if (delta >= 3 && delta <= 100) {
         const speedMs =
-          typeof rawSpeed === 'number' && rawSpeed >= 0 ? rawSpeed : delta / dtSeconds;
+          typeof rawSpeed === 'number' && rawSpeed >= 0 && rawSpeed <= 7
+            ? rawSpeed
+            : impliedSpeedMs;
         const currentKmh = Number((speedMs * 3.6).toFixed(1));
         setSpeedKmh(currentKmh);
 
@@ -171,15 +293,20 @@ const NeatWalkTrackerCard = () => {
         activityRef.current = autoType;
         setDetectedActivity(autoType);
 
-        const { weightKg, heightCm } = getUserBiometrics();
-        const strideMeters = (heightCm / 100) * (isRun ? 0.62 : 0.415);
+        const { weightKg } = getUserBiometrics();
 
         distanceRef.current += delta;
         setDistanceMeters(distanceRef.current);
+        recordCheckpointIfDue('distance');
 
-        const addedSteps = Math.max(1, Math.round(delta / strideMeters));
-        stepsRef.current += addedSteps;
-        setSteps(stepsRef.current);
+        // Never invent steps from GPS jumps when motion sensor is active
+        if (!hasMotionSensorRef.current) {
+          const { heightCm } = getUserBiometrics();
+          const strideMeters = (heightCm / 100) * (isRun ? 0.62 : 0.415);
+          const addedSteps = Math.max(1, Math.round(delta / strideMeters));
+          stepsRef.current += addedSteps;
+          setSteps(stepsRef.current);
+        }
 
         const met = isRun ? 8.8 : speedMs >= 1.4 ? 4.3 : 3.5;
         const addedCalories = met * weightKg * (dtSeconds / 3600);
@@ -189,13 +316,14 @@ const NeatWalkTrackerCard = () => {
         routeRef.current = [...routeRef.current, point];
         setRoutePoints(routeRef.current);
         lastPosRef.current = point;
+      } else {
+        lastPosRef.current = point;
+        routeRef.current = [point];
+        setRoutePoints([point]);
       }
-    } else {
-      lastPosRef.current = point;
-      routeRef.current = [point];
-      setRoutePoints([point]);
-    }
-  };
+    },
+    [updateGpsStatus]
+  );
 
   useEffect(() => {
     if (!isTracking) return undefined;
@@ -203,7 +331,7 @@ const NeatWalkTrackerCard = () => {
       const d = e?.detail;
       if (!d) return;
       if (d.error) {
-        setGpsStatus(d.error);
+        reportGpsError(d.error);
         return;
       }
       if (typeof d.lat === 'number' && typeof d.lon === 'number') {
@@ -212,7 +340,7 @@ const NeatWalkTrackerCard = () => {
     };
     window.addEventListener('gymsync-native-gps', onNativeGps);
     return () => window.removeEventListener('gymsync-native-gps', onNativeGps);
-  });
+  }, [isTracking, handleGpsCoordinates, reportGpsError]);
 
   useEffect(() => {
     return () => {
@@ -226,33 +354,15 @@ const NeatWalkTrackerCard = () => {
     };
   }, []);
 
-  const startTracking = () => {
-    stepsRef.current = 0;
-    distanceRef.current = 0;
-    caloriesRef.current = 0;
-    elapsedRef.current = 0;
-    routeRef.current = [];
-    recentStepTimestampsRef.current = [];
-    activityRef.current = 'Stationary';
+  const startGpsWatch = useCallback(() => {
+    setGpsError(null);
+    updateGpsStatus('Locating GPS...');
 
-    setDetectedActivity('Stationary');
-    setSpeedKmh(0);
-    setDistanceMeters(0);
-    setSteps(0);
-    setElapsedSeconds(0);
-    setCalories(0);
-    setRoutePoints([]);
-    lastPosRef.current = null;
-    startedAtRef.current = new Date().toISOString();
-    setIsTracking(true);
-    setGpsStatus('Locating GPS...');
+    if (watchIdRef.current && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
 
-    timerRef.current = setInterval(() => {
-      elapsedRef.current += 1;
-      setElapsedSeconds(elapsedRef.current);
-    }, 1000);
-
-    // If running inside GymSync Mobile App (ReactNativeWebView), request native Expo Location GPS
     if (window.ReactNativeWebView) {
       window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'START_NATIVE_GPS' }));
     }
@@ -267,16 +377,58 @@ const NeatWalkTrackerCard = () => {
             pos.coords.speed
           );
         },
-        () => {
+        (err) => {
           if (!window.ReactNativeWebView) {
-            setGpsStatus('GPS Unavailable');
+            reportGpsError(err);
           }
         },
-        { enableHighAccuracy: true, maximumAge: 3000, timeout: 8000 }
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 10000 }
       );
     } else if (!window.ReactNativeWebView) {
-      setGpsStatus('GPS Not Supported');
+      updateGpsStatus('GPS Not Supported');
+      setGpsError({
+        title: 'GPS Not Supported',
+        message: 'Your browser does not support GPS location tracking.',
+      });
     }
+  }, [handleGpsCoordinates, reportGpsError, updateGpsStatus]);
+
+  const startTracking = () => {
+    stepsRef.current = 0;
+    distanceRef.current = 0;
+    caloriesRef.current = 0;
+    elapsedRef.current = 0;
+    routeRef.current = [];
+    lastStepAtRef.current = 0;
+    activityRef.current = 'Stationary';
+    checkpointsRef.current = [];
+    lastCheckpointDistRef.current = 0;
+    lastCheckpointTimeRef.current = 0;
+    cpConfigRef.current = getNeatCheckpointConfig();
+    setCpConfig(cpConfigRef.current);
+    setCheckpoints([]);
+
+    setDetectedActivity('Stationary');
+    setSpeedKmh(0);
+    setDistanceMeters(0);
+    setSteps(0);
+    setElapsedSeconds(0);
+    setCalories(0);
+    setRoutePoints([]);
+    setCurrentLocation(null);
+    setGpsAccuracy(null);
+    setGpsError(null);
+    lastPosRef.current = null;
+    startedAtRef.current = new Date().toISOString();
+    setIsTracking(true);
+
+    timerRef.current = setInterval(() => {
+      elapsedRef.current += 1;
+      setElapsedSeconds(elapsedRef.current);
+      recordCheckpointIfDue('time');
+    }, 1000);
+
+    startGpsWatch();
   };
 
   const stopTracking = () => {
@@ -292,6 +444,7 @@ const NeatWalkTrackerCard = () => {
       timerRef.current = null;
     }
     setIsTracking(false);
+    setGpsError(null);
 
     const finalSteps = Math.round(stepsRef.current);
     const finalDistance = Math.round(distanceRef.current);
@@ -299,12 +452,12 @@ const NeatWalkTrackerCard = () => {
     const finalDuration = elapsedRef.current;
 
     if (finalSteps === 0 && finalDistance === 0) {
-      setGpsStatus('No movement detected');
+      updateGpsStatus('No movement detected');
       toast.info('No movement detected (0 steps, 0 m). Walk or move with GPS ON to record a session.');
       return;
     }
 
-    setGpsStatus('Session Saved');
+    updateGpsStatus('Session Saved');
     const result = saveNeatSession({
       mode: activityRef.current === 'Running' ? 'run' : 'walk',
       distanceMeters: finalDistance,
@@ -312,6 +465,8 @@ const NeatWalkTrackerCard = () => {
       durationSeconds: finalDuration,
       caloriesBurned: finalCalories,
       routePoints: routeRef.current,
+      checkpoints: checkpointsRef.current,
+      checkpointConfig: cpConfigRef.current,
       startedAt: startedAtRef.current,
       endedAt: new Date().toISOString(),
     });
@@ -490,6 +645,8 @@ const NeatWalkTrackerCard = () => {
               isTracking={isTracking}
               statusText={gpsStatus}
               accuracy={gpsAccuracy}
+              gpsError={gpsError}
+              onRetryGps={startGpsWatch}
             />
 
             <div
@@ -540,6 +697,46 @@ const NeatWalkTrackerCard = () => {
               </span>
             </div>
           </>
+        )}
+
+        {!isTracking && Array.isArray(todaySummary?.sessions) && todaySummary.sessions.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', borderTop: '1px solid var(--card-border)', paddingTop: '10px' }}>
+            <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <Clock size={12} /> Today&apos;s Recorded Sessions ({todaySummary.sessions.length})
+            </div>
+            {todaySummary.sessions.slice(0, 5).map((s) => {
+              const startTimeLabel = s.startedAt
+                ? new Date(s.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                : '';
+              const avgKmh =
+                s.durationSeconds > 0
+                  ? ((s.distanceMeters / s.durationSeconds) * 3.6).toFixed(1)
+                  : '0.0';
+              return (
+                <div
+                  key={s.id}
+                  style={{
+                    background: 'var(--card-bg-light)',
+                    borderRadius: '10px',
+                    padding: '8px 11px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                    {s.mode === 'run' ? 'Run' : 'Walk'} {startTimeLabel ? `• ${startTimeLabel}` : ''}
+                  </span>
+                  <span style={{ color: 'var(--text-secondary)' }}>
+                    {formatDuration(s.durationSeconds)} • {formatDistance(s.distanceMeters)} • {s.steps} steps ({avgKmh} km/h)
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
 
@@ -615,6 +812,20 @@ const NeatWalkTrackerCard = () => {
                 </div>
               </div>
             </div>
+
+            {Array.isArray(completedRecord.checkpoints) && completedRecord.checkpoints.length > 0 && (
+              <div style={{ background: 'var(--card-bg-light)', padding: '10px 12px', borderRadius: '12px', maxHeight: '130px', overflowY: 'auto' }}>
+                <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#10b981', marginBottom: '6px' }}>
+                  Checkpoints ({completedRecord.checkpoints.length})
+                </div>
+                {completedRecord.checkpoints.map((cp) => (
+                  <div key={cp.index} style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.76rem', color: 'var(--text-secondary)', padding: '2px 0' }}>
+                    <span>#{cp.index} • {cp.label}</span>
+                    <span>{formatDistance(cp.distanceMeters)} in {formatDuration(cp.elapsedSeconds)} ({cp.caloriesBurned} kcal)</span>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
               <button

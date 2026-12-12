@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Trash2, Dumbbell, Calendar, Info, Clock, CheckCircle, ChevronDown, ChevronRight, Layers, Flame, Activity, ShieldAlert, Heart, Footprints } from 'lucide-react';
+import { Plus, Trash2, Dumbbell, Calendar, Info, Clock, CheckCircle, ChevronDown, ChevronRight, Layers, Flame, Activity, ShieldAlert, Heart, Footprints, Droplets, Utensils, Cpu } from 'lucide-react';
 import Modal from '../common/Modal';
+import { REGISTERED_DETECTORS } from '../../ai-detectors/registry';
 
 const WorkoutProgramBuilderModal = ({
   isOpen,
@@ -64,6 +65,16 @@ const WorkoutProgramBuilderModal = ({
   const [lossMaxKg, setLossMaxKg] = useState(3.5);
   const [lossNote, setLossNote] = useState('Planning band: 0.25% to 0.75% body weight/week, hard cap 1%/week. Depends on food, sleep, consistency and health.');
 
+  // Dynamic Diet & Water Rules (no hardcoded meals — trainer sets calorie band, meal count, water target)
+  const [dietMinCalories, setDietMinCalories] = useState(1800);
+  const [dietMaxCalories, setDietMaxCalories] = useState(2100);
+  const [dietMealsPerDay, setDietMealsPerDay] = useState(3);
+  const [dietWaterLiters, setDietWaterLiters] = useState(3.0);
+  const [dietRulesNotes, setDietRulesNotes] = useState('Eat within your daily calorie range across your chosen meals. Browse the Food Library anytime for food options.');
+
+  // 100% Dynamic Trainer Eligibility Rules (zero hardcoded fields)
+  const [eligibilityRules, setEligibilityRules] = useState([]);
+
   // Fetch available certified diet templates for linking
   useEffect(() => {
     if (isOpen) {
@@ -118,6 +129,14 @@ const WorkoutProgramBuilderModal = ({
       setMaxAge(editingProgram.maxAge !== undefined ? editingProgram.maxAge : 65);
       setMinBMI(editingProgram.minBMI !== undefined ? editingProgram.minBMI : 23);
       setMaxBMI(editingProgram.maxBMI !== undefined ? editingProgram.maxBMI : 50);
+      if (editingProgram.dietRules) {
+        setDietMinCalories(editingProgram.dietRules.minCalories ?? 1800);
+        setDietMaxCalories(editingProgram.dietRules.maxCalories ?? 2100);
+        setDietMealsPerDay(editingProgram.dietRules.mealsPerDay ?? 3);
+        setDietWaterLiters(editingProgram.dietRules.waterTargetLiters ?? 3.0);
+        setDietRulesNotes(editingProgram.dietRules.notes ?? '');
+      }
+      setEligibilityRules(Array.isArray(editingProgram.eligibilityRules) ? editingProgram.eligibilityRules : []);
       setMinWeightKg(editingProgram.minWeightKg !== undefined ? editingProgram.minWeightKg : 50);
       setMaxWeightKg(editingProgram.maxWeightKg !== undefined ? editingProgram.maxWeightKg : 180);
       setWhoCanDo(Array.isArray(editingProgram.whoCanDo) ? editingProgram.whoCanDo.join('\n') : (editingProgram.whoCanDo || ''));
@@ -391,6 +410,8 @@ const WorkoutProgramBuilderModal = ({
       sets: exerciseObj.defaultSets || 3,
       reps: exerciseObj.defaultReps ? String(exerciseObj.defaultReps) : '10',
       duration: exerciseObj.defaultDuration || 0,
+      prescriptionMode: (exerciseObj.defaultDuration && Number(exerciseObj.defaultDuration) > 0) ? 'duration' : 'sets_reps',
+      aiDetectorId: exerciseObj.aiDetection?.enabled ? (exerciseObj.aiDetection.detectorId || '') : '',
       restSeconds: 60,
       intensity: 'Moderate',
       rpe: 7,
@@ -490,6 +511,34 @@ const WorkoutProgramBuilderModal = ({
       weeks,
       connectedDietPlanId: connectedDietPlanId || null,
       connectedDietPlanTitle: connectedDietPlanTitle || '',
+      eligibilityRules: eligibilityRules
+        .filter(r => String(r.fieldKey || r.label || '').trim())
+        .map(r => ({
+          fieldKey: String(r.fieldKey || r.label).trim(),
+          label: String(r.label || r.fieldKey).trim(),
+          operator: r.operator || 'equals',
+          value: String(r.value || '').trim(),
+          minValue: r.minValue !== '' && r.minValue !== null && r.minValue !== undefined ? Number(r.minValue) : null,
+          maxValue: r.maxValue !== '' && r.maxValue !== null && r.maxValue !== undefined ? Number(r.maxValue) : null
+        })),
+      dietRules: {
+        minCalories: Number(dietMinCalories) || 1800,
+        maxCalories: Math.max(Number(dietMaxCalories) || 2100, Number(dietMinCalories) || 1800),
+        mealsPerDay: Number(dietMealsPerDay) || 3,
+        waterTargetLiters: Number(dietWaterLiters) || 3.0,
+        mealSplits: Array.from({ length: Number(dietMealsPerDay) || 3 }, (_, idx) => {
+          const count = Number(dietMealsPerDay) || 3;
+          const minC = Number(dietMinCalories) || 1800;
+          const maxC = Math.max(Number(dietMaxCalories) || 2100, minC);
+          return {
+            mealNumber: idx + 1,
+            label: count === 2 ? (idx === 0 ? 'Meal 1' : 'Meal 2') : `Meal ${idx + 1}`,
+            minCalories: Math.round(minC / count),
+            maxCalories: Math.round(maxC / count)
+          };
+        }),
+        notes: dietRulesNotes.trim()
+      },
       details: {
         days: Number(daysPerWeek) || 4,
         level: difficulty,
@@ -536,7 +585,14 @@ const WorkoutProgramBuilderModal = ({
             className={`btn btn-sm ${activeTab === 'schedule' ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => setActiveTab('schedule')}
           >
-            <Layers size={14} /> 4. Multi-Week Schedule & Exercises ({weeks.length} Weeks)
+            <Layers size={14} /> 4. Schedule & Exercises ({weeks.length} Weeks)
+          </button>
+          <button
+            type="button"
+            className={`btn btn-sm ${activeTab === 'diet_rules' ? 'btn-primary' : 'btn-outline'}`}
+            onClick={() => setActiveTab('diet_rules')}
+          >
+            <Utensils size={14} /> 5. Dynamic Diet & Water
           </button>
         </div>
 
@@ -678,17 +734,131 @@ const WorkoutProgramBuilderModal = ({
           </div>
         )}
 
-        {/* TAB 2: ELIGIBILITY, AGE & HEALTH RULES */}
+        {/* TAB 2: ELIGIBILITY & DYNAMIC RULES */}
         {activeTab === 'eligibility' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div style={{ background: 'rgba(59,130,246,0.06)', border: '1px solid rgba(59,130,246,0.25)', borderRadius: '10px', padding: '12px 14px' }}>
-              <h4 style={{ margin: '0 0 6px 0', fontSize: '0.86rem', color: '#3b82f6', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <ShieldAlert size={16} /> Trainer Gating Rules (Section 2 Compliance)
-              </h4>
-              <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                Set strict age, weight, and BMI boundaries so the AI and user intake system will never prescribe this program to ineligible trainees.
-              </p>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+                <div>
+                  <h4 style={{ margin: '0 0 4px 0', fontSize: '0.86rem', color: '#3b82f6', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <ShieldAlert size={16} /> 100% Dynamic Trainer Eligibility Rules
+                  </h4>
+                  <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                    Add any custom rule you want (e.g., age, gender, weight, experience, or any custom attribute). Users whose bio does not match will be blocked with &ldquo;Bio Not Matched&rdquo;.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() =>
+                    setEligibilityRules([
+                      ...eligibilityRules,
+                      { fieldKey: '', label: '', operator: 'equals', value: '', minValue: '', maxValue: '' }
+                    ])
+                  }
+                >
+                  <Plus size={14} /> Add Rule
+                </button>
+              </div>
             </div>
+
+            {eligibilityRules.length === 0 ? (
+              <div style={{ padding: '12px', borderRadius: '8px', border: '1px dashed var(--card-border)', textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                No custom restrictions added yet — anyone can join unless you add a rule above.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {eligibilityRules.map((rule, rIdx) => (
+                  <div
+                    key={rIdx}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1.3fr 1fr 1.5fr auto',
+                      gap: '8px',
+                      alignItems: 'center',
+                      padding: '8px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--card-border)',
+                      background: 'rgba(255,255,255,0.02)'
+                    }}
+                  >
+                    <input
+                      type="text"
+                      className="search-input"
+                      placeholder="Bio Field (e.g. age, gender, weight, goal)"
+                      value={rule.fieldKey}
+                      onChange={e => {
+                        const next = [...eligibilityRules];
+                        next[rIdx] = { ...next[rIdx], fieldKey: e.target.value, label: e.target.value };
+                        setEligibilityRules(next);
+                      }}
+                    />
+                    <select
+                      className="search-input"
+                      value={rule.operator}
+                      onChange={e => {
+                        const next = [...eligibilityRules];
+                        next[rIdx] = { ...next[rIdx], operator: e.target.value };
+                        setEligibilityRules(next);
+                      }}
+                    >
+                      <option value="equals">Equals</option>
+                      <option value="not_equals">Not Equals</option>
+                      <option value="range">Min – Max Range</option>
+                      <option value="includes">Includes</option>
+                      <option value="excludes">Excludes</option>
+                    </select>
+                    {rule.operator === 'range' ? (
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <input
+                          type="number"
+                          className="search-input"
+                          placeholder="Min"
+                          value={rule.minValue ?? ''}
+                          onChange={e => {
+                            const next = [...eligibilityRules];
+                            next[rIdx] = { ...next[rIdx], minValue: e.target.value };
+                            setEligibilityRules(next);
+                          }}
+                        />
+                        <input
+                          type="number"
+                          className="search-input"
+                          placeholder="Max"
+                          value={rule.maxValue ?? ''}
+                          onChange={e => {
+                            const next = [...eligibilityRules];
+                            next[rIdx] = { ...next[rIdx], maxValue: e.target.value };
+                            setEligibilityRules(next);
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        className="search-input"
+                        placeholder="Expected value (e.g. Female, Beginner)"
+                        value={rule.value || ''}
+                        onChange={e => {
+                          const next = [...eligibilityRules];
+                          next[rIdx] = { ...next[rIdx], value: e.target.value };
+                          setEligibilityRules(next);
+                        }}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-icon btn-sm"
+                      style={{ color: '#ef4444' }}
+                      onClick={() => setEligibilityRules(eligibilityRules.filter((_, i) => i !== rIdx))}
+                      title="Remove rule"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
               <div>
@@ -1130,29 +1300,52 @@ const WorkoutProgramBuilderModal = ({
                                   </span>
                                 )}
                               </div>
-                              <div>
-                                <input
-                                  type="number"
-                                  min="1"
-                                  max="10"
-                                  className="search-input"
-                                  style={{ padding: '4px 6px', fontSize: '0.78rem' }}
-                                  value={ex.sets}
-                                  onChange={e => updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'sets', parseInt(e.target.value) || 1)}
-                                  title="Sets"
-                                />
-                              </div>
-                              <div>
-                                <input
-                                  type="text"
-                                  className="search-input"
-                                  style={{ padding: '4px 6px', fontSize: '0.78rem' }}
-                                  value={ex.reps}
-                                  onChange={e => updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'reps', e.target.value)}
-                                  placeholder="Reps"
-                                  title="Reps (e.g. 8-10 or 20 mins)"
-                                />
-                              </div>
+                              {ex.prescriptionMode === 'duration' ? (
+                                <div style={{ gridColumn: 'span 2' }}>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max="180"
+                                    className="search-input"
+                                    style={{ padding: '4px 6px', fontSize: '0.78rem', width: '100%' }}
+                                    value={Math.max(1, Math.round((Number(ex.duration) || 600) / 60))}
+                                    onChange={e => {
+                                      const mins = Math.max(1, parseInt(e.target.value, 10) || 1);
+                                      updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'duration', mins * 60);
+                                      updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'reps', `${mins} mins`);
+                                      updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'sets', 1);
+                                    }}
+                                    placeholder="Duration (mins)"
+                                    title="Duration in Minutes"
+                                  />
+                                </div>
+                              ) : (
+                                <>
+                                  <div>
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      max="10"
+                                      className="search-input"
+                                      style={{ padding: '4px 6px', fontSize: '0.78rem' }}
+                                      value={ex.sets}
+                                      onChange={e => updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'sets', parseInt(e.target.value) || 1)}
+                                      title="Sets"
+                                    />
+                                  </div>
+                                  <div>
+                                    <input
+                                      type="text"
+                                      className="search-input"
+                                      style={{ padding: '4px 6px', fontSize: '0.78rem' }}
+                                      value={ex.reps}
+                                      onChange={e => updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'reps', e.target.value)}
+                                      placeholder="Reps"
+                                      title="Reps (e.g. 8-10)"
+                                    />
+                                  </div>
+                                </>
+                              )}
                               <div>
                                 <input
                                   type="number"
@@ -1199,6 +1392,66 @@ const WorkoutProgramBuilderModal = ({
                               >
                                 <Trash2 size={13} />
                               </button>
+                            </div>
+
+                            {/* Prescription Mode, AI Detector & Coaching Cues Row */}
+                            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center', paddingTop: '4px', borderTop: '1px dashed rgba(255,255,255,0.06)' }}>
+                              <div style={{ display: 'inline-flex', borderRadius: '6px', overflow: 'hidden', border: '1px solid var(--card-border)' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'prescriptionMode', 'sets_reps')}
+                                  style={{
+                                    padding: '3px 8px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 600,
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    background: ex.prescriptionMode !== 'duration' ? 'var(--primary-accent, #1d4ed8)' : 'transparent',
+                                    color: ex.prescriptionMode !== 'duration' ? '#fff' : 'var(--text-secondary)'
+                                  }}
+                                >
+                                  Sets &amp; Reps
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'prescriptionMode', 'duration');
+                                    if (!ex.duration || ex.duration <= 0) {
+                                      updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'duration', 600);
+                                      updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'reps', '10 mins');
+                                    }
+                                  }}
+                                  style={{
+                                    padding: '3px 8px',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 600,
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    background: ex.prescriptionMode === 'duration' ? 'var(--primary-accent, #1d4ed8)' : 'transparent',
+                                    color: ex.prescriptionMode === 'duration' ? '#fff' : 'var(--text-secondary)'
+                                  }}
+                                >
+                                  Duration (Mins)
+                                </button>
+                              </div>
+
+                              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                <Cpu size={12} color="#8b5cf6" />
+                                <select
+                                  className="search-input"
+                                  style={{ padding: '3px 6px', fontSize: '0.72rem', minWidth: '150px' }}
+                                  value={ex.aiDetectorId || ''}
+                                  onChange={e => updateExerciseField(activeWeekIndex, dayIdx, exIdx, 'aiDetectorId', e.target.value)}
+                                  title="Select AI Camera / GPS Detector"
+                                >
+                                  <option value="">AI Tracking: None (Manual)</option>
+                                  {(REGISTERED_DETECTORS || []).map(det => (
+                                    <option key={det.id} value={det.id}>
+                                      {det.name} ({det.id})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
                             </div>
 
                             {/* Alternatives & Coaching Cues Row */}
@@ -1287,6 +1540,112 @@ const WorkoutProgramBuilderModal = ({
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* TAB 5: DYNAMIC DIET & WATER RULES */}
+        {activeTab === 'diet_rules' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ padding: '12px', borderRadius: '10px', border: '1px solid rgba(16, 185, 129, 0.25)', background: 'rgba(16, 185, 129, 0.06)' }}>
+              <strong style={{ display: 'block', fontSize: '0.88rem', marginBottom: '4px', color: '#10b981' }}>
+                Dynamic Nutrition &amp; Hydration Rules (No Forced Recipes)
+              </strong>
+              <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                Set the daily calorie band (min–max), how many times a day the user eats (2 or 3 meals), and daily water intake. Users can browse the Food Library to pick their own foods matching these targets.
+              </p>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', marginBottom: '4px', fontWeight: 600 }}>
+                  Min Calories / Day
+                </label>
+                <input
+                  type="number"
+                  min="1000"
+                  max="6000"
+                  step="50"
+                  className="search-input"
+                  value={dietMinCalories}
+                  onChange={e => setDietMinCalories(Number(e.target.value) || 1200)}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', marginBottom: '4px', fontWeight: 600 }}>
+                  Max Calories / Day
+                </label>
+                <input
+                  type="number"
+                  min="1000"
+                  max="6000"
+                  step="50"
+                  className="search-input"
+                  value={dietMaxCalories}
+                  onChange={e => setDietMaxCalories(Number(e.target.value) || 2000)}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', marginBottom: '4px', fontWeight: 600 }}>
+                  Meals Per Day
+                </label>
+                <select
+                  className="search-input"
+                  value={dietMealsPerDay}
+                  onChange={e => setDietMealsPerDay(Number(e.target.value))}
+                >
+                  <option value={2}>2 Times / Day</option>
+                  <option value={3}>3 Times / Day</option>
+                  <option value={4}>4 Times / Day</option>
+                </select>
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', marginBottom: '4px', fontWeight: 600 }}>
+                  Water Target (Liters)
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="8"
+                  step="0.5"
+                  className="search-input"
+                  value={dietWaterLiters}
+                  onChange={e => setDietWaterLiters(Number(e.target.value) || 3)}
+                />
+              </div>
+            </div>
+
+            {/* Live Per-Meal Calorie Split Preview */}
+            <div style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--card-border)', background: 'rgba(255,255,255,0.02)' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Droplets size={14} color="#0ea5e9" /> Dynamic Per-Meal Split Preview ({dietMealsPerDay} Meals/Day • {dietWaterLiters} L Water)
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${dietMealsPerDay}, 1fr)`, gap: '8px' }}>
+                {Array.from({ length: Number(dietMealsPerDay) || 3 }, (_, idx) => {
+                  const count = Number(dietMealsPerDay) || 3;
+                  const minMeal = Math.round((Number(dietMinCalories) || 1800) / count);
+                  const maxMeal = Math.round(Math.max(Number(dietMaxCalories) || 2100, Number(dietMinCalories) || 1800) / count);
+                  return (
+                    <div key={idx} style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid var(--card-border)' }}>
+                      <div style={{ fontSize: '0.76rem', fontWeight: 700 }}>Meal {idx + 1}</div>
+                      <div style={{ fontSize: '0.82rem', color: '#10b981', fontWeight: 600 }}>{minMeal} – {maxMeal} kcal</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.82rem', marginBottom: '4px', fontWeight: 600 }}>
+                Hydration &amp; Nutrition Guidance Note
+              </label>
+              <textarea
+                rows="2"
+                className="search-input"
+                value={dietRulesNotes}
+                onChange={e => setDietRulesNotes(e.target.value)}
+                placeholder="e.g. Stay within your calorie range across 2 or 3 meals and drink at least 3L water daily."
+              />
+            </div>
           </div>
         )}
 

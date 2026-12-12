@@ -30,7 +30,7 @@ const RightSuggestions = () => {
   const isStoreManager = normalizedRole === 'storemanager';
   const isFitnessInstructor = normalizedRole === 'fitnessinstructor';
   const isStaffOrOwner = isGymOwner || isGymTrainer || isStoreManager || isFitnessInstructor;
-  const trainerGymName = localStorage.getItem('gymsync_user_gym') || 'PowerHouse Gym';
+  const trainerGymName = localStorage.getItem('gymsync_user_gym') || 'Assigned Facility';
 
   const [candidates, setCandidates] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -89,12 +89,15 @@ const RightSuggestions = () => {
         setTopInterestName(interestLabels[profile.lastCategory] || 'Your Interests');
 
         // Get ranked pool of organic recommendations based on user interest
-        const list = getPersonalizedRecommendationsList({
+        let list = getPersonalizedRecommendationsList({
           suggestions,
           fallbackGym,
           fallbackProduct,
           userRole
         });
+        if (isStaffOrOwner) {
+          list = list.filter(item => !['Program', 'Exercise', 'Leaderboard'].includes(item.type));
+        }
 
         if (isMounted && list.length > 0) {
           setCandidates(list);

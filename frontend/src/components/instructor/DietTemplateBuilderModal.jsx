@@ -20,29 +20,8 @@ const DietTemplateBuilderModal = ({
   const [vitamins, setVitamins] = useState('Multivitamin (Vitamin C, D3, B-Complex & Zinc)');
   const [status, setStatus] = useState('published');
 
-  // Structured Meals
-  const [meals, setMeals] = useState([
-    {
-      mealType: 'Breakfast',
-      name: 'Power Breakfast',
-      timing: '08:00 AM',
-      foodItems: [
-        { name: 'Oatmeal', quantity: 80, unit: 'g', calories: 300, protein: 10, carbs: 54, fat: 5 },
-        { name: 'Whole Eggs', quantity: 3, unit: 'items', calories: 215, protein: 18, carbs: 2, fat: 15 }
-      ],
-      substitutions: ['Egg whites', 'Greek yogurt']
-    },
-    {
-      mealType: 'Lunch',
-      name: 'Lean Protein Lunch',
-      timing: '01:00 PM',
-      foodItems: [
-        { name: 'Grilled Chicken Breast', quantity: 180, unit: 'g', calories: 300, protein: 55, carbs: 0, fat: 6 },
-        { name: 'White Rice', quantity: 200, unit: 'g', calories: 260, protein: 5, carbs: 56, fat: 1 }
-      ],
-      substitutions: ['Lean beef', 'Quinoa']
-    }
-  ]);
+  // Structured Meals (empty by default — trainer defines calorie/meal rules dynamically)
+  const [meals, setMeals] = useState([]);
 
   useEffect(() => {
     if (editingDiet) {
@@ -66,28 +45,7 @@ const DietTemplateBuilderModal = ({
       setAllergies('');
       setDietaryRestrictions('');
       setStatus('published');
-      setMeals([
-        {
-          mealType: 'Breakfast',
-          name: 'Power Breakfast',
-          timing: '08:00 AM',
-          foodItems: [
-            { name: 'Oatmeal', quantity: 80, unit: 'g', calories: 300, protein: 10, carbs: 54, fat: 5 },
-            { name: 'Whole Eggs', quantity: 3, unit: 'items', calories: 215, protein: 18, carbs: 2, fat: 15 }
-          ],
-          substitutions: ['Egg whites', 'Greek yogurt']
-        },
-        {
-          mealType: 'Lunch',
-          name: 'Lean Protein Lunch',
-          timing: '01:00 PM',
-          foodItems: [
-            { name: 'Chicken Breast', quantity: 180, unit: 'g', calories: 300, protein: 55, carbs: 0, fat: 6 },
-            { name: 'White Rice', quantity: 200, unit: 'g', calories: 260, protein: 5, carbs: 56, fat: 1 }
-          ],
-          substitutions: ['Lean beef', 'Quinoa']
-        }
-      ]);
+      setMeals([]);
     }
     setActiveTab('meta');
   }, [editingDiet, isOpen]);

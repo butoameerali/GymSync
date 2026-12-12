@@ -6,6 +6,7 @@ import {
   Footprints,
   Lock,
   LogIn,
+  Palette,
   Settings,
   Shield,
   ShieldCheck,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import ProfileSettingsPanel from '../Profile/ProfileSettingsPanel';
+import CardDesignSettings from '../Profile/CardDesignSettings';
 import ProfileVerifyEmailModal from '../Profile/ProfileVerifyEmailModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
@@ -28,6 +30,7 @@ import './SettingsPage.css';
 const mapMainTab = (sec) => {
   if (!sec) return 'profile';
   const s = sec.toLowerCase();
+  if (s === 'card' || s === 'card-design') return 'card';
   if (s === 'neat' || s === 'tracker') return 'neat';
   if (s === 'notifications' || s === 'notification' || s === 'reminders') return 'notifications';
   if (s === 'security' || s === 'password' || s === 'privacy' || s === 'gdpr' || s === 'delete' || s === 'deactivate') {
@@ -290,6 +293,7 @@ const SettingsPage = () => {
 
   const navItems = [
     { id: 'profile', label: 'Profile', icon: User },
+    { id: 'card', label: 'Card Design', icon: Palette },
     { id: 'neat', label: 'NEAT Tracker', icon: Footprints, badge: neatOn ? 'ON' : 'OFF' },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'security', label: 'Security', icon: Lock, badge: isGuest ? 'Locked' : null },
@@ -349,6 +353,21 @@ const SettingsPage = () => {
 
         {/* Active Section Content */}
         <main className="settings-content">
+          {activeTab === 'card' && (
+            <div className="glass-panel" style={{ padding: '20px', borderRadius: '16px' }}>
+              <CardDesignSettings
+                userName={userName}
+                userRole={userRole}
+                bio={userData?.bioData || {}}
+                profilePic={userData?.profilePic || localStorage.getItem(`gymsync_${userName.replace(/\s+/g, '_')}_pic`) || ''}
+                userData={userData}
+                stats={{ points: userData?.points || 0, streak: userData?.streak || 0 }}
+                onProfileUpdate={(updatedUser) => setUserData((prev) => ({ ...(prev || {}), ...updatedUser }))}
+                toast={toast}
+              />
+            </div>
+          )}
+
           {activeTab === 'profile' && (
             isGuest ? (
               <GuestProfileSettingsCard />
@@ -375,7 +394,7 @@ const SettingsPage = () => {
                 stats={{}}
                 history={[]}
                 myPosts={[]}
-                profilePic=""
+                profilePic={userData?.profilePic || localStorage.getItem(`gymsync_${userName.replace(/\s+/g, '_')}_pic`) || ''}
                 setShowDeleteAccountModal={setShowDeleteAccountModal}
                 setShowDeactivateAccountModal={setShowDeactivateAccountModal}
                 setVerifyEmailInput={setVerifyEmailInput}

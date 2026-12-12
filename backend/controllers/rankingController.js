@@ -1,6 +1,7 @@
 import User from '../models/User.js';
 import WorkoutProgress from '../models/WorkoutProgress.js';
 import ExerciseRecord from '../models/ExerciseRecord.js';
+import ActivityLog from '../models/ActivityLog.js';
 
 const PERIOD_DAYS = {
   weekly: 7,
@@ -65,7 +66,9 @@ export const getRankingsController = async (req, res) => {
     const now = new Date();
     const maxWindowDays = PERIOD_DAYS[period];
 
-    const [users, progressDocs, periodRecords] = await Promise.all([
+    const startStr = start.toISOString().split('T')[0];
+
+    const [users, progressDocs, periodRecords, periodActivityLogs] = await Promise.all([
       User.find({
         role: 'User',
         isDeleted: { $ne: true },
@@ -80,7 +83,17 @@ export const getRankingsController = async (req, res) => {
       ExerciseRecord.find({ createdAt: { $gte: start } })
         .select('userId userName pointsEarned createdAt')
         .lean(),
+      ActivityLog.find({ date: { $gte: startStr } })
+        .select('userId totalCaloriesBurned')
+        .lean(),
     ]);
+
+    const caloriesByUserId = new Map();
+    for (const log of periodActivityLogs) {
+      if (!log.userId) continue;
+      const key = String(log.userId).toLowerCase();
+      caloriesByUserId.set(key, (caloriesByUserId.get(key) || 0) + (Number(log.totalCaloriesBurned) || 0));
+    }
 
     const progressByKey = new Map();
     for (const p of progressDocs) {
@@ -125,10 +138,12 @@ export const getRankingsController = async (req, res) => {
         }
       }
 
-      // Base points: period exercise points + fallback share of lifetime points if no period records yet
+      // Base points: calories-based points (1 pt per 10 kcal burned from NEAT + workouts) + exercise XP
+      const periodCalories = caloriesByUserId.get(idKey) || 0;
+      const caloriePoints = Math.round(periodCalories / 10);
       const lifetimePoints = Number(prog?.totalPoints) || 0;
-      const basePoints = exercisePoints > 0
-        ? exercisePoints + exercisesCount * 10
+      const basePoints = (caloriePoints > 0 || exercisePoints > 0)
+        ? caloriePoints + exercisePoints
         : (period === 'yearly' ? lifetimePoints : Math.round(lifetimePoints * (period === 'monthly' ? 0.5 : 0.25)));
 
       const streakBonus = activeStreak * 10;

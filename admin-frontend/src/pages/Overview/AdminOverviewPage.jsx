@@ -28,9 +28,16 @@ const AdminOverviewPage = () => {
     }
   };
 
+  const roleNormalized = (role || '').toLowerCase().replace(/_/g, '');
+  const isInstructor = roleNormalized === 'fitnessinstructor';
+
   useEffect(() => {
-    fetchStats();
-  }, []);
+    if (!isInstructor) {
+      fetchStats();
+    } else {
+      setLoading(false);
+    }
+  }, [isInstructor]);
 
   const handleNavigateTab = (tab) => {
     const routeMap = {
@@ -46,9 +53,6 @@ const AdminOverviewPage = () => {
       navigate(routeMap[tab]);
     }
   };
-
-  const roleNormalized = (role || '').toLowerCase().replace(/_/g, '');
-  const isInstructor = roleNormalized === 'fitnessinstructor';
 
   if (isInstructor) {
     return <FitnessTrainerOverview />;

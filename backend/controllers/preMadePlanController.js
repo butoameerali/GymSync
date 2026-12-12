@@ -10,6 +10,7 @@ import GymPlan from '../models/GymPlan.js';
 import Notification from '../models/Notification.js';
 import { estimateExerciseCalories } from '../services/workout/exerciseRegistry.js';
 import { paginateQuery } from '../utils/pagination.js';
+import { evaluateProgramBioMatch } from '../utils/bioMatcher.js';
 import { apiCache } from '../utils/cache.js';
 import { safeRegex, safeExactRegex } from '../utils/validation.js';
 import { hasAnyRole } from '../utils/roleUtils.js';
@@ -122,7 +123,7 @@ const INITIAL_PLANS = [
 // GET /api/plans/premade
 export const getPreMadePlans = async (req, res) => {
   try {
-    const { type, status, goal, difficulty, dietaryType, search, cursor, page, limit = 12, paginate, myPlans } = req.query;
+    const { type, status, goal, difficulty, dietaryType, search, cursor, page, limit = 12, paginate, myPlans, matchBio } = req.query;
     let query = {};
 
     if (type) {
@@ -188,8 +189,8 @@ export const getPreMadePlans = async (req, res) => {
       query.$and = andConditions;
     }
 
-    // Cache key for non-search public queries
-    const shouldCache = !search && myPlans !== 'true' && (!req.user || req.user.role === 'User');
+    // Cache key for non-search public queries (skip cache when bio-matching for a specific user)
+    const shouldCache = !search && myPlans !== 'true' && matchBio !== 'true' && (!req.user || req.user.role === 'User') && !req.user;
     const cacheKey = `plans:${type || 'all'}:${query.status || 'all'}:${goal || 'all'}:${difficulty || 'all'}:${dietaryType || 'all'}:${cursor || page || '0'}:${limit}`;
 
     if (shouldCache) {
@@ -201,7 +202,7 @@ export const getPreMadePlans = async (req, res) => {
     }
 
     // Lightweight projection for list cards (omits heavy nested week/exercise matrices)
-    const cardProjection = '_id title type category goal difficulty durationWeeks daysPerWeek description createdBy createdById authorRole gymId gymName isShared sharedScope status sportTags equipmentRequired version calories protein carbs fat dietaryType allergies createdAt updatedAt equipmentTrack programLevel isExtremeProgram minBMI maxBMI minWeightKg maxWeightKg whoCanDo whoShouldNotDo medicalWarningRequired medicalWarningText missedDayPolicy cardioPrescription expectedLossMonth1';
+    const cardProjection = '_id title type category goal difficulty durationWeeks daysPerWeek description createdBy createdById authorRole gymId gymName isShared sharedScope status sportTags equipmentRequired version calories protein carbs fat dietaryType allergies createdAt updatedAt equipmentTrack programLevel isExtremeProgram minAge maxAge minBMI maxBMI minWeightKg maxWeightKg eligibilityRules dietRules';
 
     // Check if client requested pagination or provided cursor/page
     const isPaginated = paginate === 'true' || Boolean(cursor) || Boolean(page);
@@ -216,11 +217,24 @@ export const getPreMadePlans = async (req, res) => {
         select: cardProjection
       });
 
+      let annotatedItems = (paginatedResult.items || []).map((p) => {
+        const obj = typeof p.toObject === 'function' ? p.toObject() : p;
+        if (req.user) {
+          const bioRes = evaluateProgramBioMatch(obj, req.user);
+          return { ...obj, bioMatched: bioRes.matched, bioMismatchReasons: bioRes.reasons };
+        }
+        return { ...obj, bioMatched: true, bioMismatchReasons: [] };
+      });
+      if (matchBio === 'true' && req.user) {
+        annotatedItems = annotatedItems.filter((p) => p.bioMatched);
+      }
+      const responsePayload = { ...paginatedResult, items: annotatedItems };
+
       if (shouldCache) {
-        await apiCache.set(cacheKey, paginatedResult, 300);
+        await apiCache.set(cacheKey, responsePayload, 300);
       }
       res.setHeader('X-Cache', 'MISS');
-      return res.status(200).json(paginatedResult);
+      return res.status(200).json(responsePayload);
     }
 
     // Legacy unpaginated fallback
@@ -238,11 +252,25 @@ export const getPreMadePlans = async (req, res) => {
       }
     }
 
+    // Annotate bioMatch status for authenticated users; filter if matchBio=true
+    let resultPlans = plans.map((p) => {
+      const obj = typeof p.toObject === 'function' ? p.toObject() : p;
+      if (req.user) {
+        const bioRes = evaluateProgramBioMatch(obj, req.user);
+        return { ...obj, bioMatched: bioRes.matched, bioMismatchReasons: bioRes.reasons };
+      }
+      return { ...obj, bioMatched: true, bioMismatchReasons: [] };
+    });
+
+    if (matchBio === 'true' && req.user) {
+      resultPlans = resultPlans.filter((p) => p.bioMatched);
+    }
+
     if (shouldCache) {
-      await apiCache.set(cacheKey, plans, 300);
+      await apiCache.set(cacheKey, resultPlans, 300);
     }
     res.setHeader('X-Cache', 'MISS');
-    res.status(200).json(plans);
+    res.status(200).json(resultPlans);
   } catch (error) {
     if (error.name === 'InvalidCursorError' || error.statusCode === 400) {
       return res.status(400).json({ error: 'Invalid cursor', message: 'The provided pagination cursor is invalid or malformed.' });
@@ -728,6 +756,17 @@ export const applyProgramToUser = async (req, res) => {
       return res.status(400).json({ error: 'Cannot apply an unpublished or draft program' });
     }
 
+    // Dynamic Trainer Rule Enforcement: block enrollment if user's bio doesn't match
+    const bioResult = evaluateProgramBioMatch(program, req.user);
+    if (!bioResult.matched) {
+      return res.status(400).json({
+        error: 'Bio Not Matched — Please select another program',
+        message: 'Bio Not Matched — Please select another program',
+        code: 'BIO_NOT_MATCHED',
+        reasons: bioResult.reasons
+      });
+    }
+
     // Enforce R3: Exactly ONE active program per user until finished or removed
     const gate = await programGate.canJoin(userId);
     if (!gate.canJoin) {
@@ -1045,9 +1084,14 @@ export const logUserProgramProgress = async (req, res) => {
 
     await userProgram.save();
 
-    // 5. Calendar-based streak calculation and points award
+    // 5. Calendar-based streak calculation and calories-based points award
     let streakIncremented = false;
-    const pointsAwarded = 50;
+    const sessionCalories = Math.max(
+      20,
+      Number(req.body?.caloriesBurned) ||
+        (Array.isArray(req.body?.completedExercises) ? req.body.completedExercises.length * 35 : 150)
+    );
+    const pointsAwarded = Math.max(1, Math.round(sessionCalories / 10));
 
     try {
       let prog = await WorkoutProgress.findOne({ userId: userName });

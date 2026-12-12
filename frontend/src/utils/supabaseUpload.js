@@ -11,6 +11,7 @@
  */
 
 import * as tus from 'tus-js-client';
+import { getStoredToken } from '../services/api';
 
 export const LARGE_FILE_THRESHOLD = 6 * 1024 * 1024; // 6 MB
 
@@ -108,7 +109,7 @@ export async function uploadMediaWithProgress(file, options = {}) {
   const {
     folder = 'media',
     onProgress = () => {},
-    token = localStorage.getItem('gymsync_token') || ''
+    token = getStoredToken()
   } = options;
 
   if (!file) {

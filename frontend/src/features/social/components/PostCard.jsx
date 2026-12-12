@@ -6,17 +6,44 @@ import {
   AlertTriangle, 
   Trash2, 
   MoreHorizontal, 
-  Copy, 
   UserPlus, 
   UserCheck, 
   ExternalLink,
   X,
   Calendar,
   Award,
-  Share2
+  Share2,
+  Clock,
+  MapPin,
+  Pencil,
+  CheckCircle2,
+  RotateCcw
 } from 'lucide-react';
 import UserAvatar from '../../../components/common/UserAvatar';
+import EventFieldsForm from './EventFieldsForm';
+import { postService } from '../../../services/postService';
 import { toast } from 'react-toastify';
+
+const stripEventTrigger = (text = '') =>
+  String(text || '')
+    .replace(/(^|\s)@event\b/gi, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+
+const toDatetimeLocal = (val) => {
+  if (!val) return '';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
+const formatEventTime = (val) => {
+  if (!val) return '';
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+};
 
 const isVideoMedia = (url) => {
   if (!url || typeof url !== 'string') return false;
@@ -36,7 +63,9 @@ const PostCard = ({
   onAddReply,
   onDeleteReply,
   onReport,
-  onAdminRemove
+  onAdminRemove,
+  onEditPost,
+  onDeletePost
 }) => {
   const navigate = useNavigate();
   const [showComments, setShowComments] = useState(false);
@@ -44,6 +73,14 @@ const PostCard = ({
   const [showMenu, setShowMenu] = useState(false);
   const [isFollowing, setIsFollowing] = useState(false);
   const [isFollowLoading, setIsFollowLoading] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [editContent, setEditContent] = useState('');
+  const [editEventStart, setEditEventStart] = useState('');
+  const [editEventEnd, setEditEventEnd] = useState('');
+  const [editEventLocation, setEditEventLocation] = useState('');
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [isDeleted, setIsDeleted] = useState(false);
+  const [localPost, setLocalPost] = useState(null);
   const menuRef = useRef(null);
 
   // Close dropdown on outside click
@@ -57,27 +94,26 @@ const PostCard = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showMenu]);
 
-  if (!post || !post._id) return null;
+  const activePost = localPost ? { ...post, ...localPost } : post;
+  const postId = activePost?._id || activePost?.id;
+  if (!activePost || !postId || isDeleted) return null;
 
-  const authorName = post.authorName || post.author?.name || 'Unknown User';
-  const likes = Array.isArray(post.likes) ? post.likes : [];
-  const comments = Array.isArray(post.comments) ? post.comments : [];
+  const authorName = activePost.authorName || activePost.author?.name || 'Unknown User';
+  const likes = Array.isArray(activePost.likes) ? activePost.likes : [];
+  const comments = Array.isArray(activePost.comments) ? activePost.comments : [];
   const isLikedByMe = likes.includes(currentUserName);
-  const isAdmin = ['Admin', 'SuperAdmin', 'ComplaintModerator'].includes(userRole);
-  const isAuthor = authorName === currentUserName;
-  const isGuest = userRole === 'guest' || !userRole || !currentUserName || currentUserName === 'Guest User';
+  const effectiveRole = userRole || localStorage.getItem('gymsync_role') || '';
+  const isAdmin = ['Admin', 'SuperAdmin', 'ComplaintModerator'].includes(effectiveRole);
+  const isAuthor = Boolean(
+    currentUserName &&
+    authorName &&
+    authorName.trim().toLowerCase() === currentUserName.trim().toLowerCase()
+  );
+  const isGuest = effectiveRole === 'guest' || !effectiveRole || !currentUserName || currentUserName === 'Guest User';
   const token = localStorage.getItem('gymsync_token') || '';
 
   const promptLogin = (action = 'interact with posts') => {
     toast.info(`Please log in to ${action}`);
-  };
-
-  const handleCopyLink = (e) => {
-    if (e) e.stopPropagation();
-    const postUrl = `${window.location.origin}/post/${post._id}`;
-    navigator.clipboard.writeText(postUrl);
-    toast.success('Post link copied to clipboard!');
-    setShowMenu(false);
   };
 
   const handleToggleFollow = async (e) => {
@@ -118,8 +154,92 @@ const PostCard = ({
     }
   };
 
+  const isEvent = activePost.postType === 'event' || /(^|\s)@event\b/i.test(activePost.content || '');
+  const isEventManuallyEnded = activePost.eventStatus === 'ended';
+  const isEventEnded = isEvent && (isEventManuallyEnded || (activePost.eventEnd && new Date(activePost.eventEnd) < new Date()));
+  const displayContent = isEvent ? stripEventTrigger(activePost.content || '') : String(activePost.content || '');
+
+  const startEditing = () => {
+    setEditContent(displayContent);
+    setEditEventStart(toDatetimeLocal(activePost.eventStart));
+    setEditEventEnd(toDatetimeLocal(activePost.eventEnd));
+    setEditEventLocation(activePost.eventLocation || '');
+    setIsEditing(true);
+    setShowMenu(false);
+  };
+
+  const applyPostEdit = async (updates) => {
+    if (onEditPost) {
+      await onEditPost(postId, updates);
+      return;
+    }
+    const updated = await postService.updatePost(postId, updates);
+    setLocalPost((prev) => ({ ...(prev || {}), ...updates, ...(updated || {}) }));
+    toast.success(
+      updates.eventStatus === 'ended'
+        ? 'Event marked as ended'
+        : updates.eventStatus === 'active'
+          ? 'Event reopened'
+          : 'Post updated'
+    );
+  };
+
+  const handleSaveEdit = async () => {
+    setIsSavingEdit(true);
+    try {
+      await applyPostEdit({
+        content: editContent,
+        ...(isEvent
+          ? {
+              eventStart: editEventStart || null,
+              eventEnd: editEventEnd || null,
+              eventLocation: editEventLocation.trim(),
+            }
+          : {}),
+      });
+      setIsEditing(false);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update post');
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleToggleEventEnded = async () => {
+    setShowMenu(false);
+    try {
+      const nextStatus = isEventManuallyEnded ? 'active' : 'ended';
+      await applyPostEdit({ eventStatus: nextStatus });
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update event status');
+    }
+  };
+
+  const handleDelete = async () => {
+    setShowMenu(false);
+    if (isAdmin && !isAuthor && onAdminRemove) {
+      onAdminRemove(postId);
+      return;
+    }
+    if (onDeletePost) {
+      onDeletePost(postId);
+      return;
+    }
+    if (onAdminRemove) {
+      onAdminRemove(postId);
+      return;
+    }
+    try {
+      await postService.deletePost(postId);
+      setIsDeleted(true);
+      toast.success('Post deleted');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to delete post');
+    }
+  };
+
   const handleOpenPostDetail = () => {
-    navigate(`/post/${post._id}`);
+    navigate(`/post/${postId}`);
   };
 
   const handleKeyDownComment = (e) => {
@@ -158,7 +278,7 @@ const PostCard = ({
                   {authorName}
                 </Link>
               </h4>
-              {(post.postType === 'event' || /(^|\s)@event\b/i.test(post.content || '')) && (
+              {isEvent && (
                 <span
                   style={{
                     display: 'inline-flex',
@@ -166,14 +286,14 @@ const PostCard = ({
                     gap: '4px',
                     padding: '2px 8px',
                     borderRadius: '999px',
-                    background: 'rgba(16, 185, 129, 0.16)',
-                    border: '1px solid rgba(16, 185, 129, 0.35)',
-                    color: '#10b981',
+                    background: isEventEnded ? 'rgba(239, 68, 68, 0.14)' : 'rgba(16, 185, 129, 0.16)',
+                    border: isEventEnded ? '1px solid rgba(239, 68, 68, 0.35)' : '1px solid rgba(16, 185, 129, 0.35)',
+                    color: isEventEnded ? '#f87171' : '#10b981',
                     fontSize: '0.7rem',
                     fontWeight: 700,
                   }}
                 >
-                  <Calendar size={11} /> Event
+                  <Calendar size={11} /> {isEventEnded ? 'Event Ended' : 'Event'}
                 </span>
               )}
               {post.postType === 'achievement' && (
@@ -245,10 +365,28 @@ const PostCard = ({
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* Copy Link to Post */}
+              {/* Share Post */}
               <button
                 type="button"
-                onClick={handleCopyLink}
+                onClick={async (e) => {
+                  e.stopPropagation();
+                  setShowMenu(false);
+                  const postUrl = `${window.location.origin}/post/${postId}`;
+                  if (navigator.share) {
+                    try {
+                      await navigator.share({
+                        title: `${authorName} on GymSync`,
+                        text: (displayContent || 'Check out this post on GymSync!').slice(0, 140),
+                        url: postUrl,
+                      });
+                      return;
+                    } catch {
+                      // fallback to clipboard
+                    }
+                  }
+                  navigator.clipboard.writeText(postUrl);
+                  toast.success('Public post link copied! Share it anywhere.');
+                }}
                 style={{
                   display: 'flex',
                   alignItems: 'center',
@@ -266,7 +404,7 @@ const PostCard = ({
                 onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
                 onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
               >
-                <Copy size={15} color="var(--primary-accent)" /> Copy Post Link
+                <Share2 size={15} color="#3b82f6" /> Share Post
               </button>
 
               {/* View Standalone Post */}
@@ -360,14 +498,71 @@ const PostCard = ({
                 </button>
               )}
 
+              {/* Edit Post / Event (Author or Admin) */}
+              {(isAuthor || isAdmin) && (
+                <button
+                  type="button"
+                  onClick={startEditing}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '8px 12px',
+                    background: 'none',
+                    border: 'none',
+                    borderRadius: '8px',
+                    color: 'var(--text-primary, #fff)',
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(255, 255, 255, 0.08)'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
+                >
+                  <Pencil size={15} color="#38bdf8" /> {isEvent ? 'Edit Event' : 'Edit Post'}
+                </button>
+              )}
+
+              {/* End / Reopen Event (Author or Admin) */}
+              {(isAuthor || isAdmin) && isEvent && (
+                <button
+                  type="button"
+                  onClick={handleToggleEventEnded}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    width: '100%',
+                    padding: '8px 12px',
+                    background: 'none',
+                    border: 'none',
+                    borderRadius: '8px',
+                    color: isEventManuallyEnded ? '#10b981' : '#f59e0b',
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(245, 158, 11, 0.1)'}
+                  onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
+                >
+                  {isEventManuallyEnded ? (
+                    <>
+                      <RotateCcw size={15} /> Reopen Event
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 size={15} /> Mark Event Ended
+                    </>
+                  )}
+                </button>
+              )}
+
               {/* Delete Post (Author or Admin) */}
               {(isAuthor || isAdmin) && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowMenu(false);
-                    onAdminRemove && onAdminRemove(post._id);
-                  }}
+                  onClick={handleDelete}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
@@ -385,7 +580,7 @@ const PostCard = ({
                   onMouseEnter={(e) => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.1)'}
                   onMouseLeave={(e) => e.currentTarget.style.background = 'none'}
                 >
-                  <Trash2 size={15} /> Delete Post
+                  <Trash2 size={15} /> {isEvent ? 'Delete Event' : 'Delete Post'}
                 </button>
               )}
             </div>
@@ -393,38 +588,169 @@ const PostCard = ({
         </div>
       </div>
 
-      {/* Post Text Content - Clickable to open details */}
-      <p 
-        className="post-content" 
-        onClick={handleOpenPostDetail}
-        style={{ 
-          fontSize: '0.95rem', 
-          color: 'var(--text-primary)', 
-          lineHeight: 1.5, 
-          marginBottom: '12px',
-          cursor: 'pointer',
-          whiteSpace: 'pre-wrap',
-        }}
-        title="Click to view full post discussion"
-      >
-        {String(post.content || '').split(/(#[a-zA-Z0-9_]+|@event\b)/gi).map((part, idx) => {
-          if (/^#[a-zA-Z0-9_]+$/i.test(part)) {
-            return (
-              <span key={idx} style={{ color: '#60a5fa', fontWeight: 600 }}>
-                {part}
-              </span>
-            );
-          }
-          if (/^@event$/i.test(part)) {
-            return (
-              <span key={idx} style={{ color: '#10b981', fontWeight: 700 }}>
-                {part}
-              </span>
-            );
-          }
-          return part;
-        })}
-      </p>
+      {/* Inline Edit Mode */}
+      {isEditing ? (
+        <div
+          style={{
+            marginBottom: '12px',
+            padding: '12px',
+            borderRadius: '12px',
+            background: 'rgba(255, 255, 255, 0.03)',
+            border: '1px solid var(--card-border)'
+          }}
+        >
+          <textarea
+            value={editContent}
+            onChange={(e) => setEditContent(e.target.value)}
+            rows={3}
+            className="create-post-textarea"
+            placeholder={isEvent ? 'Event details...' : 'Update your post...'}
+            style={{ width: '100%', boxSizing: 'border-box', marginBottom: '10px' }}
+          />
+          {isEvent && (
+            <EventFieldsForm
+              eventStart={editEventStart}
+              setEventStart={setEditEventStart}
+              eventEnd={editEventEnd}
+              setEventEnd={setEditEventEnd}
+              eventLocation={editEventLocation}
+              setEventLocation={setEditEventLocation}
+            />
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+            <button
+              type="button"
+              className="btn btn-outline"
+              onClick={() => setIsEditing(false)}
+              disabled={isSavingEdit}
+              style={{ padding: '6px 12px', fontSize: '0.82rem' }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="btn-glow btn-sm"
+              onClick={handleSaveEdit}
+              disabled={isSavingEdit}
+              style={{ padding: '6px 14px', fontSize: '0.82rem' }}
+            >
+              {isSavingEdit ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Event Details Metadata Card */}
+          {isEvent && (post.eventStart || post.eventEnd || post.eventLocation || isEventEnded) && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                padding: '10px 12px',
+                borderRadius: '12px',
+                background: isEventEnded ? 'rgba(239, 68, 68, 0.06)' : 'rgba(16, 185, 129, 0.08)',
+                border: isEventEnded ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid rgba(16, 185, 129, 0.25)',
+                marginBottom: '12px',
+                fontSize: '0.82rem',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {post.eventStart && (() => {
+                const startD = new Date(post.eventStart);
+                if (Number.isNaN(startD.getTime())) return null;
+                const mon = startD.toLocaleString([], { month: 'short' }).toUpperCase();
+                const day = startD.getDate();
+                return (
+                  <div
+                    style={{
+                      width: '46px',
+                      height: '48px',
+                      borderRadius: '10px',
+                      background: 'var(--card-bg, #ffffff)',
+                      border: isEventEnded ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(16, 185, 129, 0.3)',
+                      overflow: 'hidden',
+                      textAlign: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: isEventEnded ? '#ef4444' : '#10b981',
+                        color: '#ffffff',
+                        fontSize: '0.62rem',
+                        fontWeight: 800,
+                        padding: '2px 0',
+                        letterSpacing: '0.05em',
+                      }}
+                    >
+                      {mon}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '1.1rem',
+                        fontWeight: 800,
+                        color: 'var(--text-primary)',
+                        lineHeight: '30px',
+                      }}
+                    >
+                      {day}
+                    </div>
+                  </div>
+                );
+              })()}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                {post.eventStart && (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Calendar size={13} color={isEventEnded ? '#f87171' : '#10b981'} />
+                    <span><strong>Starts:</strong> {formatEventTime(post.eventStart)}</span>
+                  </div>
+                )}
+                {post.eventEnd && (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Clock size={13} color={isEventEnded ? '#f87171' : '#10b981'} />
+                    <span><strong>Ends:</strong> {formatEventTime(post.eventEnd)}</span>
+                  </div>
+                )}
+                {post.eventLocation && (
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <MapPin size={13} color={isEventEnded ? '#f87171' : '#10b981'} />
+                    <span><strong>Where:</strong> {post.eventLocation}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Post Text Content - Clickable to open details */}
+          {displayContent && (
+            <p 
+              className="post-content" 
+              onClick={handleOpenPostDetail}
+              style={{ 
+                fontSize: '0.95rem', 
+                color: 'var(--text-primary)', 
+                lineHeight: 1.5, 
+                marginBottom: '12px',
+                cursor: 'pointer',
+                whiteSpace: 'pre-wrap',
+              }}
+              title="Click to view full post discussion"
+            >
+              {displayContent.split(/(#[a-zA-Z0-9_]+)/gi).map((part, idx) => {
+                if (/^#[a-zA-Z0-9_]+$/i.test(part)) {
+                  return (
+                    <span key={idx} style={{ color: '#60a5fa', fontWeight: 600 }}>
+                      {part}
+                    </span>
+                  );
+                }
+                return part;
+              })}
+            </p>
+          )}
+        </>
+      )}
 
       {/* Post Media - Clickable */}
       {post.mediaUrl && (
@@ -489,33 +815,6 @@ const PostCard = ({
             <MessageCircle size={16} /> {comments.length}
           </button>
         </div>
-
-        <button
-          type="button"
-          className="action-btn"
-          onClick={async (e) => {
-            e.stopPropagation();
-            const postUrl = `${window.location.origin}/post/${post._id}`;
-            if (navigator.share) {
-              try {
-                await navigator.share({
-                  title: `${authorName} on GymSync`,
-                  text: (post.content || 'Check out this post on GymSync!').slice(0, 140),
-                  url: postUrl,
-                });
-                return;
-              } catch {
-                // fallback to clipboard
-              }
-            }
-            navigator.clipboard.writeText(postUrl);
-            toast.success('Public post link copied! Share it anywhere.');
-          }}
-          title="Share post publicly"
-          style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.84rem' }}
-        >
-          <Share2 size={15} /> Share
-        </button>
       </div>
 
       {/* Comments & Replies Collapsible Section */}

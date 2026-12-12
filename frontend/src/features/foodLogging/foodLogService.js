@@ -92,9 +92,12 @@ export const foodLogService = {
 
   // Get active user diet plan
   async getActiveDietPlan() {
+    const token = localStorage.getItem('gymsync_token');
+    if (!token) return null;
     const res = await fetch(`${API_BASE}/plans/user-diet/active`, {
       headers: getAuthHeaders()
     });
+    if (res.status === 404 || res.status === 401) return null;
     if (!res.ok) throw new Error('Failed to fetch active diet plan');
     return res.json();
   },

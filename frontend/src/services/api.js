@@ -1,7 +1,23 @@
 // Core API HTTP wrapper with automatic Authorization Bearer token insertion
 
+export const getStoredToken = () => {
+  const direct = localStorage.getItem('gymsync_token');
+  if (direct && direct !== 'undefined' && direct !== 'null') return direct;
+  const adminToken = localStorage.getItem('gymsync_admin_token');
+  if (adminToken && adminToken !== 'undefined' && adminToken !== 'null') return adminToken;
+  try {
+    const userInfo = JSON.parse(localStorage.getItem('userInfo') || '{}');
+    if (userInfo?.token && userInfo.token !== 'undefined' && userInfo.token !== 'null') {
+      return userInfo.token;
+    }
+  } catch {
+    // ignore malformed userInfo
+  }
+  return '';
+};
+
 const getAuthHeaders = (isJson = true) => {
-  const token = localStorage.getItem('gymsync_token') || '';
+  const token = getStoredToken();
   return {
     ...(isJson ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { 'Authorization': `Bearer ${token}` } : {})

@@ -54,7 +54,10 @@ const InstructorTaskManagement = () => {
 
   useEffect(() => {
     fetchRequests();
-    fetchInstructors();
+    const storedRole = (localStorage.getItem('gymsync_admin_role') || localStorage.getItem('gymsync_role') || '').toLowerCase();
+    if (storedRole === 'admin' || storedRole === 'superadmin') {
+      fetchInstructors();
+    }
   }, []);
 
   const handleCreateTask = async (e) => {

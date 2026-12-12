@@ -17,12 +17,18 @@ const gymSchema = new mongoose.Schema({
     name: String,
     category: { 
       type: String, 
-      enum: ['Cardio', 'Strength Machine', 'Free Weights', 'Functional', 'Other'], 
-      default: 'Other' 
+      default: 'General' 
     },
-    status: { type: String, enum: ['Available', 'Maintenance', 'Unavailable'], default: 'Available' },
+    status: { type: String, default: 'Available' },
     quantity: { type: Number, default: 1 },
     notes: String
+  }],
+  dynamicItems: [{
+    name: { type: String, required: true, trim: true },
+    itemType: { type: String, default: '', trim: true },
+    quantity: { type: Number, default: 1, min: 0 },
+    details: { type: String, default: '' },
+    status: { type: String, default: 'Available' }
   }],
   trainerIncluded: { type: Boolean, default: false },
   trainerPolicy: {
@@ -47,7 +53,14 @@ const gymSchema = new mongoose.Schema({
   },
   placeId: { type: String, default: '' },
   googleMapsUrl: { type: String, default: '' },
-  gymType: { type: String, default: 'Commercial Gym' },
+  gymType: { type: String, default: '' },
+  isFree: { type: Boolean, default: false },
+  pricingPlans: [{
+    label: { type: String, trim: true },
+    durationValue: { type: Number, default: 1 },
+    durationUnit: { type: String, default: 'month', trim: true },
+    price: { type: Number, default: 0, min: 0 }
+  }],
   contactPhone: { type: String, default: '' },
   contactEmail: { type: String, default: '' },
   logo: { type: String, default: '' },
@@ -67,7 +80,7 @@ const gymSchema = new mongoose.Schema({
     today: { type: String },
     tomorrow: { type: String }
   },
-  monthlyFee: { type: Number, required: true },
+  monthlyFee: { type: Number, default: 0, min: 0 },
   admissionFee: { type: Number, default: 0 },
   securityDeposit: { type: Number, default: 0, min: 0 },
   securityDepositRefundable: { type: Boolean, default: true },

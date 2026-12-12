@@ -101,7 +101,24 @@ export const fetchAllPosts = async () => {
   return mongoPosts;
 };
 
-export const insertPost = async ({ authorId, authorName, authorRole, title, tags, locationTag, content, mediaUrl, gymId, gymName, isGymPost, postType }) => {
+export const insertPost = async ({
+  authorId,
+  authorName,
+  authorRole,
+  title,
+  tags,
+  locationTag,
+  content,
+  mediaUrl,
+  gymId,
+  gymName,
+  isGymPost,
+  postType,
+  eventStart,
+  eventEnd,
+  eventLocation,
+  eventStatus
+}) => {
   const normalizedTags = Array.isArray(tags)
     ? tags.map(t => String(t).trim()).filter(Boolean)
     : (typeof tags === 'string' ? tags.split(',').map(t => t.trim()).filter(Boolean) : []);
@@ -120,6 +137,10 @@ export const insertPost = async ({ authorId, authorName, authorRole, title, tags
     locationTag: locationTag ? String(locationTag).trim() : '',
     content: content || '',
     mediaUrl: mediaUrl || '',
+    eventStart: eventStart ? new Date(eventStart) : null,
+    eventEnd: eventEnd ? new Date(eventEnd) : null,
+    eventLocation: eventLocation ? String(eventLocation).trim() : '',
+    eventStatus: eventStatus === 'ended' ? 'ended' : 'active',
     likes: [],
     comments: []
   });
@@ -250,6 +271,7 @@ export const appendPostComment = async (postId, comment) => {
 export const removePost = async (postId, userName, isModerator) => {
   let deletedFromMongo = false;
   let deletedFromSupa = false;
+  const normalizedUser = (userName || '').trim().toLowerCase();
 
   // 1. Try deleting from MongoDB
   try {
@@ -261,7 +283,8 @@ export const removePost = async (postId, userName, isModerator) => {
       mongoPost = await Post.findOne({ _id: postId }).catch(() => null);
     }
     if (mongoPost) {
-      if (mongoPost.authorName !== userName && !isModerator) {
+      const ownerName = (mongoPost.authorName || '').trim().toLowerCase();
+      if (ownerName !== normalizedUser && !isModerator) {
         throw new Error('Unauthorized');
       }
       await mongoPost.deleteOne();
@@ -275,21 +298,23 @@ export const removePost = async (postId, userName, isModerator) => {
   // 2. Try deleting from Supabase
   if (isSupabaseConfigured() && supabase) {
     try {
+      const matchCol = isValidObjectId(postId) ? 'mongo_id' : 'id';
       const { data: post, error: fetchErr } = await supabase
         .from('posts')
         .select('author_name, media_url')
-        .or(`id.eq.${postId},mongo_id.eq.${postId}`)
-        .single();
+        .eq(matchCol, postId)
+        .maybeSingle();
 
       if (!fetchErr && post) {
-        if (post.author_name !== userName && !isModerator) {
+        const ownerName = (post.author_name || '').trim().toLowerCase();
+        if (ownerName !== normalizedUser && !isModerator) {
           throw new Error('Unauthorized');
         }
 
         const { error: delErr } = await supabase
           .from('posts')
           .delete()
-          .or(`id.eq.${postId},mongo_id.eq.${postId}`);
+          .eq(matchCol, postId);
 
         if (!delErr) deletedFromSupa = true;
       }
@@ -300,6 +325,86 @@ export const removePost = async (postId, userName, isModerator) => {
   }
 
   return deletedFromMongo || deletedFromSupa;
+};
+
+export const updatePostById = async (postId, updates, userName, isModerator) => {
+  let updatedPost = null;
+  const normalizedUser = (userName || '').trim().toLowerCase();
+
+  if (isValidObjectId(postId)) {
+    const mongoPost = await Post.findById(postId);
+    if (mongoPost) {
+      const ownerName = (mongoPost.authorName || '').trim().toLowerCase();
+      if (ownerName !== normalizedUser && !isModerator) {
+        throw new Error('Unauthorized');
+      }
+      if (typeof updates.content === 'string') mongoPost.content = updates.content;
+      if (typeof updates.postType === 'string') mongoPost.postType = updates.postType;
+      if (Array.isArray(updates.tags)) mongoPost.tags = updates.tags;
+      if (updates.eventStart !== undefined) {
+        mongoPost.eventStart = updates.eventStart ? new Date(updates.eventStart) : null;
+      }
+      if (updates.eventEnd !== undefined) {
+        mongoPost.eventEnd = updates.eventEnd ? new Date(updates.eventEnd) : null;
+      }
+      if (updates.eventLocation !== undefined) {
+        mongoPost.eventLocation = updates.eventLocation ? String(updates.eventLocation).trim() : '';
+      }
+      if (updates.eventStatus === 'active' || updates.eventStatus === 'ended') {
+        mongoPost.eventStatus = updates.eventStatus;
+      }
+      updatedPost = await mongoPost.save();
+    }
+  }
+
+  if (isSupabaseConfigured() && supabase) {
+    try {
+      const matchCol = isValidObjectId(postId) ? 'mongo_id' : 'id';
+      const supaUpdates = {};
+      if (typeof updates.content === 'string') supaUpdates.content = updates.content;
+      if (typeof updates.postType === 'string') supaUpdates.post_type = updates.postType;
+
+      if (Object.keys(supaUpdates).length > 0) {
+        if (!updatedPost) {
+          const { data: existing } = await supabase
+            .from('posts')
+            .select('author_name')
+            .eq(matchCol, postId)
+            .maybeSingle();
+
+          if (existing) {
+            const ownerName = (existing.author_name || '').trim().toLowerCase();
+            if (ownerName !== normalizedUser && !isModerator) {
+              throw new Error('Unauthorized');
+            }
+          }
+        }
+
+        const { data: supaUpdated } = await supabase
+          .from('posts')
+          .update(supaUpdates)
+          .eq(matchCol, postId)
+          .select('*')
+          .maybeSingle();
+
+        if (!updatedPost && supaUpdated) {
+          updatedPost = {
+            ...supaUpdated,
+            _id: supaUpdated.mongo_id || supaUpdated.id,
+            authorName: supaUpdated.author_name,
+            postType: supaUpdated.post_type,
+            mediaUrl: supaUpdated.media_url,
+            createdAt: supaUpdated.created_at,
+          };
+        }
+      }
+    } catch (err) {
+      if (err.message === 'Unauthorized') throw err;
+      console.warn(`[Supabase updatePostById Warning]: ${err.message}`);
+    }
+  }
+
+  return updatedPost;
 };
 
 export const addPostReply = async (postId, commentId, reply) => {

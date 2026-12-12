@@ -14,6 +14,7 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
   const [goalFilter, setGoalFilter] = useState('All');
   const [equipFilter, setEquipFilter] = useState('All');
   const [levelFilter, setLevelFilter] = useState('All Levels');
+  const [matchBioOnly, setMatchBioOnly] = useState(false);
   const [programs, setPrograms] = useState([]);
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(null);
@@ -43,15 +44,27 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (query.trim()) params.set('query', query.trim());
+      params.set('type', 'Workout');
+      params.set('limit', '50');
+      if (query.trim()) params.set('search', query.trim());
       if (goalFilter !== 'All') params.set('goal', goalFilter);
-      if (equipFilter !== 'All') params.set('equipment', equipFilter);
-      if (levelFilter !== 'All Levels') params.set('fitnessLevel', levelFilter);
+      if (levelFilter !== 'All Levels') params.set('difficulty', levelFilter);
+      if (matchBioOnly) params.set('matchBio', 'true');
 
-      const res = await fetch(`/api/plans/programs/search?${params.toString()}`);
+      const res = await fetch(`/api/plans/premade?${params.toString()}`, {
+        headers: getAuthHeaders()
+      });
       if (res.ok) {
         const data = await res.json();
-        setPrograms(data.programs || []);
+        let list = Array.isArray(data) ? data : (data.items || data.programs || []);
+        if (equipFilter !== 'All') {
+          list = list.filter((p) => {
+            const track = (p.equipmentTrack || '').toLowerCase();
+            const req = Array.isArray(p.equipmentRequired) ? p.equipmentRequired.join(' ').toLowerCase() : '';
+            return track.includes(equipFilter.toLowerCase()) || req.includes(equipFilter.toLowerCase());
+          });
+        }
+        setPrograms(list);
       }
     } catch (err) {
       console.error('BrowseProgramsTab fetch error:', err);
@@ -62,7 +75,7 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
 
   useEffect(() => {
     fetchPrograms();
-  }, [goalFilter, equipFilter, levelFilter]);
+  }, [goalFilter, equipFilter, levelFilter, matchBioOnly]);
 
   useEffect(() => {
     if (initialProgramId) {
@@ -346,7 +359,7 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
       )}
 
       {/* Goal Filter Pills */}
-      <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', marginBottom: '16px', paddingBottom: '4px' }}>
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', paddingBottom: '4px' }}>
         {GOALS.map(g => (
           <button
             key={g}
@@ -369,8 +382,24 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
         ))}
       </div>
 
-      {/* Quick Persona Pills (Beginner / Home / Gym / Low-Impact) */}
+      {/* Quick Persona Pills (Match My Bio / Beginner / Home / Gym) */}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+        <button
+          type="button"
+          onClick={() => setMatchBioOnly(prev => !prev)}
+          style={{
+            padding: '4px 11px',
+            borderRadius: '16px',
+            fontSize: '0.78rem',
+            fontWeight: 700,
+            cursor: 'pointer',
+            border: matchBioOnly ? '1px solid #1d4ed8' : '1px solid var(--card-border)',
+            background: matchBioOnly ? 'rgba(29, 78, 216, 0.15)' : 'transparent',
+            color: matchBioOnly ? '#2563eb' : 'var(--text-secondary)'
+          }}
+        >
+          🎯 Match My Bio
+        </button>
         <button
           type="button"
           onClick={() => { setLevelFilter(prev => prev === 'Beginner' ? 'All Levels' : 'Beginner'); }}
@@ -527,6 +556,18 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
                     }}>
                       {prog.equipmentTrack || (isWl ? 'Weight Loss' : 'Fitness')}
                     </span>
+                    {prog.bioMatched === false && (
+                      <span style={{
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        background: 'rgba(239, 68, 68, 0.15)',
+                        color: '#ef4444'
+                      }}>
+                        Bio Not Matched
+                      </span>
+                    )}
                     {prog.isExtremeProgram && (
                       <span style={{
                         fontSize: '0.72rem',
@@ -627,6 +668,28 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
                       }}
                     >
                       <Check size={15} /> Currently Active
+                    </button>
+                  ) : prog.bioMatched === false ? (
+                    <button
+                      type="button"
+                      onClick={() => toast.error(`Bio Not Matched — Please select another program. ${(prog.bioMismatchReasons || []).join(', ')}`)}
+                      className="btn"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                        fontSize: '0.82rem',
+                        padding: '9px 12px',
+                        borderRadius: '8px',
+                        background: 'rgba(239, 68, 68, 0.12)',
+                        color: '#ef4444',
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        fontWeight: 600,
+                        cursor: 'not-allowed'
+                      }}
+                    >
+                      Bio Not Matched
                     </button>
                   ) : (
                     <button

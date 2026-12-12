@@ -10,6 +10,7 @@ import UserAvatar from '../../components/common/UserAvatar';
 import ImageCropper from '../../components/layout/ImageCropper';
 import PostList from '../../features/social/components/PostList';
 import ProfileVerifyEmailModal from '../Profile/ProfileVerifyEmailModal';
+import { getStoredToken } from '../../services/api';
 import './TrainerProfile.css';
 
 const DEFAULT_SPECIALTIES = [
@@ -65,10 +66,13 @@ const TrainerProfile = () => {
   const [isSendingOtp, setIsSendingOtp] = useState(false);
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
 
-  const getHeaders = () => ({
-    'Content-Type': 'application/json',
-    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-  });
+  const getHeaders = () => {
+    const currentToken = getStoredToken();
+    return {
+      'Content-Type': 'application/json',
+      ...(currentToken ? { 'Authorization': `Bearer ${currentToken}` } : {})
+    };
+  };
 
   // Load Trainer Data
   useEffect(() => {
@@ -101,7 +105,7 @@ const TrainerProfile = () => {
 
         // 2. Fetch Members & Plans for this facility
         const [membersRes, plansRes, postsRes] = await Promise.all([
-          fetch(`/api/users/gym-members/${encodeURIComponent(resolvedGym)}`).catch(() => null),
+          resolvedGym ? fetch(`/api/users/gym-members/${encodeURIComponent(resolvedGym)}`, { headers: getHeaders() }).catch(() => null) : Promise.resolve(null),
           fetch('/api/gym-owner/plans', { headers: getHeaders() }).catch(() => null),
           fetch('/api/posts').catch(() => null)
         ]);
@@ -676,7 +680,7 @@ const TrainerProfile = () => {
               <div>
                 <h4 style={{ margin: '0 0 6px 0', fontSize: '0.96rem', color: 'var(--text-primary)' }}>Email Verification</h4>
                 <p style={{ margin: '0 0 12px 0', color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
-                  Registered Email: <strong>{userData?.email || 'trainer@gymsync.com'}</strong>
+                  Registered Email: <strong>{userData?.email || localStorage.getItem('gymsync_email') || 'None'}</strong>
                 </p>
                 <button 
                   type="button" 

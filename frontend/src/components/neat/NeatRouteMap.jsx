@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Compass, Layers, MapPin } from 'lucide-react';
+import { AlertTriangle, Compass, Layers, MapPin, RefreshCw } from 'lucide-react';
 
 // Web Mercator projection helpers for real OpenStreetMap / CartoDB tiles
 const TILE_SIZE = 256;
-const ZOOM = 17;
+const DEFAULT_ZOOM = 17;
 
-const latLonToWorldPixel = (lat, lon, zoom = ZOOM) => {
+const latLonToWorldPixel = (lat, lon, zoom) => {
   const scale = TILE_SIZE * Math.pow(2, zoom);
   const sinLat = Math.sin((lat * Math.PI) / 180);
   const clampedSin = Math.max(-0.9999, Math.min(0.9999, sinLat));
@@ -21,6 +21,8 @@ const NeatRouteMap = ({
   isTracking = false,
   statusText = '',
   accuracy = null,
+  gpsError = null,
+  onRetryGps = null,
 }) => {
   const [mapStyle, setMapStyle] = useState('street'); // 'street' | 'dark'
 
@@ -35,7 +37,38 @@ const NeatRouteMap = ({
 
     const viewW = 360;
     const viewH = 210;
-    const centerPx = latLonToWorldPixel(centerGeo.lat, centerGeo.lon, ZOOM);
+
+    // Auto-fit zoom and center to show both Start and End points clearly
+    let zoom = DEFAULT_ZOOM;
+    let focusLat = centerGeo.lat;
+    let focusLon = centerGeo.lon;
+
+    if (routePoints.length > 1) {
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      let minLon = Infinity;
+      let maxLon = -Infinity;
+      for (const p of routePoints) {
+        if (p.lat < minLat) minLat = p.lat;
+        if (p.lat > maxLat) maxLat = p.lat;
+        if (p.lon < minLon) minLon = p.lon;
+        if (p.lon > maxLon) maxLon = p.lon;
+      }
+      focusLat = (minLat + maxLat) / 2;
+      focusLon = (minLon + maxLon) / 2;
+
+      for (let z = 18; z >= 13; z--) {
+        const tl = latLonToWorldPixel(maxLat, minLon, z);
+        const br = latLonToWorldPixel(minLat, maxLon, z);
+        if (br.x - tl.x <= viewW * 0.72 && br.y - tl.y <= viewH * 0.72) {
+          zoom = z;
+          break;
+        }
+        zoom = z;
+      }
+    }
+
+    const centerPx = latLonToWorldPixel(focusLat, focusLon, zoom);
     const topLeftX = centerPx.x - viewW / 2;
     const topLeftY = centerPx.y - viewH / 2;
 
@@ -43,7 +76,7 @@ const NeatRouteMap = ({
     const endTileX = Math.floor((topLeftX + viewW) / TILE_SIZE);
     const startTileY = Math.floor(topLeftY / TILE_SIZE);
     const endTileY = Math.floor((topLeftY + viewH) / TILE_SIZE);
-    const maxTile = Math.pow(2, ZOOM);
+    const maxTile = Math.pow(2, zoom);
 
     const tiles = [];
     for (let tx = startTileX; tx <= endTileX; tx++) {
@@ -52,10 +85,10 @@ const NeatRouteMap = ({
         const wrappedX = ((tx % maxTile) + maxTile) % maxTile;
         const url =
           mapStyle === 'dark'
-            ? `https://a.basemaps.cartocdn.com/dark_all/${ZOOM}/${wrappedX}/${ty}.png`
-            : `https://tile.openstreetmap.org/${ZOOM}/${wrappedX}/${ty}.png`;
+            ? `https://a.basemaps.cartocdn.com/dark_all/${zoom}/${wrappedX}/${ty}.png`
+            : `https://tile.openstreetmap.org/${zoom}/${wrappedX}/${ty}.png`;
         tiles.push({
-          key: `${tx}-${ty}-${mapStyle}`,
+          key: `${zoom}-${tx}-${ty}-${mapStyle}`,
           url,
           left: tx * TILE_SIZE - topLeftX,
           top: ty * TILE_SIZE - topLeftY,
@@ -64,7 +97,7 @@ const NeatRouteMap = ({
     }
 
     const projectedPoints = routePoints.map((p) => {
-      const px = latLonToWorldPixel(p.lat, p.lon, ZOOM);
+      const px = latLonToWorldPixel(p.lat, p.lon, zoom);
       return {
         x: px.x - topLeftX,
         y: px.y - topLeftY,
@@ -251,6 +284,51 @@ const NeatRouteMap = ({
               )}
             </svg>
           </div>
+        </div>
+      ) : gpsError ? (
+        <div
+          style={{
+            minHeight: '180px',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            gap: '10px',
+            color: '#e2e8f0',
+            fontSize: '0.84rem',
+            background: '#070b12',
+          }}
+        >
+          <AlertTriangle size={26} color="#f59e0b" />
+          <div style={{ fontWeight: 700, color: '#fbbf24' }}>{gpsError.title}</div>
+          <div style={{ fontSize: '0.78rem', color: '#94a3b8', maxWidth: '290px', lineHeight: 1.45 }}>
+            {gpsError.message}
+          </div>
+          {typeof onRetryGps === 'function' && (
+            <button
+              type="button"
+              onClick={onRetryGps}
+              style={{
+                background: '#2563eb',
+                color: '#fff',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '7px 14px',
+                fontSize: '0.8rem',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                marginTop: '2px',
+              }}
+            >
+              <RefreshCw size={13} />
+              Retry GPS
+            </button>
+          )}
         </div>
       ) : (
         <div

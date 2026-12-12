@@ -17,6 +17,14 @@ const postSchema = new mongoose.Schema({
   locationTag: { type: String, default: '' },
   content: { type: String, default: '' },
   mediaUrl: { type: String },
+  eventStart: { type: Date, default: null },
+  eventEnd: { type: Date, default: null },
+  eventLocation: { type: String, default: '' },
+  eventStatus: {
+    type: String,
+    enum: ['active', 'ended'],
+    default: 'active'
+  },
   isCashback: { type: Boolean, default: false },
   cashbackAmount: { type: Number, default: 0 },
   approvalStatus: { 

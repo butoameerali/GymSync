@@ -1,10 +1,11 @@
 // Rhythmic peak-and-valley step counter using gravity-filtered accelerometer magnitude.
-// Tuned for pocket walking (~0.16G–0.65G smooth peaks at 1.2–2.8 Hz) while rejecting
-// high-frequency hand shaking (>1.35G spikes or non-rhythmic bursts).
+// Tuned for real walking/running (~0.18G–1.05G smooth rhythmic peaks at 0.85–3.2 Hz)
+// while rejecting stationary hand shaking (erratic intervals, high-G spikes, or <4 strides).
 
-export function createStepDetector({ onStepCount }) {
+export function createStepDetector({ onStepCount, onCadence } = {}) {
   let stepCount = 0;
   let lastStepTime = 0;
+  let lastIntervalMs = 0;
   let active = false;
 
   // Exponential moving averages for gravity baseline and noise smoothing
@@ -15,11 +16,12 @@ export function createStepDetector({ onStepCount }) {
 
   const GRAVITY_ALPHA = 0.08;
   const SMOOTH_ALPHA = 0.35;
-  const PEAK_THRESHOLD = 0.16;     // G above gravity baseline (pocket walking ~0.18-0.45G)
-  const VALLEY_THRESHOLD = -0.05;  // G below baseline to re-arm next step
-  const SHAKE_REJECT_G = 1.35;     // Reject violent hand-shake spikes
-  const MIN_STEP_INTERVAL_MS = 280;
-  const MAX_CADENCE_GAP_MS = 1400;
+  const PEAK_THRESHOLD = 0.18;     // G above gravity baseline (walking ~0.18-0.45G)
+  const VALLEY_THRESHOLD = -0.06;  // G below baseline to re-arm next step
+  const SHAKE_REJECT_G = 1.25;     // Reject violent hand-shake spikes
+  const MIN_STEP_INTERVAL_MS = 300;
+  const MAX_CADENCE_GAP_MS = 1200;
+  const MIN_CONFIRM_STRIDES = 4;   // Require 4 steady strides before counting steps
 
   function processSample(x, y, z, now = Date.now()) {
     if (x == null || y == null || z == null) return stepCount;
@@ -36,6 +38,7 @@ export function createStepDetector({ onStepCount }) {
     if (Math.abs(linearAcc) > SHAKE_REJECT_G) {
       armed = false;
       consecutiveCadenceHits = 0;
+      lastIntervalMs = 0;
       return stepCount;
     }
 
@@ -46,16 +49,34 @@ export function createStepDetector({ onStepCount }) {
 
     // Detect rhythmic walking peak
     if (armed && smoothed > PEAK_THRESHOLD && now - lastStepTime > MIN_STEP_INTERVAL_MS) {
-      const withinCadence = lastStepTime > 0 && now - lastStepTime <= MAX_CADENCE_GAP_MS;
-      consecutiveCadenceHits = withinCadence ? consecutiveCadenceHits + 1 : 1;
+      const intervalMs = lastStepTime > 0 ? now - lastStepTime : 0;
+      const withinCadence = intervalMs > 0 && intervalMs <= MAX_CADENCE_GAP_MS;
+
+      // Check rhythm consistency: real walking has steady step intervals (erratic shaking varies wildly)
+      const isConsistentRhythm =
+        !lastIntervalMs ||
+        Math.abs(intervalMs - lastIntervalMs) <= Math.max(220, lastIntervalMs * 0.45);
+
+      if (withinCadence && isConsistentRhythm) {
+        consecutiveCadenceHits += 1;
+        lastIntervalMs = intervalMs;
+      } else {
+        consecutiveCadenceHits = 1;
+        lastIntervalMs = 0;
+      }
+
       lastStepTime = now;
       armed = false;
 
-      // Require 2 rhythmic strides to filter out isolated bumps/pickups
-      if (consecutiveCadenceHits >= 2) {
-        stepCount += consecutiveCadenceHits === 2 ? 2 : 1;
+      // Require MIN_CONFIRM_STRIDES rhythmic strides to filter out shaking / pickups
+      if (consecutiveCadenceHits >= MIN_CONFIRM_STRIDES) {
+        const deltaSteps = consecutiveCadenceHits === MIN_CONFIRM_STRIDES ? MIN_CONFIRM_STRIDES : 1;
+        stepCount += deltaSteps;
+        if (typeof onCadence === 'function' && intervalMs > 0) {
+          onCadence(1000 / intervalMs);
+        }
         if (typeof onStepCount === 'function') {
-          onStepCount(stepCount);
+          onStepCount(stepCount, deltaSteps);
         }
       }
     }

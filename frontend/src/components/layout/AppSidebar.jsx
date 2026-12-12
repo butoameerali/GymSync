@@ -26,7 +26,11 @@ import {
   X,
   Lock,
   Calendar,
-  Crown
+  Crown,
+  ChevronRight,
+  Trophy,
+  MapPin,
+  HelpCircle
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -540,300 +544,303 @@ const AppSidebar = ({ isRail = false }) => {
           <div className="mobile-menu-drawer" onClick={(e) => e.stopPropagation()}>
             <div className="mobile-menu-drawer-handle" />
             <div className="mobile-menu-header">
-              <div className="mobile-menu-header-title">
-                <MenuIcon size={20} color="var(--primary-accent)" />
-                <span>GymSync Menu</span>
+              <div className="mobile-menu-header-left">
+                <div className="mobile-menu-brand-mini">
+                  <Dumbbell size={13} color="var(--text-secondary)" />
+                  <span>GymSync</span>
+                </div>
+                <span className="mobile-menu-header-title">Menu</span>
               </div>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 className="mobile-menu-close-btn"
                 onClick={() => setShowMenuPopover(false)}
                 title="Close"
+                aria-label="Close Menu"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
             <div className="mobile-menu-content">
-              {/* Global Search */}
-              <button
-                type="button"
-                className="mobile-menu-item"
-                onClick={() => handleMenuNavigate('/search')}
-              >
-                <div className="mobile-menu-item-icon">
-                  <Search size={20} color="#38bdf8" />
-                </div>
-                <div className="mobile-menu-item-info">
-                  <span className="mobile-menu-item-title">Global Search</span>
-                  <span className="mobile-menu-item-sub">Find users, gyms, posts & programs</span>
-                </div>
-              </button>
+              {/* ACCOUNT & GYM */}
+              <div className="mobile-menu-section">
+                <div className="mobile-menu-section-label">ACCOUNT &amp; GYM</div>
 
-              {/* Theme Toggle */}
-              <button 
-                type="button" 
-                className="mobile-menu-item"
-                onClick={() => {
-                  toggleTheme();
-                  setShowMenuPopover(false);
-                }}
-              >
-                <div className="mobile-menu-item-icon">
-                  {theme === 'dark' ? <Sun size={20} color="#f59e0b" /> : <Moon size={20} color="#3b82f6" />}
-                </div>
-                <div className="mobile-menu-item-info">
-                  <span className="mobile-menu-item-title">
-                    {theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-                  </span>
-                  <span className="mobile-menu-item-sub">Appearance and theme</span>
-                </div>
-              </button>
-
-              {/* League Rankings */}
-              <button
-                type="button"
-                className="mobile-menu-item"
-                onClick={() => handleMenuNavigate('/rankings')}
-              >
-                <div className="mobile-menu-item-icon">
-                  <Crown size={20} color="#f59e0b" />
-                </div>
-                <div className="mobile-menu-item-info">
-                  <span className="mobile-menu-item-title">League Rankings</span>
-                  <span className="mobile-menu-item-sub">Weekly, monthly &amp; yearly leaderboards</span>
-                </div>
-              </button>
-
-              {/* Community Events */}
-              <button
-                type="button"
-                className="mobile-menu-item"
-                onClick={() => handleMenuNavigate('/events')}
-              >
-                <div className="mobile-menu-item-icon">
-                  <Calendar size={20} color="#10b981" />
-                </div>
-                <div className="mobile-menu-item-info">
-                  <span className="mobile-menu-item-title">Events</span>
-                  <span className="mobile-menu-item-sub">Community workouts, runs &amp; @event posts</span>
-                </div>
-              </button>
-
-              {/* Explore Partner Gyms (Consumers only) */}
-              {!isStaff && (
-                <button 
-                  type="button" 
+                <button
+                  type="button"
                   className="mobile-menu-item"
-                  onClick={() => handleMenuNavigate('/explore')}
+                  onClick={() => handleMenuNavigate('/profile')}
                 >
-                  <div className="mobile-menu-item-icon">
-                    <Compass size={20} color="#10b981" />
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(59, 130, 246, 0.14)' }}>
+                    <UserIcon size={18} color="#3b82f6" />
                   </div>
                   <div className="mobile-menu-item-info">
-                    <span className="mobile-menu-item-title">Explore Partner Gyms</span>
-                    <span className="mobile-menu-item-sub">Find locations & facilities near you</span>
+                    <span className="mobile-menu-item-title">My Profile</span>
+                    <span className="mobile-menu-item-sub">
+                      {isLoggedIn ? 'View personal account' : 'View local profile & bio'}
+                    </span>
                   </div>
+                  <ChevronRight size={16} className="mobile-menu-chevron" />
                 </button>
-              )}
 
-              {/* Trainer Portal (Mobile Staff) */}
-              {isGymTrainer && (
-                <button 
-                  type="button" 
+                {!isStaff && (
+                  <button
+                    type="button"
+                    className="mobile-menu-item"
+                    onClick={() => handleMenuNavigate('/your-gym')}
+                  >
+                    <div className="mobile-menu-item-icon" style={{ background: 'rgba(139, 92, 246, 0.14)' }}>
+                      <Building2 size={18} color="#8b5cf6" />
+                    </div>
+                    <div className="mobile-menu-item-info">
+                      <span className="mobile-menu-item-title">Your Gym</span>
+                      <span className="mobile-menu-item-sub">Plans, access &amp; attendance</span>
+                    </div>
+                    <ChevronRight size={16} className="mobile-menu-chevron" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
                   className="mobile-menu-item"
-                  onClick={() => handleMenuNavigate('/gym-trainer')}
+                  onClick={() => handleMenuNavigate(isLoggedIn ? '/messages' : '/login')}
                 >
-                  <div className="mobile-menu-item-icon">
-                    <UserCheck size={20} color="#3b82f6" />
-                  </div>
-                  <div className="mobile-menu-item-info">
-                    <span className="mobile-menu-item-title">Trainer Portal</span>
-                    <span className="mobile-menu-item-sub">Manage members & routines</span>
-                  </div>
-                </button>
-              )}
-
-              {/* Store */}
-              <button 
-                type="button" 
-                className="mobile-menu-item"
-                onClick={() => handleMenuNavigate('/store')}
-              >
-                <div className="mobile-menu-item-icon">
-                  <ShoppingBag size={20} color="var(--primary-accent)" />
-                </div>
-                <div className="mobile-menu-item-info">
-                  <span className="mobile-menu-item-title">GymSync Store</span>
-                  <span className="mobile-menu-item-sub">Supplements, gear & apparel</span>
-                </div>
-              </button>
-
-              {/* Your Gym */}
-              {!isStaff && (
-                <button 
-                  type="button" 
-                  className="mobile-menu-item"
-                  onClick={() => handleMenuNavigate('/your-gym')}
-                >
-                  <div className="mobile-menu-item-icon">
-                    <Building2 size={20} color="#8b5cf6" />
-                  </div>
-                  <div className="mobile-menu-item-info">
-                    <span className="mobile-menu-item-title">Your Gym</span>
-                    <span className="mobile-menu-item-sub">Plans, equipment & attendance</span>
-                  </div>
-                </button>
-              )}
-
-              {/* Messages (Locked for Guest) */}
-              {isLoggedIn ? (
-                <button 
-                  type="button" 
-                  className="mobile-menu-item"
-                  onClick={() => handleMenuNavigate('/messages')}
-                >
-                  <div className="mobile-menu-item-icon">
-                    <MessageSquare size={20} color="#3b82f6" />
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(99, 102, 241, 0.14)' }}>
+                    <MessageSquare size={18} color="#6366f1" />
                   </div>
                   <div className="mobile-menu-item-info">
                     <span className="mobile-menu-item-title">Messages</span>
-                    <span className="mobile-menu-item-sub">Direct conversations & chats</span>
+                    <span className="mobile-menu-item-sub">
+                      {isLoggedIn ? 'Direct chats & conversations' : 'Sign in to chat with people'}
+                    </span>
                   </div>
-                  {unreadChatCount > 0 && (
+                  {isLoggedIn && unreadChatCount > 0 ? (
                     <span className="sidebar-badge">{unreadChatCount}</span>
+                  ) : isLoggedIn ? (
+                    <ChevronRight size={16} className="mobile-menu-chevron" />
+                  ) : (
+                    <Lock size={15} className="mobile-menu-chevron" />
                   )}
                 </button>
-              ) : (
-                <button 
-                  type="button" 
+              </div>
+
+              {/* FITNESS & COMMUNITY */}
+              <div className="mobile-menu-section">
+                <div className="mobile-menu-section-label">FITNESS &amp; COMMUNITY</div>
+
+                <button
+                  type="button"
                   className="mobile-menu-item"
-                  onClick={() => handleMenuNavigate('/login')}
+                  onClick={() => handleMenuNavigate('/rankings')}
                 >
-                  <div className="mobile-menu-item-icon">
-                    <MessageSquare size={20} color="#64748b" />
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(234, 179, 8, 0.16)' }}>
+                    <Trophy size={18} color="#eab308" />
                   </div>
                   <div className="mobile-menu-item-info">
-                    <span className="mobile-menu-item-title">Messages</span>
-                    <span className="mobile-menu-item-sub">Sign in required to chat with people</span>
+                    <span className="mobile-menu-item-title">League Rankings</span>
+                    <span className="mobile-menu-item-sub">Leaderboards &amp; ranking</span>
                   </div>
-                  <Lock size={16} color="#94a3b8" />
+                  <ChevronRight size={16} className="mobile-menu-chevron" />
                 </button>
-              )}
 
-              {/* Settings (App Settings for Guest & User) */}
-              <button 
-                type="button" 
-                className="mobile-menu-item"
-                onClick={() => handleMenuNavigate('/settings')}
-              >
-                <div className="mobile-menu-item-icon">
-                  <Settings size={20} color="var(--text-secondary)" />
-                </div>
-                <div className="mobile-menu-item-info">
-                  <span className="mobile-menu-item-title">{isGuest ? 'App Settings' : 'Settings & Privacy'}</span>
-                  <span className="mobile-menu-item-sub">
-                    {isGuest ? 'NEAT walk tracking & notifications (Security locked)' : 'Account, NEAT & security'}
-                  </span>
-                </div>
-              </button>
+                <button
+                  type="button"
+                  className="mobile-menu-item"
+                  onClick={() => handleMenuNavigate('/events')}
+                >
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(16, 185, 129, 0.14)' }}>
+                    <Calendar size={18} color="#10b981" />
+                  </div>
+                  <div className="mobile-menu-item-info">
+                    <span className="mobile-menu-item-title">Events &amp; Challenges</span>
+                    <span className="mobile-menu-item-sub">Community workouts &amp; group runs</span>
+                  </div>
+                  <ChevronRight size={16} className="mobile-menu-chevron" />
+                </button>
 
-              {/* Help & Support */}
-              <button 
-                type="button" 
-                className="mobile-menu-item"
-                onClick={() => {
-                  setShowComplaintHub(true);
-                  setShowMenuPopover(false);
-                }}
-              >
-                <div className="mobile-menu-item-icon">
-                  <LifeBuoy size={20} color="#ef4444" />
-                </div>
-                <div className="mobile-menu-item-info">
-                  <span className="mobile-menu-item-title">Help & Support</span>
-                  <span className="mobile-menu-item-sub">Contact moderators & support hub</span>
-                </div>
-              </button>
+                <button
+                  type="button"
+                  className="mobile-menu-item"
+                  onClick={() => handleMenuNavigate('/search')}
+                >
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(6, 182, 212, 0.14)' }}>
+                    <Search size={18} color="#06b6d4" />
+                  </div>
+                  <div className="mobile-menu-item-info">
+                    <span className="mobile-menu-item-title">Global Search</span>
+                    <span className="mobile-menu-item-sub">Find users, gyms, posts &amp; programs</span>
+                  </div>
+                  <ChevronRight size={16} className="mobile-menu-chevron" />
+                </button>
+              </div>
 
-              {/* Staff Management Portals */}
+              {/* EXPLORE & SHOP */}
+              <div className="mobile-menu-section">
+                <div className="mobile-menu-section-label">EXPLORE &amp; SHOP</div>
+
+                {!isStaff && (
+                  <button
+                    type="button"
+                    className="mobile-menu-item"
+                    onClick={() => handleMenuNavigate('/explore')}
+                  >
+                    <div className="mobile-menu-item-icon" style={{ background: 'rgba(16, 185, 129, 0.14)' }}>
+                      <MapPin size={18} color="#10b981" />
+                    </div>
+                    <div className="mobile-menu-item-info">
+                      <span className="mobile-menu-item-title">Explore Partner Gyms</span>
+                      <span className="mobile-menu-item-sub">Find facilities &amp; gyms near you</span>
+                    </div>
+                    <ChevronRight size={16} className="mobile-menu-chevron" />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className="mobile-menu-item"
+                  onClick={() => handleMenuNavigate('/store')}
+                >
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(59, 130, 246, 0.14)' }}>
+                    <ShoppingBag size={18} color="#3b82f6" />
+                  </div>
+                  <div className="mobile-menu-item-info">
+                    <span className="mobile-menu-item-title">GymSync Store</span>
+                    <span className="mobile-menu-item-sub">Supplements, gear &amp; apparel</span>
+                  </div>
+                  <ChevronRight size={16} className="mobile-menu-chevron" />
+                </button>
+              </div>
+
+              {/* STAFF PORTALS */}
               {isLoggedIn && isStaff && (
-                <>
-                  <div className="popover-divider" />
+                <div className="mobile-menu-section">
+                  <div className="mobile-menu-section-label">STAFF PORTALS</div>
                   {isAdmin && (
                     <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/admin')}>
-                      <div className="mobile-menu-item-icon"><Shield size={20} color="var(--primary-accent)" /></div>
+                      <div className="mobile-menu-item-icon" style={{ background: 'rgba(59, 130, 246, 0.14)' }}><Shield size={18} color="#3b82f6" /></div>
                       <div className="mobile-menu-item-info"><span className="mobile-menu-item-title">Admin Portal</span></div>
+                      <ChevronRight size={16} className="mobile-menu-chevron" />
                     </button>
                   )}
                   {isModerator && (
                     <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/moderator')}>
-                      <div className="mobile-menu-item-icon"><ShieldAlert size={20} color="#f59e0b" /></div>
+                      <div className="mobile-menu-item-icon" style={{ background: 'rgba(245, 158, 11, 0.14)' }}><ShieldAlert size={18} color="#f59e0b" /></div>
                       <div className="mobile-menu-item-info"><span className="mobile-menu-item-title">Moderation Hub</span></div>
+                      <ChevronRight size={16} className="mobile-menu-chevron" />
                     </button>
                   )}
                   {isGymOwner && (
                     <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/gym-owner')}>
-                      <div className="mobile-menu-item-icon"><Building2 size={20} color="#8b5cf6" /></div>
+                      <div className="mobile-menu-item-icon" style={{ background: 'rgba(139, 92, 246, 0.14)' }}><Building2 size={18} color="#8b5cf6" /></div>
                       <div className="mobile-menu-item-info"><span className="mobile-menu-item-title">Gym Owner Panel</span></div>
+                      <ChevronRight size={16} className="mobile-menu-chevron" />
                     </button>
                   )}
                   {isFitnessInstructor && (
                     <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/fitness-instructor')}>
-                      <div className="mobile-menu-item-icon"><Activity size={20} color="#10b981" /></div>
+                      <div className="mobile-menu-item-icon" style={{ background: 'rgba(16, 185, 129, 0.14)' }}><Activity size={18} color="#10b981" /></div>
                       <div className="mobile-menu-item-info"><span className="mobile-menu-item-title">Instructor Panel</span></div>
+                      <ChevronRight size={16} className="mobile-menu-chevron" />
                     </button>
                   )}
                   {isGymTrainer && (
                     <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/gym-trainer')}>
-                      <div className="mobile-menu-item-icon"><UserCheck size={20} color="#3b82f6" /></div>
+                      <div className="mobile-menu-item-icon" style={{ background: 'rgba(59, 130, 246, 0.14)' }}><UserCheck size={18} color="#3b82f6" /></div>
                       <div className="mobile-menu-item-info"><span className="mobile-menu-item-title">Trainer Panel</span></div>
+                      <ChevronRight size={16} className="mobile-menu-chevron" />
                     </button>
                   )}
                   {isStoreManager && (
                     <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/store-manager')}>
-                      <div className="mobile-menu-item-icon"><ShoppingBag size={20} color="#f59e0b" /></div>
+                      <div className="mobile-menu-item-icon" style={{ background: 'rgba(245, 158, 11, 0.14)' }}><ShoppingBag size={18} color="#f59e0b" /></div>
                       <div className="mobile-menu-item-info"><span className="mobile-menu-item-title">Store Manager</span></div>
+                      <ChevronRight size={16} className="mobile-menu-chevron" />
                     </button>
                   )}
-                </>
+                </div>
               )}
 
-              {/* Profile & Logout */}
-              <div className="popover-divider" />
+              {/* PREFERENCES & SUPPORT */}
+              <div className="mobile-menu-section">
+                <div className="mobile-menu-section-label">PREFERENCES &amp; SUPPORT</div>
+
+                <button
+                  type="button"
+                  className="mobile-menu-item"
+                  onClick={toggleTheme}
+                >
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(99, 102, 241, 0.14)' }}>
+                    {theme === 'dark' ? <Moon size={18} color="#6366f1" /> : <Sun size={18} color="#6366f1" />}
+                  </div>
+                  <div className="mobile-menu-item-info">
+                    <span className="mobile-menu-item-title">Dark Mode</span>
+                    <span className="mobile-menu-item-sub">Appearance and theme</span>
+                  </div>
+                  <div className={`mobile-menu-switch ${theme === 'dark' ? 'on' : ''}`}>
+                    <div className="mobile-menu-switch-thumb" />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className="mobile-menu-item"
+                  onClick={() => handleMenuNavigate('/settings')}
+                >
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(100, 116, 139, 0.14)' }}>
+                    <Settings size={18} color="#64748b" />
+                  </div>
+                  <div className="mobile-menu-item-info">
+                    <span className="mobile-menu-item-title">{isGuest ? 'App Settings' : 'Settings & Privacy'}</span>
+                    <span className="mobile-menu-item-sub">
+                      {isGuest ? 'NEAT walk tracking & notifications' : 'Account & security settings'}
+                    </span>
+                  </div>
+                  <ChevronRight size={16} className="mobile-menu-chevron" />
+                </button>
+
+                <button
+                  type="button"
+                  className="mobile-menu-item"
+                  onClick={() => {
+                    setShowComplaintHub(true);
+                    setShowMenuPopover(false);
+                  }}
+                >
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(245, 158, 11, 0.16)' }}>
+                    <HelpCircle size={18} color="#f59e0b" />
+                  </div>
+                  <div className="mobile-menu-item-info">
+                    <span className="mobile-menu-item-title">Help &amp; Support</span>
+                    <span className="mobile-menu-item-sub">FAQ, contact &amp; support hub</span>
+                  </div>
+                  <ChevronRight size={16} className="mobile-menu-chevron" />
+                </button>
+              </div>
+
+              {/* Log Out / Log In */}
               {isLoggedIn ? (
-                <>
-                  <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/profile')}>
-                    <div className="mobile-menu-item-icon"><UserIcon size={20} color="var(--primary-accent)" /></div>
-                    <div className="mobile-menu-item-info">
-                      <span className="mobile-menu-item-title">My Profile ({userName})</span>
-                      <span className="mobile-menu-item-sub">View personal account</span>
-                    </div>
-                  </button>
-                  <button type="button" className="mobile-menu-item danger" onClick={handleLogout}>
-                    <div className="mobile-menu-item-icon"><LogOut size={20} color="#ef4444" /></div>
-                    <div className="mobile-menu-item-info">
-                      <span className="mobile-menu-item-title" style={{ color: '#ef4444' }}>Log Out</span>
-                    </div>
-                  </button>
-                </>
+                <button type="button" className="mobile-menu-item danger" onClick={handleLogout}>
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(239, 68, 68, 0.14)' }}>
+                    <LogOut size={18} color="#ef4444" />
+                  </div>
+                  <div className="mobile-menu-item-info">
+                    <span className="mobile-menu-item-title" style={{ color: '#ef4444' }}>Log Out</span>
+                    <span className="mobile-menu-item-sub">Sign out of your account</span>
+                  </div>
+                  <ChevronRight size={16} color="#ef4444" style={{ opacity: 0.7 }} />
+                </button>
               ) : (
-                <>
-                  <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/profile')}>
-                    <div className="mobile-menu-item-icon"><UserIcon size={20} color="var(--primary-accent)" /></div>
-                    <div className="mobile-menu-item-info">
-                      <span className="mobile-menu-item-title">My Profile (Guest User)</span>
-                      <span className="mobile-menu-item-sub">View local bio, NEAT steps &amp; workouts</span>
-                    </div>
-                  </button>
-                  <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/login')}>
-                    <div className="mobile-menu-item-icon"><LogIn size={20} color="var(--primary-accent)" /></div>
-                    <div className="mobile-menu-item-info">
-                      <span className="mobile-menu-item-title">Log In to GymSync</span>
-                      <span className="mobile-menu-item-sub">Unlock cloud backup, chat &amp; store</span>
-                    </div>
-                  </button>
-                </>
+                <button type="button" className="mobile-menu-item" onClick={() => handleMenuNavigate('/login')}>
+                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(59, 130, 246, 0.14)' }}>
+                    <LogIn size={18} color="#3b82f6" />
+                  </div>
+                  <div className="mobile-menu-item-info">
+                    <span className="mobile-menu-item-title">Log In to GymSync</span>
+                    <span className="mobile-menu-item-sub">Unlock cloud backup, chat &amp; store</span>
+                  </div>
+                  <ChevronRight size={16} className="mobile-menu-chevron" />
+                </button>
               )}
             </div>
           </div>

@@ -141,6 +141,20 @@ const preMadePlanSchema = new mongoose.Schema({
     type: String
   }],
 
+  // Fully dynamic trainer-defined eligibility rules (zero hardcoded fields)
+  eligibilityRules: [{
+    fieldKey: { type: String, required: true, trim: true },
+    label: { type: String, default: '', trim: true },
+    operator: {
+      type: String,
+      enum: ['range', 'equals', 'not_equals', 'includes', 'excludes'],
+      default: 'equals'
+    },
+    value: { type: String, default: '' },
+    minValue: { type: Number, default: null },
+    maxValue: { type: Number, default: null }
+  }],
+
   // Program & Diet Lifecycle & Versioning
   status: {
     type: String,
@@ -189,6 +203,8 @@ const preMadePlanSchema = new mongoose.Schema({
         sets: { type: Number, default: 3 },
         reps: { type: String, default: '10' },
         duration: { type: Number, default: 0 },
+        prescriptionMode: { type: String, enum: ['sets_reps', 'duration'], default: 'sets_reps' },
+        aiDetectorId: { type: String, default: '' },
         restSeconds: { type: Number, default: 60 },
         intensity: { type: String, default: 'Moderate' },
         rpe: { type: Number, default: 7 },
@@ -213,7 +229,20 @@ const preMadePlanSchema = new mongoose.Schema({
     }]
   }],
 
-  // 2. Structured Nutritional Diet Templates
+  // 2. Structured Nutritional Diet Templates & Dynamic Diet Rules
+  dietRules: {
+    minCalories: { type: Number, default: 1800 },
+    maxCalories: { type: Number, default: 2200 },
+    mealsPerDay: { type: Number, enum: [2, 3, 4], default: 3 },
+    waterTargetLiters: { type: Number, default: 3.0 },
+    mealSplits: [{
+      mealNumber: { type: Number },
+      label: { type: String },
+      minCalories: { type: Number },
+      maxCalories: { type: Number }
+    }],
+    notes: { type: String, default: '' }
+  },
   calories: {
     type: Number,
     default: 2000
