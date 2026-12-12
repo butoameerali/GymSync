@@ -3,7 +3,7 @@ import { Plus, RefreshCw, Save, Settings2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 
-const CONTENT_KEYS = ['legal_privacy', 'legal_terms', 'legal_regulations', 'legal_disclaimer', 'certificate_template', 'form_schemas', 'system_contacts'];
+const CONTENT_KEYS = ['feature_flags', 'fitness_rules', 'social_config', 'legal_privacy', 'legal_terms', 'legal_regulations', 'legal_disclaimer', 'certificate_template', 'form_schemas', 'system_contacts'];
 const panelStyle = { background: '#111827', border: '1px solid #1f2937', borderRadius: 12, padding: 20, marginBottom: 16 };
 const inputStyle = { width: '100%', minHeight: 380, boxSizing: 'border-box', background: '#0b1220', color: '#e5e7eb', border: '1px solid #374151', borderRadius: 8, padding: 14, fontFamily: 'monospace', fontSize: 13 };
 

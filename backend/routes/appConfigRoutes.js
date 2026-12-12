@@ -19,11 +19,13 @@ router.get('/card-themes', getCardThemes);
 router.get('/site-content/:key', getSiteContent);
 router.get('/role-configs', getRoleConfigs);
 
-// Admin-only write endpoints
+// Admin & SuperAdmin write endpoints for themes & content
 router.post('/card-themes', protect, authorizeRoles('Admin', 'SuperAdmin'), upsertCardTheme);
 router.put('/card-themes/:id', protect, authorizeRoles('Admin', 'SuperAdmin'), upsertCardTheme);
 router.delete('/card-themes/:id', protect, authorizeRoles('Admin', 'SuperAdmin'), deleteCardTheme);
 router.put('/site-content/:key', protect, authorizeRoles('Admin', 'SuperAdmin'), upsertSiteContent);
-router.put('/role-configs/:role', protect, authorizeRoles('Admin', 'SuperAdmin'), upsertRoleConfig);
+
+// SuperAdmin-only write endpoint for role permissions & navigation
+router.put('/role-configs/:role', protect, authorizeRoles('SuperAdmin'), upsertRoleConfig);
 
 export default router;
