@@ -22,6 +22,17 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/use-theme';
 import { apiRequest } from '../../services/api';
 import { NeatTrackerCard } from '../../components/NeatTrackerCard';
+import { ExerciseLibraryTab } from '../../components/ExerciseLibraryTab';
+import { PreMadePlansTab } from '../../components/PreMadePlansTab';
+import { FoodLogTab } from '../../components/FoodLogTab';
+
+type HubTab = 'program' | 'exercises' | 'plans' | 'food';
+const HUB_TABS: Array<{ key: HubTab; label: string }> = [
+  { key: 'program', label: 'My Program' },
+  { key: 'exercises', label: 'Exercises' },
+  { key: 'plans', label: 'Programs' },
+  { key: 'food', label: 'Food Log' },
+];
 
 interface ExerciseItem {
   name: string;
@@ -89,6 +100,7 @@ export default function WorkoutTabScreen() {
   const colors = useTheme();
   const { isGuest } = useAuth();
 
+  const [activeTab, setActiveTab] = useState<HubTab>('program');
   const [program, setProgram] = useState<UserProgram | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -141,48 +153,124 @@ export default function WorkoutTabScreen() {
     }
   };
 
+  const renderTabBar = () => (
+    <View
+      style={[
+        styles.hubTabsWrap,
+        { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+      ]}
+    >
+      {HUB_TABS.map((t) => {
+        const active = activeTab === t.key;
+        return (
+          <Pressable
+            key={t.key}
+            onPress={() => setActiveTab(t.key)}
+            style={[styles.hubTabBtn, active && { backgroundColor: colors.primary }]}
+          >
+            <Text
+              style={[
+                styles.hubTabText,
+                { color: active ? '#ffffff' : colors.textSecondary },
+              ]}
+              numberOfLines={1}
+            >
+              {t.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
+  if (activeTab === 'exercises') {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {renderTabBar()}
+        <ExerciseLibraryTab />
+      </View>
+    );
+  }
+
+  if (activeTab === 'plans') {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {renderTabBar()}
+        <PreMadePlansTab
+          onEnrolled={() => {
+            setActiveTab('program');
+            loadPrograms();
+          }}
+        />
+      </View>
+    );
+  }
+
+  if (activeTab === 'food') {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {renderTabBar()}
+        <FoodLogTab />
+      </View>
+    );
+  }
+
   if (loading) {
     return (
-      <View style={[styles.centerBox, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {renderTabBar()}
+        <View style={styles.centerBox}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
       </View>
     );
   }
 
   if (isGuest || !program) {
     return (
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        style={[styles.screen, { backgroundColor: colors.background }]}
-        contentContainerStyle={styles.emptyWrap}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              loadPrograms();
-            }}
-          />
-        }
-      >
-        <NeatTrackerCard />
-        <View
-          style={[
-            styles.emptyCard,
-            { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-          ]}
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {renderTabBar()}
+        <ScrollView
+          contentInsetAdjustmentBehavior="automatic"
+          style={styles.screen}
+          contentContainerStyle={styles.emptyWrap}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                loadPrograms();
+              }}
+            />
+          }
         >
-          <Dumbbell size={32} color={colors.primary} />
-          <Text style={[styles.emptyTitle, { color: colors.text }]}>
-            {isGuest ? 'Sign in for Your Workout Plan' : 'No Active Workout Program'}
-          </Text>
-          <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-            {isGuest
-              ? 'Create a free account to sync your AI & instructor workout programs.'
-              : 'Enroll in a structured program on GymSync to track daily sessions here.'}
-          </Text>
-        </View>
-      </ScrollView>
+          <NeatTrackerCard />
+          <View
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+            ]}
+          >
+            <Dumbbell size={32} color={colors.primary} />
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>
+              {isGuest ? 'Sign in for Your Workout Plan' : 'No Active Workout Program'}
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
+              {isGuest
+                ? 'Create a free account to sync your AI & instructor workout programs.'
+                : 'Browse instructor programs in the Programs tab to start training.'}
+            </Text>
+            {!isGuest ? (
+              <Pressable
+                onPress={() => setActiveTab('plans')}
+                style={[styles.browseBtn, { backgroundColor: colors.primary }]}
+              >
+                <Text style={styles.browseBtnText}>Browse Programs</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </ScrollView>
+      </View>
     );
   }
 
@@ -373,20 +461,22 @@ export default function WorkoutTabScreen() {
 
   // ── PROGRAM OVERVIEW ────────────────────────────────────────────────────
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      style={[styles.screen, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            loadPrograms();
-          }}
-        />
-      }
-    >
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      {renderTabBar()}
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        style={styles.screen}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadPrograms();
+            }}
+          />
+        }
+      >
       <NeatTrackerCard />
       <View
         style={[
@@ -579,13 +669,46 @@ export default function WorkoutTabScreen() {
           </View>
         );
       })}
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
+  },
+  hubTabsWrap: {
+    flexDirection: 'row',
+    marginHorizontal: 14,
+    marginTop: 10,
+    marginBottom: 4,
+    padding: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 4,
+  },
+  hubTabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hubTabText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  browseBtn: {
+    marginTop: 8,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  browseBtnText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
   },
   centerBox: {
     flex: 1,

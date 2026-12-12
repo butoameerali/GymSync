@@ -3,6 +3,7 @@ import { PlusCircle, Edit3, Trash2, Search, RotateCcw, Shield, Clock, Lock, Aler
 import { toast } from 'react-toastify';
 import Modal from '../common/Modal';
 import EditUserModal from './EditUserModal';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const BAN_DURATIONS = [
   { label: '24 Hours (1 Day)', value: '24h' },
@@ -13,6 +14,7 @@ const BAN_DURATIONS = [
 ];
 
 const UserManagement = ({ users = [], onRefresh }) => {
+  const banDurations = useMasterOptions('adminBanDurations', BAN_DURATIONS);
   const [activeTab, setActiveTab] = useState('active'); // 'active' | 'recycle_bin'
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState('All');
@@ -599,7 +601,7 @@ const UserManagement = ({ users = [], onRefresh }) => {
                     value={banModal.banDuration}
                     onChange={e => setBanModal({ ...banModal, banDuration: e.target.value })}
                   >
-                    {BAN_DURATIONS.map(d => (
+                    {banDurations.map(d => (
                       <option key={d.value} value={d.value}>{d.label}</option>
                     ))}
                   </select>

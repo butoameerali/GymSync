@@ -13,7 +13,7 @@ const exerciseSchema = new mongoose.Schema({
   },
   category: {
     type: String,
-    enum: ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio', 'Full Body', 'Other'],
+    trim: true,
     default: 'Chest'
   },
   targetMuscles: [{
@@ -25,7 +25,7 @@ const exerciseSchema = new mongoose.Schema({
   },
   difficulty: {
     type: String,
-    enum: ['Beginner', 'Intermediate', 'Advanced'],
+    trim: true,
     default: 'Beginner'
   },
   defaultSets: {
@@ -126,7 +126,7 @@ const exerciseSchema = new mongoose.Schema({
   }],
   experienceLevels: [{
     type: String,
-    enum: ['Beginner', 'Intermediate', 'Advanced']
+    trim: true
   }],
   primaryPurpose: {
     type: String,

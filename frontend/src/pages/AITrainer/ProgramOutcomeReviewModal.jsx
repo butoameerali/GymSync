@@ -35,6 +35,7 @@ import {
   Star
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const GOAL_OPTIONS = [
   {
@@ -80,6 +81,7 @@ export const ProgramOutcomeReviewModal = ({
   onClose,
   onReviewSaved
 }) => {
+  const goalOptions = useMasterOptions('outcomeGoals', GOAL_OPTIONS);
   const prog = program?.rawProgram || program;
   const existingReport = prog?.outcomeReport;
 
@@ -281,7 +283,7 @@ export const ProgramOutcomeReviewModal = ({
                   1. Did you achieve your intended goal? (Maqsad pura hua?)
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '10px' }}>
-                  {GOAL_OPTIONS.map(opt => {
+                  {goalOptions.map(opt => {
                     const isSelected = goalSatisfaction === opt.id || goalSatisfaction.toLowerCase().includes(opt.id);
                     return (
                       <div

@@ -1,4 +1,6 @@
-export const CARD_COLORS = [
+import { fetchCardThemes } from '../services/appConfigService';
+
+export let CARD_COLORS = [
   {
     id: 'gold',
     name: 'Championship Gold',
@@ -173,6 +175,25 @@ export const DEFAULT_CARD_SETTINGS = {
   showMotto: true,
   showPhotoRankBadge: true,
 };
+
+export async function loadCardThemesFromServer() {
+  try {
+    const themes = await fetchCardThemes();
+    if (Array.isArray(themes) && themes.length > 0) {
+      CARD_COLORS = themes;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('gymsync-card-themes-updated', { detail: themes }));
+      }
+    }
+    return CARD_COLORS;
+  } catch {
+    return CARD_COLORS;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  loadCardThemesFromServer().catch(() => {});
+}
 
 export function getCardColorTheme(colorId) {
   return CARD_COLORS.find((c) => c.id === colorId) || CARD_COLORS[0];

@@ -29,12 +29,52 @@ Truth & Safety Rules:
 9. Never claim an action was saved, a program was modified, or a workout was completed unless server data explicitly confirms it.
 `;
 
-export const buildLiveGymSyncContext = ({ context = {}, progress = {}, activePlan = null } = {}) => {
+import Gym from '../../models/Gym.js';
+import PreMadePlan from '../../models/PreMadePlan.js';
+import Product from '../../models/Product.js';
+
+let platformSnapshotCache = null;
+let platformSnapshotCachedAt = 0;
+let platformSnapshotPromise = null;
+
+export async function fetchLivePlatformSnapshot() {
+  if (platformSnapshotCache && Date.now() - platformSnapshotCachedAt < 60_000) return platformSnapshotCache;
+  if (platformSnapshotPromise) return platformSnapshotPromise;
+
+  platformSnapshotPromise = (async () => {
+  try {
+    const [activeGyms, publishedPlans, activeProducts] = await Promise.all([
+      Gym.find({ approvalStatus: 'Approved' }).select('name city gymType').limit(8).lean().catch(() => []),
+      PreMadePlan.find({ status: 'published' }).select('title goal').limit(8).lean().catch(() => []),
+      Product.find({ status: 'Approved' }).select('name category price').limit(8).lean().catch(() => []),
+    ]);
+    platformSnapshotCache = { activeGyms, publishedPlans, activeProducts };
+    platformSnapshotCachedAt = Date.now();
+    return platformSnapshotCache;
+  } catch {
+    return { activeGyms: [], publishedPlans: [], activeProducts: [] };
+  }
+  })().finally(() => { platformSnapshotPromise = null; });
+  return platformSnapshotPromise;
+}
+
+export const buildLiveGymSyncContext = ({ context = {}, progress = {}, activePlan = null, platformSnapshot = null } = {}) => {
   const plan = activePlan || context.activeSavedPlan || null;
   const today = context.todayActivity || null;
   const planTitle = plan?.title || plan?.goal || 'No active saved plan';
   const planProgress = plan?.progress?.completedSessions?.length || progress.completedDays?.length || 0;
   const diet = context.currentDietPlan;
+
+  const snapLines = [];
+  if (platformSnapshot?.activeGyms?.length) {
+    snapLines.push(`- Partner gyms (${platformSnapshot.activeGyms.length} sampled): ${platformSnapshot.activeGyms.map(g => `${g.name}${g.city ? ` (${g.city})` : ''}`).join(', ')}`);
+  }
+  if (platformSnapshot?.publishedPlans?.length) {
+    snapLines.push(`- Instructor programs (${platformSnapshot.publishedPlans.length} sampled): ${platformSnapshot.publishedPlans.map(p => p.title).join(', ')}`);
+  }
+  if (platformSnapshot?.activeProducts?.length) {
+    snapLines.push(`- Store catalog (${platformSnapshot.activeProducts.length} sampled): ${platformSnapshot.activeProducts.map(p => p.name).join(', ')}`);
+  }
 
   return `
 [LIVE GYMSYNC STATE - VERIFIED SERVER DATA]
@@ -44,6 +84,7 @@ export const buildLiveGymSyncContext = ({ context = {}, progress = {}, activePla
 - Current diet tracking: ${diet ? 'Active Food Log' : 'Track + Report available in Food Log'}
 - Today activity: ${today ? `${today.steps || 0} steps, ${today.activeMinutes || 0} active minutes, ${today.totalCaloriesBurned || 0} kcal burned` : 'No activity synced today'}
 - Trainer mode: ${context.trainerContext?.mode || 'AI coach'}
+${snapLines.length ? snapLines.join('\n') : ''}
 `;
 };
 

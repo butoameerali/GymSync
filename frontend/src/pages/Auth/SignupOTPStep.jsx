@@ -3,6 +3,16 @@ import { Mail, ShieldCheck, RotateCw, AlertTriangle, ArrowRight } from 'lucide-r
 import { toast } from 'react-toastify';
 import './AuthPortal.css';
 
+const parseJsonSafe = async (res) => {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { message: res.ok ? 'Invalid server response' : `Server unreachable or returned an invalid response (${res.status}).` };
+  }
+};
+
 export default function SignupOTPStep({ email, onVerify, onCancel }) {
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
@@ -36,7 +46,7 @@ export default function SignupOTPStep({ email, onVerify, onCancel }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, otp: otp.trim() })
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
 
       if (!res.ok) {
         if (res.status === 429) {
@@ -70,7 +80,7 @@ export default function SignupOTPStep({ email, onVerify, onCancel }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email })
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (!res.ok) {
         throw new Error(data.message || 'Failed to resend verification code');
       }

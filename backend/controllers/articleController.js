@@ -4,47 +4,7 @@ import { paginateQuery } from '../utils/pagination.js';
 import { apiCache } from '../utils/cache.js';
 import { safeRegex, safeExactRegex } from '../utils/validation.js';
 
-const INITIAL_ARTICLES = [
-  {
-    title: '5 Essential Rules for Progressive Overload',
-    content: 'Progressive overload involves gradually increasing the weight, frequency, or number of repetitions in your strength training routine. This challenges your body and allows your musculoskeletal system to get stronger.',
-    author: 'Fitness Instructor',
-    authorRole: 'FitnessInstructor',
-    category: 'Hypertrophy',
-    readTime: '4 min',
-    tags: ['Hypertrophy', 'Strength', 'Basics'],
-    topics: ['Progressive Overload', 'Strength Progression'],
-    relatedExerciseIds: ['bench-press', 'barbell-squat'],
-    excerpt: 'Progressive overload involves gradually increasing weight, frequency, or repetitions in your routine to trigger continued musculoskeletal adaptation.',
-    status: 'published'
-  },
-  {
-    title: 'Optimizing Post-Workout Protein Synthesis',
-    content: 'Consuming high-quality protein within 2 hours after your workout delivers the essential amino acids required to rebuild and repair muscle fibers damaged during intense exercise.',
-    author: 'Fitness Instructor',
-    authorRole: 'FitnessInstructor',
-    category: 'Nutrition',
-    readTime: '6 min',
-    tags: ['Nutrition', 'Protein', 'Recovery'],
-    topics: ['Protein Timing', 'Muscle Recovery'],
-    excerpt: 'Consuming high-quality protein post-workout delivers essential amino acids required to rebuild and repair muscle fibers damaged during intense exercise.',
-    status: 'published'
-  },
-  {
-    title: 'Deadlift Biomechanics: Neutral Spine & Hip Hinge Masterclass',
-    content: 'Lumbar flexion during heavy deadlifts increases shear stress on spinal discs. To prevent lower back rounding, engage lats to brace the thoracic spine, maintain intra-abdominal pressure via the Valsalva maneuver, and drive through the floor with your midfoot while wedging hips close to the barbell.',
-    author: 'Fitness Instructor',
-    authorRole: 'FitnessInstructor',
-    category: 'Technique',
-    readTime: '5 min',
-    tags: ['Deadlift', 'Biomechanics', 'Back Safety', 'Technique'],
-    topics: ['Deadlift Form', 'Spinal Mechanics', 'Injury Prevention'],
-    relatedExerciseIds: ['barbell-deadlift', 'romanian-deadlift'],
-    relatedGoals: ['Strength', 'Powerlifting'],
-    excerpt: 'Master spinal alignment, intra-abdominal pressure, and hip hinge kinematics to eliminate lumbar shear stress during heavy deadlifts.',
-    status: 'published'
-  }
-];
+
 
 // @desc    Get all educational articles (supports pagination, search, category, and tags)
 // @route   GET /api/articles
@@ -122,16 +82,6 @@ export const getArticles = async (req, res) => {
     // Legacy unpaginated fallback
     let articles = await Article.find(filter).select(cardProjection).sort({ createdAt: -1 });
 
-    if (articles.length === 0 && !search && !category && !tag) {
-      try {
-        const count = await Article.countDocuments();
-        if (count === 0) {
-          articles = await Article.insertMany(INITIAL_ARTICLES);
-        }
-      } catch (e) {
-        console.warn('Initial articles seed error:', e.message);
-      }
-    }
 
     if (shouldCache) {
       await apiCache.set(cacheKey, articles, 300);

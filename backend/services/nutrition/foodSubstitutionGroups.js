@@ -1,86 +1,117 @@
-export const FOOD_SUBSTITUTION_GROUPS = {
-  PROTEIN_MEAT: [
-    { name: 'Grilled / Boiled Chicken Breast', category: 'meat', baseGrams: 100, calories: 165, protein: 31, carbs: 0, fat: 3.6 },
-    { name: 'Baked White Fish Fillet', category: 'meat', baseGrams: 100, calories: 96, protein: 20, carbs: 0, fat: 1.7 },
-    { name: 'Lean Ground Beef (95/5)', category: 'meat', baseGrams: 100, calories: 137, protein: 21, carbs: 0, fat: 5 }
-  ],
-  PROTEIN_VEG: [
-    { name: 'Boiled Eggs', category: 'veg', baseGrams: 100 /* ~2 eggs */, calories: 144, protein: 12.6, carbs: 1, fat: 9.6 },
-    { name: 'Low-Fat Paneer / Cottage Cheese', category: 'dairy', baseGrams: 100, calories: 166, protein: 18.6, carbs: 2.6, fat: 9.3, allergens: ['dairy'] },
-    { name: 'Tofu (Firm)', category: 'vegan', baseGrams: 100, calories: 144, protein: 15.8, carbs: 2.8, fat: 8.7, allergens: ['soy'] },
-    { name: 'Cooked Lentils / Daal Tadka', category: 'vegan', baseGrams: 100, calories: 114, protein: 9, carbs: 20, fat: 0.4 },
-    { name: 'Greek Yogurt (Plain, Non-Fat)', category: 'dairy', baseGrams: 100, calories: 59, protein: 10, carbs: 3.6, fat: 0.4, allergens: ['dairy'] }
-  ],
-  CARBS_STARCH: [
-    { name: 'Cooked Brown Rice', category: 'vegan', baseGrams: 100, calories: 112, protein: 2.3, carbs: 23.5, fat: 1 },
-    { name: 'Whole Wheat Roti', category: 'vegan', baseGrams: 100 /* ~3 rotis */, calories: 312, protein: 9.3, carbs: 63, fat: 2.7, allergens: ['gluten'] },
-    { name: 'Boiled Sweet Potato', category: 'vegan', baseGrams: 100, calories: 86, protein: 1.6, carbs: 20, fat: 0.1 },
-    { name: 'Rolled Oats with Cinnamon & Water', category: 'vegan', baseGrams: 100, calories: 375, protein: 12, carbs: 67, fat: 2.5 }
-  ]
-};
+import PkFood from '../../models/PkFood.js';
+import SiteContent from '../../models/SiteContent.js';
 
-// Helper to find alternatives matching the original item's protein/calories
-export function getAlternatives(originalItemName, restrictions = []) {
-  const normRestr = restrictions.map(r => r.toLowerCase());
-  const isLactoseIntolerant = normRestr.includes('lactose intolerant') || normRestr.includes('dairy');
-  const isVegan = normRestr.includes('vegan');
-  const isVegetarian = isVegan || normRestr.includes('vegetarian');
+function escapeRegex(value = '') {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
-  // Find the group containing the original item
-  let matchedGroup = null;
-  let originalProfile = null;
+function formatFoodProfile(item) {
+  return {
+    name: item.simpleName || item.name,
+    baseGrams: item.typicalServing?.grams || 100,
+    calories: item.calories || 0,
+    protein: item.protein || 0,
+    carbs: item.carbs || 0,
+    fat: item.fat || 0,
+  };
+}
 
-  for (const group of Object.values(FOOD_SUBSTITUTION_GROUPS)) {
-    const found = group.find(item => originalItemName.toLowerCase().includes(item.name.toLowerCase()) || item.name.toLowerCase().includes(originalItemName.toLowerCase()));
-    if (found) {
-      matchedGroup = group;
-      originalProfile = found;
-      break;
+/**
+ * Filter food candidates purely using DB-stored fields on PkFood
+ * (`allergens`, `whoShouldLimit`, `tags`, `whoCanEat`) and DB-configured `positiveTags`.
+ */
+function isCompatibleWithRestrictions(item, restrictions = [], positiveTags = []) {
+  const restrictionList = (Array.isArray(restrictions) ? restrictions : [restrictions])
+    .map((r) => String(r || '').trim().toLowerCase())
+    .filter((r) => r && r !== 'no restrictions' && r !== 'none');
+
+  if (restrictionList.length === 0) return true;
+
+  const allergens = (item.allergens || []).map((a) => String(a).toLowerCase());
+  const limitList = (item.whoShouldLimit || []).map((w) => String(w).toLowerCase());
+  const tags = (item.tags || []).map((t) => String(t).toLowerCase());
+  const whoCanEat = (item.whoCanEat || []).map((w) => String(w).toLowerCase());
+  const positiveSet = new Set(positiveTags.map((t) => String(t).trim().toLowerCase()));
+
+  for (const restriction of restrictionList) {
+    if (allergens.some((a) => restriction.includes(a) || a.includes(restriction))) {
+      return false;
+    }
+    if (limitList.some((w) => restriction.includes(w) || w.includes(restriction))) {
+      return false;
+    }
+    if (positiveSet.has(restriction) && (tags.length > 0 || whoCanEat.length > 0)) {
+      const positiveMatch =
+        tags.some((t) => restriction.includes(t)) ||
+        whoCanEat.some((w) => restriction.includes(w));
+      if (!positiveMatch) return false;
     }
   }
+  return true;
+}
 
-  // If not found in a specific group, we can just return a generic mix based on protein vs carb dominance
-  if (!matchedGroup) {
-    // Basic heuristic if it's a protein source
-    if (originalItemName.toLowerCase().includes('chicken') || originalItemName.toLowerCase().includes('fish')) {
-      matchedGroup = [...FOOD_SUBSTITUTION_GROUPS.PROTEIN_MEAT, ...FOOD_SUBSTITUTION_GROUPS.PROTEIN_VEG];
-    } else {
-      matchedGroup = [...FOOD_SUBSTITUTION_GROUPS.CARBS_STARCH, ...FOOD_SUBSTITUTION_GROUPS.PROTEIN_VEG];
-    }
+/**
+ * Look up a food item from MongoDB PkFood collection by name/simpleName/alias.
+ */
+export async function lookupFoodItemFromDb(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return null;
+  const rx = new RegExp(escapeRegex(clean), 'i');
+  const doc = await PkFood.findOne({
+    $or: [
+      { simpleName: rx },
+      { name: rx },
+      { 'aliases.romanUrdu': rx },
+    ],
+  }).lean();
+  return doc ? formatFoodProfile(doc) : null;
+}
+
+/**
+ * Find DB-backed food alternatives from PkFood using substitutionGroup or same category.
+ */
+export async function getAlternativesFromDb(originalItemName, restrictions = []) {
+  const clean = String(originalItemName || '').trim();
+  if (!clean) return [];
+
+  const rx = new RegExp(escapeRegex(clean), 'i');
+  const [matched, masterDoc] = await Promise.all([
+    PkFood.findOne({
+      $or: [{ name: rx }, { simpleName: rx }, { 'aliases.romanUrdu': rx }],
+    }).lean(),
+    SiteContent.findOne({ key: 'master_options' }).select('metadata.positiveDietaryTags').lean().catch(() => null),
+  ]);
+
+  const positiveTags = Array.isArray(masterDoc?.metadata?.positiveDietaryTags)
+    ? masterDoc.metadata.positiveDietaryTags
+    : [];
+
+  let candidates = [];
+  if (matched?.substitutionGroup) {
+    candidates = await PkFood.find({
+      substitutionGroup: matched.substitutionGroup,
+      _id: { $ne: matched._id },
+    })
+      .limit(20)
+      .lean();
+  } else if (matched?.category) {
+    candidates = await PkFood.find({
+      category: matched.category,
+      _id: { $ne: matched._id },
+    })
+      .limit(20)
+      .lean();
   } else {
-    // If it's meat, we should offer veg proteins too
-    if (matchedGroup === FOOD_SUBSTITUTION_GROUPS.PROTEIN_MEAT) {
-      matchedGroup = [...FOOD_SUBSTITUTION_GROUPS.PROTEIN_MEAT, ...FOOD_SUBSTITUTION_GROUPS.PROTEIN_VEG];
-    }
+    candidates = await PkFood.find({ isGymPreferred: true }).limit(20).lean();
   }
 
-  const alternatives = [];
-
-  for (const item of matchedGroup) {
-    if (originalProfile && item.name === originalProfile.name) continue;
-
-    // Apply dietary restrictions
-    if (isVegan && item.category !== 'vegan') continue;
-    if (isVegetarian && item.category === 'meat') continue;
-    if (isLactoseIntolerant && item.allergens?.includes('dairy')) continue;
-
-    alternatives.push({
-      name: item.name,
-      baseGrams: item.baseGrams,
-      calories: item.calories,
-      protein: item.protein,
-      carbs: item.carbs,
-      fat: item.fat
-    });
-  }
-
-  return alternatives;
+  return candidates
+    .filter((item) => isCompatibleWithRestrictions(item, restrictions, positiveTags))
+    .slice(0, 10)
+    .map(formatFoodProfile);
 }
 
-export function lookupFoodItem(name) {
-  for (const group of Object.values(FOOD_SUBSTITUTION_GROUPS)) {
-    const found = group.find(item => name.toLowerCase().includes(item.name.toLowerCase()) || item.name.toLowerCase().includes(name.toLowerCase()));
-    if (found) return found;
-  }
-  return null;
-}
+// Backward-compatible exports (no static data)
+export const FOOD_SUBSTITUTION_GROUPS = {};
+export const getAlternatives = getAlternativesFromDb;
+export const lookupFoodItem = lookupFoodItemFromDb;

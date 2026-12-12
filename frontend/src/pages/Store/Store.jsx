@@ -7,12 +7,12 @@ import PaymentModal from '../../components/common/PaymentModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import SkeletonLoader from '../../components/common/SkeletonLoader';
 import TrackingModal from '../../components/common/TrackingModal';
+import useMasterOptions from '../../hooks/useMasterOptions';
 import { can } from '../../config/permissions';
 import './Store.css';
 
-const CATEGORIES = ["All", "Proteins", "Supplements", "Gym Wear", "Accessories", "Equipment"];
-
 const Store = () => {
+  const configuredCategories = useMasterOptions('storeCategories', ['Proteins', 'Supplements', 'Gym Wear', 'Accessories', 'Equipment']);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState("All");
@@ -28,6 +28,13 @@ const Store = () => {
   const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [guestInfo, setGuestInfo] = useState({ name: '', email: '', phone: '' });
   const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
+
+  const categories = useMemo(() => {
+    const set = new Set(['All']);
+    configuredCategories.forEach((category) => { if (category) set.add(category); });
+    products.forEach((p) => { if (p?.category) set.add(p.category); });
+    return Array.from(set);
+  }, [configuredCategories, products]);
   const [trackingInitialCode, setTrackingInitialCode] = useState('');
   const [myOrders, setMyOrders] = useState([]);
   const [isOrdersOpen, setIsOrdersOpen] = useState(false);
@@ -382,7 +389,7 @@ const Store = () => {
       {/* Categories Bar */}
       <div className="container">
         <div className="categories-scroll">
-          {CATEGORIES.map(cat => (
+          {categories.map(cat => (
             <button 
               key={cat} 
               className={`category-btn ${activeCategory === cat ? 'active' : ''}`}
@@ -469,7 +476,7 @@ const Store = () => {
           <div>
             <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '4px', fontWeight: 600 }}>Category</label>
             <select className="search-input" value={productForm.category} onChange={e => setProductForm({ ...productForm, category: e.target.value })}>
-              {CATEGORIES.filter(c => c !== 'All').map(c => <option key={c} value={c}>{c}</option>)}
+              {categories.filter(c => c !== 'All').map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
           <div style={{ display: 'flex', gap: '12px' }}>

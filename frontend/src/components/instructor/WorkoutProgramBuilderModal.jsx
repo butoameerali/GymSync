@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Dumbbell, Calendar, Info, Clock, CheckCircle, ChevronDown, ChevronRight, Layers, Flame, Activity, ShieldAlert, Heart, Footprints, Droplets, Utensils, Cpu } from 'lucide-react';
 import Modal from '../common/Modal';
 import { REGISTERED_DETECTORS } from '../../ai-detectors/registry';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const WorkoutProgramBuilderModal = ({
   isOpen,
@@ -10,6 +11,10 @@ const WorkoutProgramBuilderModal = ({
   editingProgram = null,
   availableExercises = []
 }) => {
+  const equipmentTracks = useMasterOptions('equipmentTracks', ['Home (No Equipment)', 'Gym (Equipment Required)']);
+  const programLevels = useMasterOptions('programLevels', ['Starter', 'Steady', 'Driven']);
+  const difficulties = useMasterOptions('difficulties', ['Beginner', 'Intermediate', 'Advanced', 'All Levels']);
+  const programGoals = useMasterOptions('programGoals', ['Weight Loss', 'Muscle Building', 'Strength & Power', 'General Fitness', 'Endurance']);
   const [activeTab, setActiveTab] = useState('meta'); // 'meta' | 'eligibility' | 'cardio_policy' | 'schedule'
   const [activeWeekIndex, setActiveWeekIndex] = useState(0);
 
@@ -619,8 +624,7 @@ const WorkoutProgramBuilderModal = ({
                   Equipment Track *
                 </label>
                 <select className="search-input" value={equipmentTrack} onChange={e => setEquipmentTrack(e.target.value)}>
-                  <option value="Home (No Equipment)">Home (No Equipment Track)</option>
-                  <option value="Gym (Equipment Required)">Gym (Equipment Track)</option>
+                  {equipmentTracks.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </div>
 
@@ -629,9 +633,7 @@ const WorkoutProgramBuilderModal = ({
                   Program Placement Level *
                 </label>
                 <select className="search-input" value={programLevel} onChange={e => setProgramLevel(e.target.value)}>
-                  <option value="Starter">Starter (Walks &lt;20m / New to training)</option>
-                  <option value="Steady">Steady (Walks 20-30m / Exercises 2-3 days)</option>
-                  <option value="Driven">Driven (Trained 3+ days for 2+ months)</option>
+                  {programLevels.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </div>
 
@@ -640,10 +642,7 @@ const WorkoutProgramBuilderModal = ({
                   Difficulty Setting
                 </label>
                 <select className="search-input" value={difficulty} onChange={e => setDifficulty(e.target.value)}>
-                  <option value="Beginner">Beginner</option>
-                  <option value="Intermediate">Intermediate</option>
-                  <option value="Advanced">Advanced</option>
-                  <option value="All Levels">All Levels</option>
+                  {difficulties.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </div>
             </div>
@@ -669,11 +668,7 @@ const WorkoutProgramBuilderModal = ({
                   Primary Goal
                 </label>
                 <select className="search-input" value={goal} onChange={e => setGoal(e.target.value)}>
-                  <option value="Weight Loss">Weight Loss & Fat Burn</option>
-                  <option value="Muscle Building">Muscle Building / Hypertrophy</option>
-                  <option value="Strength & Power">Strength & Power</option>
-                  <option value="General Fitness">General Fitness</option>
-                  <option value="Endurance">Endurance & Stamina</option>
+                  {programGoals.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </div>
 

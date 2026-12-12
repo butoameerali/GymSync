@@ -2,11 +2,8 @@ import mongoose from 'mongoose';
 
 const productSchema = new mongoose.Schema({
   name: { type: String, required: true },
-  category: { 
-    type: String, 
-    enum: ['Proteins', 'Supplements', 'Gym Wear', 'Accessories', 'Equipment'], 
-    required: true 
-  },
+  // Categories are managed through App Config and may change without a code deploy.
+  category: { type: String, required: true, trim: true },
   price: { type: Number, required: true },
   rating: { type: Number, default: 4.8 },
   stock: { type: Number, default: 50 },

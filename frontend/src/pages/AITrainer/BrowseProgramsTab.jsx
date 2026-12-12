@@ -4,12 +4,16 @@ import { toast } from 'react-toastify';
 import weightLossService from '../../features/weightLoss/weightLossService';
 import { WeightLossMedicalWarningCard, MEDICAL_WARNING_VERSION } from '../../features/weightLoss/WeightLossMedicalWarningModal';
 import { getAuthHeaders } from '../../utils/roleUtils';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
-const GOALS = ['All', 'Weight Loss', 'Muscle Building', 'Endurance', 'Strength', 'General Fitness'];
-const EQUIPMENT = ['All', 'Home (No Equipment)', 'Gym (Equipment Required)', 'Full Gym', 'Dumbbells', 'Bodyweight only', 'Resistance Bands'];
-const LEVELS = ['All Levels', 'Beginner', 'Intermediate', 'Advanced'];
+const DEFAULT_GOALS = ['Weight Loss', 'Muscle Building', 'Endurance', 'Strength', 'General Fitness'];
+const DEFAULT_EQUIPMENT = ['Home (No Equipment)', 'Gym (Equipment Required)', 'Full Gym', 'Dumbbells', 'Bodyweight only', 'Resistance Bands'];
+const DEFAULT_LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 
 export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initialProgramId = null, initialSearch = '' }) => {
+  const goalOptions = ['All', ...useMasterOptions('fitnessGoals', DEFAULT_GOALS)];
+  const equipmentOptions = ['All', ...useMasterOptions('equipmentTracks', DEFAULT_EQUIPMENT)];
+  const levelOptions = ['All Levels', ...useMasterOptions('difficulties', DEFAULT_LEVELS)];
   const [query, setQuery] = useState(initialSearch || '');
   const [goalFilter, setGoalFilter] = useState('All');
   const [equipFilter, setEquipFilter] = useState('All');
@@ -360,7 +364,7 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
 
       {/* Goal Filter Pills */}
       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', paddingBottom: '4px' }}>
-        {GOALS.map(g => (
+        {goalOptions.map(g => (
           <button
             key={g}
             type="button"
@@ -465,12 +469,12 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
         <select value={levelFilter} onChange={e => setLevelFilter(e.target.value)}
           aria-label="Difficulty level"
           style={{ padding: '10px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '10px', color: 'var(--text-primary)' }}>
-          {LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+          {levelOptions.map(l => <option key={l} value={l}>{l}</option>)}
         </select>
         <select value={equipFilter} onChange={e => setEquipFilter(e.target.value)}
           aria-label="Equipment track"
           style={{ padding: '10px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '10px', color: 'var(--text-primary)' }}>
-          {EQUIPMENT.map(e => <option key={e} value={e}>{e}</option>)}
+          {equipmentOptions.map(e => <option key={e} value={e}>{e}</option>)}
         </select>
         <button type="submit" className="btn btn-primary" style={{ padding: '10px 20px' }}>Search</button>
         <button

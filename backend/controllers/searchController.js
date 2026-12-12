@@ -4,6 +4,7 @@ import Post from '../models/Post.js';
 import PreMadePlan from '../models/PreMadePlan.js';
 import { escapeRegex } from '../utils/validation.js';
 import { sanitizePublicProfile } from '../services/ai/workoutBuddyFinder.js';
+import SiteContent from '../models/SiteContent.js';
 
 const DEFAULT_TRAINING_TAGS = [
   { label: 'Cardio', category: 'training' },
@@ -24,6 +25,27 @@ const DEFAULT_AREA_TAGS = [
   { label: 'Saddar', category: 'location' },
   { label: 'Johar', category: 'location' }
 ];
+
+let searchOptionCache = null;
+let searchOptionCacheAt = 0;
+async function getSearchOptionLists() {
+  if (searchOptionCache && Date.now() - searchOptionCacheAt < 60_000) return searchOptionCache;
+  try {
+    const doc = await SiteContent.findOne({ key: 'master_options' }).select('metadata.trainingTags metadata.areaSuggestions').lean();
+    searchOptionCache = {
+      trainingTags: doc?.metadata?.trainingTags?.length ? doc.metadata.trainingTags : DEFAULT_TRAINING_TAGS.map((t) => t.label),
+      areaSuggestions: doc?.metadata?.areaSuggestions?.length ? doc.metadata.areaSuggestions : DEFAULT_AREA_TAGS.map((t) => t.label),
+    };
+    searchOptionCacheAt = Date.now();
+  } catch {
+    searchOptionCache = {
+      trainingTags: DEFAULT_TRAINING_TAGS.map((t) => t.label),
+      areaSuggestions: DEFAULT_AREA_TAGS.map((t) => t.label),
+    };
+    searchOptionCacheAt = Date.now();
+  }
+  return searchOptionCache;
+}
 
 /**
  * @desc    Unified Global Search across Users, Gyms, Posts, and Programs with tag & popup filters
@@ -100,8 +122,9 @@ export const globalSearch = async (req, res) => {
         // Fallback silently to default tags
       }
 
-      DEFAULT_TRAINING_TAGS.forEach(t => addTag(t.label, t.category));
-      DEFAULT_AREA_TAGS.forEach(t => addTag(t.label, t.category));
+      const optionConfig = await getSearchOptionLists();
+      optionConfig.trainingTags.forEach((tag) => addTag(typeof tag === 'object' ? tag.label : tag, 'training'));
+      optionConfig.areaSuggestions.forEach((tag) => addTag(typeof tag === 'object' ? tag.label : tag, 'location'));
 
       if (!qStr) return collected.slice(0, 14);
       const qLow = qStr.toLowerCase();

@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { X, SlidersHorizontal, Check, MapPin } from 'lucide-react';
 import { countActiveFilters } from './filterUtils';
+import useMasterOptions from '../../hooks/useMasterOptions';
 import './SearchFilterModal.css';
 
-const AREA_SUGGESTIONS = ['Lines Area', 'Clifton', 'Gulshan', 'DHA', 'Saddar', 'Johar'];
-const TRAINING_TAGS = ['Cardio', 'Strength', 'Weight Loss', 'HIIT', 'Yoga', 'CrossFit', '24 Hours'];
+const DEFAULT_AREA_SUGGESTIONS = ['Lines Area', 'Clifton', 'Gulshan', 'DHA', 'Saddar', 'Johar'];
+const DEFAULT_TRAINING_TAGS = ['Cardio', 'Strength', 'Weight Loss', 'HIIT', 'Yoga', 'CrossFit', '24 Hours'];
 
 const SearchFilterDialog = ({
   onClose,
@@ -16,6 +17,8 @@ const SearchFilterDialog = ({
   extraAreaTags = []
 }) => {
   const [draft, setDraft] = useState(filters || {});
+  const areaSuggestions = useMasterOptions('areaSuggestions', DEFAULT_AREA_SUGGESTIONS);
+  const trainingTags = useMasterOptions('trainingTags', DEFAULT_TRAINING_TAGS);
 
   useEffect(() => {
     const onEsc = (e) => {
@@ -27,7 +30,7 @@ const SearchFilterDialog = ({
 
   const update = (key, value) => setDraft(prev => ({ ...prev, [key]: value }));
 
-  const areaOptions = Array.from(new Set([...AREA_SUGGESTIONS, ...extraAreaTags.filter(Boolean)])).slice(0, 8);
+  const areaOptions = Array.from(new Set([...areaSuggestions, ...extraAreaTags.filter(Boolean)])).slice(0, 8);
 
   const showGymFilters = mode === 'gyms' || activeTab === 'all' || activeTab === 'gyms';
   const showPostFilters = mode === 'search' && (activeTab === 'all' || activeTab === 'posts');
@@ -213,7 +216,7 @@ const SearchFilterDialog = ({
           <div className="sfm-section">
             <span className="sfm-label">Training Type / Tag</span>
             <div className="sfm-pill-group">
-              {TRAINING_TAGS.map((tag) => {
+              {trainingTags.map((tag) => {
                 const isSelected = (draft.tag || '').toLowerCase() === tag.toLowerCase();
                 return (
                   <button

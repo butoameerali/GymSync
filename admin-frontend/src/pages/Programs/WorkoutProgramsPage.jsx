@@ -8,12 +8,16 @@ import {
 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const GOALS = ['Muscle Building', 'Weight Loss', 'Hypertrophy', 'Strength', 'General Fitness', 'Fat Loss', 'Endurance'];
 const DIFFICULTIES = ['Beginner', 'Intermediate', 'Advanced'];
 const EQUIPMENT_OPTIONS = ['Gym (Equipment Required)', 'Home (No Equipment)', 'Dumbbells Only'];
 
 const WorkoutProgramsPage = () => {
+  const goals = useMasterOptions('programGoals', ['Muscle Building', 'Weight Loss', 'Hypertrophy', 'Strength', 'General Fitness', 'Fat Loss', 'Endurance']);
+  const difficulties = useMasterOptions('difficulties', ['Beginner', 'Intermediate', 'Advanced']);
+  const equipmentOptions = useMasterOptions('equipmentTracks', ['Gym (Equipment Required)', 'Home (No Equipment)', 'Dumbbells Only']);
   const { authHeaders, user, role } = useAdminAuth();
   const isAdmin = ['Admin', 'SuperAdmin'].includes(role);
 
@@ -1153,7 +1157,7 @@ const WorkoutProgramsPage = () => {
                         fontSize: '0.9rem'
                       }}
                     >
-                      {GOALS.map(g => (
+                      {goals.map(g => (
                         <option key={g} value={g}>{g}</option>
                       ))}
                     </select>
@@ -1176,7 +1180,7 @@ const WorkoutProgramsPage = () => {
                         fontSize: '0.9rem'
                       }}
                     >
-                      {DIFFICULTIES.map(d => (
+                      {difficulties.map(d => (
                         <option key={d} value={d}>{d}</option>
                       ))}
                     </select>
@@ -1249,7 +1253,7 @@ const WorkoutProgramsPage = () => {
                         fontSize: '0.9rem'
                       }}
                     >
-                      {EQUIPMENT_OPTIONS.map(opt => (
+                      {equipmentOptions.map(opt => (
                         <option key={opt} value={opt}>{opt}</option>
                       ))}
                     </select>

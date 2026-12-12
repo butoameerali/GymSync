@@ -21,47 +21,6 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { toast } from 'react-toastify';
 import './ReelsPage.css';
 
-// Reliable public fitness/workout demonstration media URLs
-const DEFAULT_DEMO_REELS = [
-  {
-    _id: 'demo-reel-1',
-    authorName: 'Alex Rivers',
-    content: 'Mastering the heavy bench press arch and leg drive! 💥 Consistency and proper technique are everything.',
-    mediaUrl: 'https://media.w3.org/2010/05/sintel/trailer.mp4',
-    posterUrl: 'https://images.unsplash.com/photo-1517838277536-f5f99be501cd?w=800&auto=format&fit=crop',
-    likes: ['user1', 'user2', 'user3'],
-    comments: [
-      { _id: 'c1', author: 'Sarah Connor', text: 'Insane form! How many reps did you hit?' },
-      { _id: 'c2', author: 'Marcus V.', text: 'Leg drive makes all the difference.' }
-    ],
-    createdAt: new Date().toISOString()
-  },
-  {
-    _id: 'demo-reel-2',
-    authorName: 'Elena Rostova',
-    content: 'Full body mobility and conditioning circuit breakdown. Save this for your next recovery session! 🔥',
-    mediaUrl: 'https://cdn.jsdelivr.net/gh/JahelCuadrado/ExerciseGymGifsDB@v1.1.0/abductors/lever-seated-hip-abduction.gif',
-    posterUrl: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=800&auto=format&fit=crop',
-    likes: ['user2', 'user4', 'user5'],
-    comments: [
-      { _id: 'c3', author: 'Coach Mike', text: 'High energy! Great pacing.' }
-    ],
-    createdAt: new Date().toISOString()
-  },
-  {
-    _id: 'demo-reel-3',
-    authorName: 'Marcus Vance',
-    content: 'Explosive functional conditioning finisher. 30s on, 15s active rest for 5 intense rounds! ⚡',
-    mediaUrl: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
-    posterUrl: 'https://images.unsplash.com/photo-1581009146145-b5ef050c2e1e?w=800&auto=format&fit=crop',
-    likes: ['user1', 'user4'],
-    comments: [
-      { _id: 'c4', author: 'Alex Rivers', text: 'Brutal workout, tried it yesterday!' }
-    ],
-    createdAt: new Date().toISOString()
-  }
-];
-
 const ReelsPage = () => {
   const [reels, setReels] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -110,15 +69,10 @@ const ReelsPage = () => {
       const allPosts = await postService.getPosts();
       const videoPosts = (allPosts || []).filter(p => isVideoUrl(p.mediaUrl));
       
-      // User videos uploaded in timeline/posts show up first in Reels, followed by demo reels
-      const userVideoIds = new Set(videoPosts.map(v => String(v._id || v.id)));
-      const filteredDemos = DEFAULT_DEMO_REELS.filter(d => !userVideoIds.has(String(d._id)));
-      const combined = [...videoPosts, ...filteredDemos];
-
-      setReels(combined.length > 0 ? combined : DEFAULT_DEMO_REELS);
+      setReels(videoPosts);
     } catch (err) {
-      console.warn('Reels fetch falling back to demo reels:', err);
-      setReels(DEFAULT_DEMO_REELS);
+      console.warn('Reels fetch failed:', err);
+      setReels([]);
     } finally {
       setLoading(false);
     }
@@ -373,6 +327,17 @@ const ReelsPage = () => {
         <LoadingSpinner size="large" message="Loading GymSync reels..." />
       </div>
     );
+  }
+
+  if (reels.length === 0) {
+    return <div className="reels-page-container" style={{ display: 'grid', placeItems: 'center', padding: 24, color: 'var(--text-secondary)' }}>
+      <div style={{ textAlign: 'center' }}>
+        <Dumbbell size={44} style={{ opacity: 0.45, marginBottom: 12 }} />
+        <h2 style={{ color: 'var(--text-primary)' }}>No reels yet</h2>
+        <p>Workout videos from GymSync members will appear here.</p>
+        <Link to="/home" className="btn btn-primary">Explore posts</Link>
+      </div>
+    </div>;
   }
 
   const isLikedByMe = (currentReel?.likes || []).includes(currentUserName);

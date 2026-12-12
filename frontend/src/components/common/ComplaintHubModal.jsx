@@ -17,9 +17,10 @@ import {
   X
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 import './Modal.css';
 
-const CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   { value: 'General', label: 'General Inquiry & Feedback' },
   { value: 'Billing', label: 'Billing & Payment Concerns' },
   { value: 'GymFacility', label: 'Gym Facility & Equipment Issue' },
@@ -28,6 +29,7 @@ const CATEGORIES = [
 ];
 
 const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
+  const categories = useMasterOptions('complaintCategories', DEFAULT_CATEGORIES.map((item) => item.value));
   const userRole = (localStorage.getItem('gymsync_role') || '').toLowerCase().replace(/[_\s]/g, '');
   const isAdmin = userRole === 'admin' || userRole === 'superadmin' || userRole === 'complaintmoderator';
   const effectiveInitialTab = isAdmin ? 'my_tickets' : initialTab;
@@ -340,9 +342,9 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                 onChange={e => setCategory(e.target.value)}
                 style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: 'var(--text-primary, #fff)' }}
               >
-                {CATEGORIES.map(cat => (
-                  <option key={cat.value} value={cat.value} style={{ background: '#1e293b', color: '#fff' }}>
-                    {cat.label}
+                {categories.map(cat => (
+                  <option key={typeof cat === 'string' ? cat : cat.value} value={typeof cat === 'string' ? cat : cat.value} style={{ background: '#1e293b', color: '#fff' }}>
+                    {typeof cat === 'string' ? cat : cat.label}
                   </option>
                 ))}
               </select>

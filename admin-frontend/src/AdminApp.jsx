@@ -17,6 +17,7 @@ import WorkoutProgramsPage from './pages/Programs/WorkoutProgramsPage';
 import ExerciseLibraryPage from './pages/ExerciseLibrary/ExerciseLibraryPage';
 import DietLibraryPage from './pages/DietLibrary/DietLibraryPage';
 import SecurityPage from './pages/Security/SecurityPage';
+import AppConfigPage from './pages/AppConfig/AppConfigPage';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import './styles/admin.css';
@@ -174,6 +175,16 @@ const AdminApp = () => {
             <ProtectedAdminRoute>
               <AdminLayout>
                 <SecurityPage />
+              </AdminLayout>
+            </ProtectedAdminRoute>
+          }
+        />
+        <Route
+          path="/app-config"
+          element={
+            <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin']}>
+              <AdminLayout>
+                <AppConfigPage />
               </AdminLayout>
             </ProtectedAdminRoute>
           }

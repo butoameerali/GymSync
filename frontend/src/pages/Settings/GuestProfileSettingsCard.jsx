@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { User, Mail, Lock, LogIn, Save, Sparkles } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const FITNESS_GOALS = [
   'Fat Loss & Fitness',
@@ -14,6 +15,7 @@ const FITNESS_GOALS = [
 ];
 
 export default function GuestProfileSettingsCard() {
+  const fitnessGoals = useMasterOptions('fitnessGoals', FITNESS_GOALS);
   const [displayName, setDisplayName] = useState(
     () => localStorage.getItem('gymsync_user_name') || 'Guest User'
   );
@@ -266,7 +268,7 @@ export default function GuestProfileSettingsCard() {
               onChange={(e) => setMainGoalArea(e.target.value)}
               className="settings-input"
             >
-              {FITNESS_GOALS.map((g) => (
+              {fitnessGoals.map((g) => (
                 <option key={g} value={g}>
                   {g}
                 </option>

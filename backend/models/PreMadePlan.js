@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 const preMadePlanSchema = new mongoose.Schema({
+  key: { type: String, trim: true, index: true },
   title: {
     type: String,
     required: true,
@@ -29,7 +30,7 @@ const preMadePlanSchema = new mongoose.Schema({
   },
   difficulty: {
     type: String,
-    enum: ['Beginner', 'Intermediate', 'Advanced', 'All Levels'],
+    trim: true,
     default: 'Beginner'
   },
   durationWeeks: {
@@ -51,13 +52,13 @@ const preMadePlanSchema = new mongoose.Schema({
   // Weight Loss & Training Track Specs
   equipmentTrack: {
     type: String,
-    enum: ['Home (No Equipment)', 'Gym (Equipment Required)'],
+    trim: true,
     default: 'Home (No Equipment)',
     index: true
   },
   programLevel: {
     type: String,
-    enum: ['Starter', 'Steady', 'Driven'],
+    trim: true,
     default: 'Starter',
     index: true
   },

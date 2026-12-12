@@ -42,28 +42,14 @@ import {
 } from 'lucide-react';
 import foodLogService from './foodLogService';
 import BodyMeasurementModal from './BodyMeasurementModal';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
-const MEAL_SLOTS = [
-  { id: 'breakfast', label: 'Breakfast', icon: Coffee, color: '#f59e0b', desc: 'Complex carbs + high protein' },
-  { id: 'lunch', label: 'Lunch', icon: Sun, color: '#10b981', desc: 'Main balanced meal (Lean protein + Carbs + Greens)' },
-  { id: 'snack', label: 'Evening Snack', icon: Zap, color: '#8b5cf6', desc: 'Pre-workout booster or light tea & nuts' },
-  { id: 'dinner', label: 'Dinner', icon: Moon, color: '#3b82f6', desc: 'Light protein + vegetables & moderate hydration' },
-  { id: 'extra', label: 'Extra / Post-Workout', icon: Cookie, color: '#ec4899', desc: 'Recovery shake, fruit, or interim snacks' }
-];
-
-const POPULAR_HOME_FOODS = [
-  { foodId: 'pk_home_chicken', name: 'Chicken Breast / Curry', calories: 260, unit: '1 Plate (250g)', protein: 28, carbs: 6, fat: 13 },
-  { foodId: 'pk_home_egg', name: 'Boiled Eggs', calories: 140, unit: '2 Eggs (~100g)', protein: 12.6, carbs: 1.1, fat: 9.8 },
-  { foodId: 'pk_home_omelette', name: 'Egg Omelette', calories: 180, unit: '1 Omelette (~130g)', protein: 13, carbs: 3.5, fat: 12.5 },
-  { foodId: 'pk_home_fries', name: 'Potato Fries / Wedges', calories: 290, unit: '1 Plate (~150g)', protein: 3.5, carbs: 41, fat: 13 },
-  { foodId: 'pk_home_oats', name: 'Oatmeal Porridge', calories: 210, unit: '1 Bowl (~220g)', protein: 8.5, carbs: 34, fat: 4.2 },
-  { foodId: 'pk_home_roti', name: 'Whole Wheat Roti', calories: 120, unit: '1 Roti (~60g)', protein: 3.8, carbs: 24.5, fat: 0.8 },
-  { foodId: 'pk_home_rice', name: 'Steamed Rice', calories: 210, unit: '1 Plate (~180g)', protein: 4.2, carbs: 45, fat: 0.5 },
-  { foodId: 'pk_home_daal', name: 'Lentil Daal', calories: 190, unit: '1 Bowl (~200g)', protein: 11.5, carbs: 28, fat: 4 },
-  { foodId: 'pk_home_paratha', name: 'Plain Paratha', calories: 260, unit: '1 Paratha (~80g)', protein: 4.8, carbs: 32, fat: 12 },
-  { foodId: 'pk_home_mix_sabzi', name: 'Mixed Vegetables', calories: 160, unit: '1 Plate (~220g)', protein: 4.5, carbs: 23, fat: 5.5 },
-  { foodId: 'pk_home_chai', name: 'Milk Tea / Chai', calories: 95, unit: '1 Cup (~150ml)', protein: 3, carbs: 9.5, fat: 4.5 },
-  { foodId: 'pk_home_salad', name: 'Fresh Garden Salad', calories: 45, unit: '1 Plate (~150g)', protein: 1.8, carbs: 8.5, fat: 0.3 }
+const DEFAULT_MEAL_SLOTS = [
+  { id: 'breakfast', label: 'Breakfast', icon: 'Coffee', color: '#f59e0b', desc: 'Complex carbs + high protein' },
+  { id: 'lunch', label: 'Lunch', icon: 'Sun', color: '#10b981', desc: 'Main balanced meal (Lean protein + Carbs + Greens)' },
+  { id: 'snack', label: 'Evening Snack', icon: 'Zap', color: '#8b5cf6', desc: 'Pre-workout booster or light tea & nuts' },
+  { id: 'dinner', label: 'Dinner', icon: 'Moon', color: '#3b82f6', desc: 'Light protein + vegetables & moderate hydration' },
+  { id: 'extra', label: 'Extra / Post-Workout', icon: 'Cookie', color: '#ec4899', desc: 'Recovery shake, fruit, or interim snacks' }
 ];
 
 export const DietProgramIndexView = ({
@@ -73,6 +59,23 @@ export const DietProgramIndexView = ({
   onOpenHistory,
   onOpenReview
 }) => {
+  const mealSlots = useMasterOptions('dietMealSlots', DEFAULT_MEAL_SLOTS);
+  const mealSlotIcons = { Coffee, Sun, Zap, Moon, Cookie };
+  const [popularFoods, setPopularFoods] = useState([]);
+  useEffect(() => {
+    let active = true;
+    foodLogService.searchFoods('', 'all', 12)
+      .then((response) => {
+        if (!active) return;
+        const foods = (response?.foods || []).map((food) => ({
+          ...food,
+          unit: food.typicalServing?.unit || food.portionLabel || `${food.typicalServing?.grams || 100} g`,
+        }));
+        setPopularFoods(foods);
+      })
+      .catch(() => { if (active) setPopularFoods([]); });
+    return () => { active = false; };
+  }, []);
   const prog = program?.rawProgram || program;
   const initialDuration = Number(prog?.durationWeeks) || 4;
   const totalWeeks = initialDuration;
@@ -581,8 +584,8 @@ export const DietProgramIndexView = ({
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {MEAL_SLOTS.map((slot) => {
-              const SlotIcon = slot.icon;
+            {mealSlots.map((slot) => {
+              const SlotIcon = mealSlotIcons[slot.icon] || Utensils;
               const slotLogs = dailyLogs.filter(l => (l.mealSlot || '').toLowerCase() === slot.id);
               const hasCustomLogs = slotLogs.length > 0;
               const prescribed = getTrainerPrescribedMealForSlot(slot.id);
@@ -869,7 +872,7 @@ export const DietProgramIndexView = ({
                   Quick Select Common Foods:
                 </span>
                 <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                  {POPULAR_HOME_FOODS.map((food) => {
+                  {popularFoods.map((food) => {
                     const isSelected = selectedFoodToLog?.foodId === food.foodId;
                     return (
                       <button

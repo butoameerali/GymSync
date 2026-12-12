@@ -1,3 +1,5 @@
+import { fetchAppBootstrap } from '../../../services/appConfigService';
+
 // Generates a high-resolution GymSync Program Completion Certificate PNG on HTML5 Canvas
 
 export async function generateCertificateImage({
@@ -10,6 +12,17 @@ export async function generateCertificateImage({
   }),
   statsText = 'Completed on GymSync',
 }) {
+  let tpl = {};
+  try {
+    const boot = await fetchAppBootstrap();
+    tpl = boot?.certificateTemplate || {};
+  } catch {
+    tpl = {};
+  }
+  const brandHeader = tpl.brandHeader || 'GYMSYNC  •  OFFICIAL ACHIEVEMENT';
+  const headingTitle = tpl.headingTitle || 'CERTIFICATE OF COMPLETION';
+  const certifyLabel = tpl.certifyLabel || 'THIS CERTIFIES THAT';
+  const completionLine = tpl.completionLine || 'has successfully completed the program';
   const width = 1200;
   const height = 675;
   const canvas = document.createElement('canvas');
@@ -56,12 +69,12 @@ export async function generateCertificateImage({
   ctx.fillStyle = '#38bdf8';
   ctx.font = 'bold 24px system-ui, -apple-system, Segoe UI, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('GYMSYNC  •  OFFICIAL ACHIEVEMENT', width / 2, 108);
+  ctx.fillText(brandHeader, width / 2, 108);
 
   // Title
   ctx.fillStyle = '#fbbf24';
   ctx.font = '800 50px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillText('CERTIFICATE OF COMPLETION', width / 2, 178);
+  ctx.fillText(headingTitle, width / 2, 178);
 
   // Divider line
   ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
@@ -74,7 +87,7 @@ export async function generateCertificateImage({
   // Presented to label
   ctx.fillStyle = '#94a3b8';
   ctx.font = '500 22px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillText('THIS CERTIFIES THAT', width / 2, 260);
+  ctx.fillText(certifyLabel, width / 2, 260);
 
   // User Name
   ctx.fillStyle = '#ffffff';
@@ -84,7 +97,7 @@ export async function generateCertificateImage({
   // Program completion statement
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '500 24px system-ui, -apple-system, Segoe UI, sans-serif';
-  ctx.fillText('has successfully completed the program', width / 2, 388);
+  ctx.fillText(completionLine, width / 2, 388);
 
   // Program Title pill
   const cleanProgram = String(programTitle || 'Fitness Program').slice(0, 48);

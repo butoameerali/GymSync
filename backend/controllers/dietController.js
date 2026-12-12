@@ -1,7 +1,7 @@
 import UserDietPlan from '../models/UserDietPlan.js';
 import SavedAIPlan from '../models/SavedAIPlan.js';
 import User from '../models/User.js';
-import { getAlternatives, lookupFoodItem } from '../services/nutrition/foodSubstitutionGroups.js';
+import { getAlternativesFromDb, lookupFoodItemFromDb } from '../services/nutrition/foodSubstitutionGroups.js';
 
 export const getSubstitutionOptions = async (req, res) => {
   try {
@@ -11,7 +11,7 @@ export const getSubstitutionOptions = async (req, res) => {
     const user = await User.findById(req.user._id).select('bioData');
     const restrictions = user?.bioData?.dietaryRestrictions || [];
 
-    const alternatives = getAlternatives(itemName, restrictions);
+    const alternatives = await getAlternativesFromDb(itemName, restrictions);
     return res.status(200).json({ alternatives });
   } catch (error) {
     console.error('getSubstitutionOptions Error:', error);
@@ -47,7 +47,7 @@ export const substituteFoodItem = async (req, res) => {
     const foodItem = foodItems.find(f => (f.name || f.food) === fromFoodItemName);
     if (!foodItem) return res.status(404).json({ error: 'Original food item not found in meal' });
 
-    const replacementProfile = lookupFoodItem(toFoodItemName);
+    const replacementProfile = await lookupFoodItemFromDb(toFoodItemName);
     if (!replacementProfile) return res.status(400).json({ error: 'Replacement food item profile not found' });
 
     let multiplier = 1;

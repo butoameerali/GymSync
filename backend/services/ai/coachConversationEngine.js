@@ -1,29 +1,36 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import intentClassifier, { INTENTS, computeMissingBioFields } from './intentClassifier.js';
 import workoutDecisionEngine from '../workout/workoutDecisionEngine.js';
 import exerciseSafetyValidator from '../safety/exerciseSafetyValidator.js';
 import exerciseRegistry from '../workout/exerciseRegistry.js';
 import eventAwarenessEngine, { EVENT_TYPES } from '../workout/eventAwarenessEngine.js';
 import { generatePlanObject, parsePlanDuration } from '../../controllers/recommendationEngine.js';
-import { getAlternatives, FOOD_SUBSTITUTION_GROUPS } from '../nutrition/foodSubstitutionGroups.js';
+import { getAlternativesFromDb, lookupFoodItemFromDb } from '../nutrition/foodSubstitutionGroups.js';
 import nutritionCalculator from '../nutrition/nutritionCalculator.js';
 import FoodLog from '../../models/FoodLog.js';
+import PkFood from '../../models/PkFood.js';
 
-const __engineDir = path.dirname(fileURLToPath(import.meta.url));
 let cachedCoachPkFoods = null;
+let cachedCoachPkFoodsAt = 0;
+export async function refreshCoachPkFoodsCache(force = false) {
+  const now = Date.now();
+  if (!force && cachedCoachPkFoods && now - cachedCoachPkFoodsAt < 5 * 60 * 1000) {
+    return cachedCoachPkFoods;
+  }
+  try {
+    cachedCoachPkFoods = await PkFood.find().lean();
+    cachedCoachPkFoodsAt = now;
+  } catch {
+    cachedCoachPkFoods = cachedCoachPkFoods || [];
+  }
+  return cachedCoachPkFoods;
+}
 function getCoachPkFoods() {
   if (!cachedCoachPkFoods) {
-    try {
-      const p = path.resolve(__engineDir, '../../data/pkFoods.json');
-      if (fs.existsSync(p)) cachedCoachPkFoods = JSON.parse(fs.readFileSync(p, 'utf8'));
-    } catch (e) {
-      cachedCoachPkFoods = [];
-    }
+    refreshCoachPkFoodsCache().catch(() => {});
   }
   return cachedCoachPkFoods || [];
 }
+refreshCoachPkFoodsCache().catch(() => {});
 
 /**
  * Conversational Adaptive Personal Trainer & Reasoning Engine
@@ -1657,8 +1664,22 @@ Click Apply to log this instead.`;
         (['chicken','beef','fish','egg','daal','paneer','tofu','rice','roti','oats','mutton','salmon'].find(f => text.includes(f))) || 
         'protein source';
 
+      const allCachedFoods = getCoachPkFoods();
       const dietaryRestrictions = Array.isArray(userContext.foodPreferences) ? userContext.foodPreferences : [];
-      const alternatives = getAlternatives(foodItem, dietaryRestrictions);
+      const foodLower = String(foodItem || '').toLowerCase();
+      const matchedOrig = allCachedFoods.find((f) =>
+        (f.simpleName || '').toLowerCase().includes(foodLower) ||
+        (f.name || '').toLowerCase().includes(foodLower)
+      );
+      const alternatives = allCachedFoods
+        .filter((f) => {
+          if (matchedOrig && String(f._id) === String(matchedOrig._id)) return false;
+          if (matchedOrig?.substitutionGroup) return f.substitutionGroup === matchedOrig.substitutionGroup;
+          if (matchedOrig?.category) return f.category === matchedOrig.category;
+          return Boolean(f.isGymPreferred);
+        })
+        .slice(0, 10)
+        .map((f) => ({ name: f.simpleName || f.name, protein: f.protein || 0, calories: f.calories || 0 }));
       const topAlts = alternatives.slice(0, 4);
 
       // Determine if today's diet has a macro target from saved plan
@@ -1669,8 +1690,10 @@ Click Apply to log this instead.`;
       // Check if user confirmed or selected a specific substitute (e.g. "swap chicken with tofu", "✅ Tofu")
       const substituteItem = entities.requestedSubstitute || (text.startsWith('✅') ? text.replace('✅', '').trim() : null);
       if (substituteItem && substituteItem.toLowerCase() !== foodItem.toLowerCase()) {
-        const foundSub = Object.values(FOOD_SUBSTITUTION_GROUPS).flat().find(i => 
-          substituteItem.toLowerCase().includes(i.name.toLowerCase()) || i.name.toLowerCase().includes(substituteItem.toLowerCase())
+        const subLower = substituteItem.toLowerCase();
+        const foundSub = allCachedFoods.find((f) =>
+          (f.simpleName || '').toLowerCase().includes(subLower) ||
+          (f.name || '').toLowerCase().includes(subLower)
         );
         const subName = foundSub?.name || substituteItem;
         const subProt = foundSub?.protein || 16;
@@ -1704,7 +1727,7 @@ Click Apply to log this instead.`;
       }).join('\n');
 
       // Calculate potential protein shortfall warning
-      const originalItem = Object.values(FOOD_SUBSTITUTION_GROUPS).flat().find(i => i.name.toLowerCase().includes(foodItem));
+      const originalItem = matchedOrig || null;
       const originalProtein = originalItem?.protein || 25;
       const bestAltProtein = topAlts[0]?.protein || 10;
       const shortfall = originalProtein - bestAltProtein;

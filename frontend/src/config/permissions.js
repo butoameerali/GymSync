@@ -5,7 +5,9 @@
  * Note: Backend RBAC middleware remains the final security authority.
  */
 
-export const ROLE_PERMISSIONS = {
+import { fetchAppBootstrap } from '../services/appConfigService';
+
+export let ROLE_PERMISSIONS = {
   Guest: {
     landing: ['view'],
     auth: ['login', 'register'],
@@ -80,6 +82,27 @@ export const ROLE_PERMISSIONS = {
     // Explicitly NO customer store purchasing or trainee AI workout player
   }
 };
+
+export async function hydrateRolePermissions() {
+  try {
+    const boot = await fetchAppBootstrap();
+    if (boot?.roleConfigs) {
+      const updated = { ...ROLE_PERMISSIONS };
+      for (const [roleName, cfg] of Object.entries(boot.roleConfigs)) {
+        if (cfg?.permissions && Object.keys(cfg.permissions).length > 0) {
+          updated[roleName] = cfg.permissions;
+        }
+      }
+      ROLE_PERMISSIONS = updated;
+    }
+  } catch {
+    // keep baseline
+  }
+}
+
+if (typeof window !== 'undefined') {
+  hydrateRolePermissions().catch(() => {});
+}
 
 /**
  * Check if a given role has permission to perform an action on a resource.

@@ -17,7 +17,8 @@ import {
   Dumbbell,
   Utensils,
   Activity,
-  ShieldCheck
+  ShieldCheck,
+  Settings2
 } from 'lucide-react';
 
 const AdminLayout = ({ children }) => {
@@ -101,6 +102,13 @@ const AdminLayout = ({ children }) => {
             >
               <Users size={18} />
               <span>User & Role Governance</span>
+            </NavLink>
+          )}
+
+          {isAdmin && (
+            <NavLink to="/app-config" className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}>
+              <Settings2 size={18} />
+              <span>App Configuration</span>
             </NavLink>
           )}
 

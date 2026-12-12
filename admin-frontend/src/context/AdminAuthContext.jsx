@@ -131,10 +131,10 @@ export const AdminAuthProvider = ({ children }) => {
     localStorage.removeItem('gymsync_admin_role');
   };
 
-  const authHeaders = () => ({
+  const authHeaders = useCallback(() => ({
     'Authorization': `Bearer ${token}`,
     'Content-Type': 'application/json'
-  });
+  }), [token]);
 
   const value = {
     user: adminUser,

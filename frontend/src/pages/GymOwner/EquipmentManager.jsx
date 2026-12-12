@@ -5,6 +5,7 @@ import {
   Sparkles, Check, ChevronRight
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 import './EquipmentManager.css';
 
 // Pre-defined popular equipment catalog grouped by category
@@ -83,6 +84,8 @@ const PRESET_CATEGORIES = [
 const VALID_CATEGORIES = ['Cardio', 'Strength Machine', 'Free Weights', 'Functional', 'Other'];
 
 export default function EquipmentManager({ gymData, onEquipmentUpdated }) {
+  const presetCategories = useMasterOptions('gymEquipmentPresets', PRESET_CATEGORIES);
+  const validCategories = useMasterOptions('gymEquipmentCategories', VALID_CATEGORIES);
   const [equipmentList, setEquipmentList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
@@ -268,7 +271,7 @@ export default function EquipmentManager({ gymData, onEquipmentUpdated }) {
       const token = localStorage.getItem('gymsync_token');
       const sanitizedList = equipmentList.map(item => ({
         ...item,
-        category: VALID_CATEGORIES.includes(item.category) ? item.category : 'Other',
+        category: validCategories.includes(item.category) ? item.category : (validCategories.includes('Other') ? 'Other' : validCategories[0]),
         quantity: Math.max(1, parseInt(item.quantity, 10) || 1)
       }));
 
@@ -324,7 +327,7 @@ export default function EquipmentManager({ gymData, onEquipmentUpdated }) {
     });
   }, [equipmentList, searchFilter, statusFilter, categoryFilter]);
 
-  const activeCategoryData = PRESET_CATEGORIES.find(c => c.id === activeCategory) || PRESET_CATEGORIES[0];
+  const activeCategoryData = presetCategories.find(c => c.id === activeCategory) || presetCategories[0];
 
   return (
     <div className="equipment-manager-root">
@@ -425,7 +428,7 @@ export default function EquipmentManager({ gymData, onEquipmentUpdated }) {
 
             {/* Category tabs */}
             <div className="quick-cat-tabs">
-              {PRESET_CATEGORIES.map(cat => (
+              {presetCategories.map(cat => (
                 <button
                   key={cat.id}
                   className={`quick-cat-btn ${activeCategory === cat.id ? 'active' : ''}`}
@@ -709,7 +712,7 @@ export default function EquipmentManager({ gymData, onEquipmentUpdated }) {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={() => handleQuickAdd(PRESET_CATEGORIES[0].items[0])}
+                onClick={() => handleQuickAdd(presetCategories[0]?.items?.[0])}
               >
                 <Plus size={15} /> Add Sample Treadmill
               </button>

@@ -3,11 +3,12 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { MessageCircle, X, Send, Bot, Building2, Trash2, Sparkles, ExternalLink, Dumbbell, Utensils, TrendingUp, Zap, Target, CheckCircle2, Flame } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { toast } from 'react-toastify';
+import { fetchAppBootstrap } from '../../services/appConfigService';
 import UserAvatar from '../common/UserAvatar';
 import ProgramDiscoveryCards from './ProgramDiscoveryCards';
 import './GlobalChat.css';
 
-const SYSTEM_CONTACTS = [
+const DEFAULT_SYSTEM_CONTACTS = [
   { id: 'gymsync_ai', name: 'GymSync AI', role: 'Coach, Nutrition & Gym Support', avatar: '⚡', isSystem: true, isPremium: true, persona: 'unified' }
 ];
 
@@ -43,10 +44,21 @@ const GlobalChat = () => {
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState({});
   const [memberContacts, setMemberContacts] = useState([]);
+  const [systemContacts, setSystemContacts] = useState(DEFAULT_SYSTEM_CONTACTS);
   const [isSending, setIsSending] = useState(false);
   const [clickedSuggestions, setClickedSuggestions] = useState(new Set());
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchAppBootstrap().then((config) => {
+      if (!active) return;
+      const contacts = config?.systemContacts;
+      if (Array.isArray(contacts) && contacts.length > 0) setSystemContacts(contacts);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   // Derived values — computed every render, before any early return, no hooks involved
   const userRole = localStorage.getItem('gymsync_role') || 'guest';
@@ -156,7 +168,7 @@ const GlobalChat = () => {
     let effectiveContact = contact;
     const lower = (contact?.name || contact?.id || '').toLowerCase().trim();
     if (isSystemContact(lower)) {
-      effectiveContact = SYSTEM_CONTACTS[0];
+      effectiveContact = systemContacts[0] || DEFAULT_SYSTEM_CONTACTS[0];
     }
     setActiveContact(effectiveContact);
     if (!messages[effectiveContact.id]) {
@@ -293,7 +305,7 @@ const GlobalChat = () => {
   useEffect(() => {
     const handleOpenCoach = (e) => {
       setIsOpen(true);
-      handleContactClick(SYSTEM_CONTACTS[0]);
+      handleContactClick(systemContacts[0] || DEFAULT_SYSTEM_CONTACTS[0]);
       const initial = e?.detail?.prefillPrompt || e?.detail?.initialMessage || e?.detail?.command;
       if (initial) {
         setInput(initial);
@@ -312,7 +324,7 @@ const GlobalChat = () => {
       }
 
       if (!targetName) {
-        handleContactClick(SYSTEM_CONTACTS[0]);
+        handleContactClick(systemContacts[0] || DEFAULT_SYSTEM_CONTACTS[0]);
         setTimeout(() => {
           inputRef.current?.focus();
         }, 150);
@@ -321,7 +333,7 @@ const GlobalChat = () => {
 
       const lower = targetName.toLowerCase().trim();
       if (isSystemContact(lower)) {
-        handleContactClick(SYSTEM_CONTACTS[0]);
+        handleContactClick(systemContacts[0] || DEFAULT_SYSTEM_CONTACTS[0]);
         return;
       }
 
@@ -346,7 +358,7 @@ const GlobalChat = () => {
 
     const handleOpenNutritionist = (e) => {
       setIsOpen(true);
-      handleContactClick(SYSTEM_CONTACTS[0]);
+      handleContactClick(systemContacts[0] || DEFAULT_SYSTEM_CONTACTS[0]);
       const initial = e?.detail?.prefillPrompt || e?.detail?.initialMessage || e?.detail?.command;
       if (initial) {
         setInput(initial);
@@ -741,7 +753,7 @@ const GlobalChat = () => {
                 <div style={{ padding: '10px 16px 6px', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   Assistants
                 </div>
-                {SYSTEM_CONTACTS.map(contact => (
+                {systemContacts.map(contact => (
                   <div
                     key={contact.id}
                     onClick={() => handleContactClick(contact)}

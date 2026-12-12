@@ -19,6 +19,7 @@ import { getTestMongoUri } from './mongoTestHelper.js';
 import User from '../models/User.js';
 import UserWorkoutProgram from '../models/UserWorkoutProgram.js';
 import WeightLossEnrollment from '../models/WeightLossEnrollment.js';
+import PreMadePlan from '../models/PreMadePlan.js';
 import {
   checkWeightLossEligibility,
   calculateAge,
@@ -38,8 +39,7 @@ import {
   PROJECTION_DISCLAIMER
 } from '../services/weightLoss/weightLossProjection.js';
 import {
-  getMatchingWeightLossTemplate,
-  seedWeightLossTemplatesIfMissing
+  getMatchingWeightLossTemplate
 } from '../services/weightLoss/weightLossTemplates.js';
 
 console.log('===============================================================');
@@ -404,16 +404,19 @@ async function runTests() {
   // -------------------------------------------------------------
   // 4. TEMPLATE MATCHING & WEIGH-IN MODEL (R1 & Optional Weigh-ins)
   // -------------------------------------------------------------
-  test('4.1 System matches human-authored template based on equipment & days (R1)', () => {
-    const homeTemplate = getMatchingWeightLossTemplate({ equipmentAccess: ['Bodyweight'], trainingDaysPerWeek: 3 });
-    assert.strictEqual(homeTemplate.key, 'home_bodyweight');
-    assert(homeTemplate.createdBy.includes('Coach') || homeTemplate.createdBy.includes('Instructor'));
-
-    const gymTemplate = getMatchingWeightLossTemplate({ equipmentAccess: ['Barbell', 'Dumbbells'], trainingDaysPerWeek: 4 });
-    assert.strictEqual(gymTemplate.key, 'gym_standard');
-
-    const walkingTemplate = getMatchingWeightLossTemplate({ equipmentAccess: [], trainingDaysPerWeek: 5 });
-    assert.strictEqual(walkingTemplate.key, 'walking_cardio');
+  await testAsync('4.1 Selects a published database template by equipment and level', async () => {
+    const fixtures = await PreMadePlan.create([
+      { key: 'test-home-plan', title: 'Test Home Weight Loss', type: 'Workout', goal: 'Weight Loss', status: 'published', equipmentTrack: 'Home (No Equipment)', programLevel: 'Starter' },
+      { key: 'test-gym-plan', title: 'Test Gym Weight Loss', type: 'Workout', goal: 'Weight Loss', status: 'published', equipmentTrack: 'Gym (Equipment Required)', programLevel: 'Steady' },
+    ]);
+    try {
+      const home = await getMatchingWeightLossTemplate({ equipmentAccess: ['Bodyweight'], level: 'Starter' });
+      assert.strictEqual(home.key, 'test-home-plan');
+      const gym = await getMatchingWeightLossTemplate({ equipmentAccess: ['Barbell'], level: 'Steady' });
+      assert.strictEqual(gym.key, 'test-gym-plan');
+    } finally {
+      await PreMadePlan.deleteMany({ _id: { $in: fixtures.map((plan) => plan._id) } });
+    }
   });
 
   await testAsync('4.2 WeightLossEnrollment stores metadata only and supports optional weigh-ins', async () => {

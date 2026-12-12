@@ -1,30 +1,9 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import PkFood from '../models/PkFood.js';
 import FoodLog from '../models/FoodLog.js';
 import UserWorkoutProgram from '../models/UserWorkoutProgram.js';
 import ActivityLog from '../models/ActivityLog.js';
+import SiteContent from '../models/SiteContent.js';
 import { computeTodaysEnergy } from '../services/nutrition/dailyEnergyAggregator.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-let cachedJsonFoods = null;
-function getJsonFoods() {
-  if (!cachedJsonFoods) {
-    try {
-      const p = path.resolve(__dirname, '../data/pkFoods.json');
-      if (fs.existsSync(p)) {
-        cachedJsonFoods = JSON.parse(fs.readFileSync(p, 'utf-8'));
-      }
-    } catch (e) {
-      console.warn('Could not read pkFoods.json fallback:', e);
-      cachedJsonFoods = [];
-    }
-  }
-  return cachedJsonFoods || [];
-}
 
 // Pakistani food categories with bilingual labels
 export const FOOD_CATEGORIES = [
@@ -47,9 +26,18 @@ export const FOOD_CATEGORIES = [
  */
 export const getCategories = async (req, res) => {
   try {
+    let config = null;
+    try {
+      config = await SiteContent.findOne({ key: 'master_options' }).select('metadata.foodCategories').lean();
+    } catch {
+      // Keep a readable category list if the config database is temporarily offline.
+    }
+    const categories = Array.isArray(config?.metadata?.foodCategories) && config.metadata.foodCategories.length
+      ? config.metadata.foodCategories
+      : FOOD_CATEGORIES;
     return res.json({
       success: true,
-      categories: FOOD_CATEGORIES
+      categories
     });
   } catch (error) {
     console.error('Error fetching categories:', error);
@@ -122,64 +110,8 @@ export const searchFoods = async (req, res) => {
       items = [];
     }
 
-    if (!items || items.length === 0) {
-      // Fallback to local pkFoods.json
-      let fallbackList = getJsonFoods();
-      if (category && category !== 'all') {
-        fallbackList = fallbackList.filter(f => f.category === category);
-      }
-      if (tag && tag !== 'all') {
-        fallbackList = fallbackList.filter(f => f.tags && f.tags.includes(tag));
-      }
-      if (mealSlot && mealSlot !== 'all') {
-        fallbackList = fallbackList.filter(f => 
-          (f.mealSlots && f.mealSlots.includes(mealSlot)) || 
-          (f.tags && f.tags.includes(mealSlot))
-        );
-      }
-      if (minProtein) {
-        fallbackList = fallbackList.filter(f => f.protein >= Number(minProtein));
-      }
-      if (maxCalories) {
-        fallbackList = fallbackList.filter(f => f.calories <= Number(maxCalories));
-      }
-      if (q && q.trim()) {
-        const queryLower = q.trim().toLowerCase();
-        fallbackList = fallbackList.filter(f => {
-          const matchSimple = f.simpleName && f.simpleName.toLowerCase().includes(queryLower);
-          const matchName = f.name && f.name.toLowerCase().includes(queryLower);
-          const matchBase = f.baseName && f.baseName.toLowerCase().includes(queryLower);
-          const matchUrdu = f.aliases?.urdu && (Array.isArray(f.aliases.urdu) ? f.aliases.urdu.some(u => u.includes(queryLower)) : f.aliases.urdu.includes(queryLower));
-          const matchRoman = f.aliases?.romanUrdu && (Array.isArray(f.aliases.romanUrdu) ? f.aliases.romanUrdu.some(r => r.toLowerCase().includes(queryLower)) : f.aliases.romanUrdu.toLowerCase().includes(queryLower));
-          const matchIng = f.mainIngredients && (Array.isArray(f.mainIngredients) ? f.mainIngredients.some(i => i.toLowerCase().includes(queryLower)) : f.mainIngredients.toLowerCase().includes(queryLower));
-          const matchTag = f.tags && f.tags.some(t => t.toLowerCase().includes(queryLower));
-          return matchSimple || matchName || matchBase || matchUrdu || matchRoman || matchIng || matchTag;
-        });
-
-        // Smart sort: query matches first, followed by gym preferred and higher protein
-        fallbackList.sort((a, b) => {
-          const aName = (a.simpleName || a.name || '').toLowerCase();
-          const bName = (b.simpleName || b.name || '').toLowerCase();
-          const aExact = aName === queryLower ? 3 : aName.startsWith(queryLower) ? 2 : 1;
-          const bExact = bName === queryLower ? 3 : bName.startsWith(queryLower) ? 2 : 1;
-          if (bExact !== aExact) return bExact - aExact;
-          const aGym = a.isGymPreferred ? 1 : 0;
-          const bGym = b.isGymPreferred ? 1 : 0;
-          if (bGym !== aGym) return bGym - aGym;
-          return (b.protein || 0) - (a.protein || 0);
-        });
-      } else {
-        // Default browse sort: Gym preferred & high protein dishes come FIRST!
-        fallbackList.sort((a, b) => {
-          const aGym = a.isGymPreferred ? 1 : 0;
-          const bGym = b.isGymPreferred ? 1 : 0;
-          if (bGym !== aGym) return bGym - aGym;
-          return (b.protein || 0) - (a.protein || 0);
-        });
-      }
-      items = fallbackList.slice(0, Math.min(Number(limit) || 60, 150));
-    } else if (q && q.trim()) {
-      // Smart sort for database items too
+    if (q && q.trim() && items.length > 0) {
+      // Smart sort for database items
       const queryLower = q.trim().toLowerCase();
       items.sort((a, b) => {
         const aName = (a.simpleName || a.name || '').toLowerCase();
@@ -211,10 +143,7 @@ export const searchFoods = async (req, res) => {
 export const getFoodById = async (req, res) => {
   try {
     const { id } = req.params;
-    let food = await PkFood.findOne({ $or: [{ foodId: id }, { _id: id }] }).lean();
-    if (!food) {
-      food = getJsonFoods().find(f => f.foodId === id || f._id === id);
-    }
+    const food = await PkFood.findOne({ $or: [{ foodId: id }, { _id: id }] }).lean();
     if (!food) {
       return res.status(404).json({ error: 'Food item not found' });
     }
@@ -260,10 +189,7 @@ export const logFood = async (req, res) => {
       const { foodId, quantity = 1 } = rawItem;
       const numQty = Math.max(0.25, Math.min(10, Number(quantity) || 1));
 
-      let food = await PkFood.findOne({ $or: [{ foodId }, { _id: foodId }] }).lean();
-      if (!food) {
-        food = getJsonFoods().find(f => f.foodId === foodId || f._id === foodId);
-      }
+      const food = await PkFood.findOne({ $or: [{ foodId }, { _id: foodId }] }).lean();
       if (!food) {
         continue;
       }

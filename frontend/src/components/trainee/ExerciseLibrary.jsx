@@ -2,8 +2,9 @@ import React, { useState, useEffect, useRef, useCallback, memo } from 'react';
 import { Search, Star, Eye, Dumbbell, Loader2, Sparkles, Download, FileSpreadsheet, FileCode } from 'lucide-react';
 import useDebounce from '../../hooks/useDebounce';
 import useInfiniteScroll from '../../hooks/useInfiniteScroll';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
-const CATEGORIES = ['All', 'Favorites', 'Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio'];
+const DEFAULT_MUSCLE_CATEGORIES = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio'];
 
 // Memoized individual exercise card to avoid re-rendering entire grid
 const ExerciseCard = memo(({ ex, isFavorite, onToggleFavorite, onSelect }) => {
@@ -87,6 +88,8 @@ const ExerciseCard = memo(({ ex, isFavorite, onToggleFavorite, onSelect }) => {
 ExerciseCard.displayName = 'ExerciseCard';
 
 const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = () => {} }) => {
+  const muscleGroups = useMasterOptions('muscleGroups', DEFAULT_MUSCLE_CATEGORIES);
+  const categories = ['All', 'Favorites', ...muscleGroups];
   const [exercises, setExercises] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -155,7 +158,7 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
 
   useEffect(() => {
     fetchExercises(false, null);
-    return () => {
+  return () => {
       if (abortControllerRef.current) abortControllerRef.current.abort();
     };
   }, [fetchExercises]);
@@ -222,7 +225,7 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
         </div>
 
         <div className="category-scroll">
-          {CATEGORIES.map(cat => (
+          {categories.map(cat => (
             <button
               key={cat}
               className={`cat-pill ${activeCategory === cat ? 'active' : ''}`}
@@ -264,7 +267,7 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
           <div className="exercise-grid">
             {displayedExercises.map(ex => {
               const id = ex._id || ex.id || ex.exerciseId;
-              return (
+  return (
                 <ExerciseCard
                   key={id}
                   ex={ex}

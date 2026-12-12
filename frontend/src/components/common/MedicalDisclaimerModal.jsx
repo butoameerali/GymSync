@@ -1,18 +1,45 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ShieldAlert, Check } from 'lucide-react';
+import { fetchSiteContent } from '../../services/appConfigService';
 import './Modal.css';
 
 const MedicalDisclaimerModal = ({ onAccept }) => {
   const [accepted, setAccepted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [content, setContent] = useState({
+    version: '1.0',
+    title: 'Medical & Health Disclaimer',
+    intro: 'GymSync provides general fitness information and a way to follow plans made by trainers. GymSync is not a medical service; it does not diagnose, treat, or prescribe.',
+    sections: [
+      { heading: '', body: 'Content, workouts, and tools provided are for educational and informational purposes only and do not constitute medical, diagnostic, or dietary prescription advice.' },
+      { heading: '', body: 'Anyone with a health condition, injury, or underlying medical concern must consult their own physician before starting any exercise or diet program.' },
+      { heading: '', body: 'Users are solely responsible for their own health and physical safety decisions.' },
+    ],
+  });
+
+  useEffect(() => {
+    let active = true;
+    fetchSiteContent('legal_disclaimer')
+      .then((doc) => {
+        if (!active || !doc) return;
+        setContent({
+          version: doc.updatedAt || '1.0',
+          title: doc.title || 'Medical & Health Disclaimer',
+          intro: doc.intro || '',
+          sections: doc.sections || [],
+        });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const handleConfirm = async () => {
     if (!accepted || submitting) return;
     setSubmitting(true);
     setError('');
     try {
-      const res = await onAccept('1.0');
+      const res = await onAccept(content.version);
       if (res && res.success === false) {
         setError(res.message || 'Failed to record acceptance. Please try again.');
         setSubmitting(false);
@@ -73,7 +100,7 @@ const MedicalDisclaimerModal = ({ onAccept }) => {
                 color: 'var(--text-primary)'
               }}
             >
-              Medical & Health Disclaimer
+              {content.title}
             </h2>
             <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
               Required Platform Safety Agreement
@@ -95,21 +122,12 @@ const MedicalDisclaimerModal = ({ onAccept }) => {
             marginBottom: '20px'
           }}
         >
-          <p style={{ marginTop: 0, marginBottom: '12px' }}>
-            GymSync provides general fitness information and a way to follow plans made by trainers.
-            <strong> GymSync is not a medical service; it does not diagnose, treat, or prescribe.</strong>
-          </p>
-          <p style={{ marginBottom: '12px' }}>
-            Content, workouts, and tools provided are for educational and informational purposes only
-            and do not constitute medical, diagnostic, or dietary prescription advice.
-          </p>
-          <p style={{ marginBottom: '12px' }}>
-            Anyone with a health condition, injury, or underlying medical concern must consult their
-            own physician before starting any exercise or diet program.
-          </p>
-          <p style={{ marginBottom: 0 }}>
-            Users are solely responsible for their own health and physical safety decisions.
-          </p>
+          {content.intro && <p style={{ marginTop: 0, marginBottom: '12px' }}>{content.intro}</p>}
+          {content.sections.map((section, index) => (
+            <p key={`${section.heading}-${index}`} style={{ marginBottom: index === content.sections.length - 1 ? 0 : '12px' }}>
+              {section.heading && <strong>{section.heading}: </strong>}{section.body}
+            </p>
+          ))}
         </div>
 
         {error && (

@@ -11,6 +11,7 @@ import ImageCropper from '../../components/layout/ImageCropper';
 import PostList from '../../features/social/components/PostList';
 import ProfileVerifyEmailModal from '../Profile/ProfileVerifyEmailModal';
 import { getStoredToken } from '../../services/api';
+import useMasterOptions from '../../hooks/useMasterOptions';
 import './TrainerProfile.css';
 
 const DEFAULT_SPECIALTIES = [
@@ -23,6 +24,7 @@ const DEFAULT_SPECIALTIES = [
 ];
 
 const TrainerProfile = () => {
+  const specialties = useMasterOptions('trainerSpecialties', DEFAULT_SPECIALTIES);
   const trainerName = localStorage.getItem('gymsync_user_name') || 'Trainer';
   const userKey = trainerName.replace(/\s+/g, '_');
   const token = localStorage.getItem('gymsync_token') || '';
@@ -562,7 +564,7 @@ const TrainerProfile = () => {
                   Select Your Coaching Specializations (Displayed on your profile):
                 </label>
                 <div className="trainer-specialties-wrap">
-                  {DEFAULT_SPECIALTIES.map((spec) => (
+                  {specialties.map((spec) => (
                     <button
                       key={spec}
                       type="button"

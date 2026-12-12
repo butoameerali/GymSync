@@ -103,6 +103,14 @@ const pkFoodSchema = new mongoose.Schema({
     default: false,
     index: true
   },
+  substitutionGroup: {
+    type: String,
+    default: '',
+    index: true
+  },
+  allergens: [{
+    type: String
+  }],
   isEstimate: {
     type: Boolean,
     default: true

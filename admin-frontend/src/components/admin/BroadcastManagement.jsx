@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Send, Megaphone, Users, Bell, Clock, RefreshCw, Radio } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const AUDIENCE_OPTIONS = [
   { value: 'Entire Platform', label: 'Entire Platform (All Registered Members)' },
@@ -18,6 +19,8 @@ const CATEGORY_OPTIONS = [
 ];
 
 const BroadcastManagement = () => {
+  const audienceOptions = useMasterOptions('adminBroadcastAudiences', AUDIENCE_OPTIONS);
+  const categoryOptions = useMasterOptions('adminBroadcastCategories', CATEGORY_OPTIONS);
   const [broadcastTitle, setBroadcastTitle] = useState('');
   const [broadcastType, setBroadcastType] = useState('Announcement');
   const [targetAudience, setTargetAudience] = useState('Entire Platform');
@@ -119,7 +122,7 @@ const BroadcastManagement = () => {
                 onChange={e => setTargetAudience(e.target.value)}
                 style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff' }}
               >
-                {AUDIENCE_OPTIONS.map(opt => (
+                {audienceOptions.map(opt => (
                   <option key={opt.value} value={opt.value} style={{ background: '#1e293b' }}>
                     {opt.label}
                   </option>
@@ -137,7 +140,7 @@ const BroadcastManagement = () => {
                 onChange={e => setBroadcastType(e.target.value)}
                 style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff' }}
               >
-                {CATEGORY_OPTIONS.map(cat => (
+                {categoryOptions.map(cat => (
                   <option key={cat.value} value={cat.value} style={{ background: '#1e293b' }}>
                     {cat.label}
                   </option>

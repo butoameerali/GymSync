@@ -20,6 +20,7 @@ import {
   FileCheck
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 import './BranchVerificationModal.css';
 
 const GYM_TYPES = [
@@ -118,6 +119,8 @@ function parseLocationInput(input) {
 }
 
 export default function BranchVerificationModal({ branch, onClose, onBranchUpdated }) {
+  const gymTypes = useMasterOptions('gymTypes', GYM_TYPES);
+  const cities = useMasterOptions('cities', PAKISTANI_CITIES);
   const [branchId, setBranchId] = useState(branch?._id || null);
   const [savingDraft, setSavingDraft] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -605,7 +608,7 @@ export default function BranchVerificationModal({ branch, onClose, onBranchUpdat
                   value={profile.gymType}
                   onChange={e => setProfile({ ...profile, gymType: e.target.value })}
                 >
-                  {GYM_TYPES.map(gt => (
+                  {gymTypes.map(gt => (
                     <option key={gt} value={gt}>{gt}</option>
                   ))}
                 </select>
@@ -632,7 +635,7 @@ export default function BranchVerificationModal({ branch, onClose, onBranchUpdat
                   value={profile.city}
                   onChange={e => setProfile({ ...profile, city: e.target.value })}
                 >
-                  {PAKISTANI_CITIES.map(c => (
+                  {cities.map(c => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>

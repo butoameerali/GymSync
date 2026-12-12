@@ -16,6 +16,20 @@ import './AuthPortal.css';
 // ------------------------------------------------------------------
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
+export async function parseJsonSafe(res) {
+  const text = await res.text();
+  if (!text) {
+    return res.ok
+      ? {}
+      : { message: `Server unreachable or returned an empty response (${res.status}). Make sure the backend server is running.` };
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { message: res.ok ? 'Invalid server response' : `Server unreachable or returned an invalid response (${res.status}).` };
+  }
+}
+
 // Forgot-password flow steps
 const STEP = { EMAIL: 'email', OTP: 'otp', RESET: 'reset', DONE: 'done' };
 
@@ -32,7 +46,7 @@ const ForgotPasswordModal = ({ onClose }) => {
 
   const post = async (url, body) => {
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const data = await res.json();
+    const data = await parseJsonSafe(res);
     if (!res.ok) throw new Error(data.message || 'Request failed');
     return data;
   };
@@ -278,7 +292,7 @@ const AuthPortal = () => {
           password: restoreData.password
         })
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (!res.ok) throw new Error(data.message || 'Failed to restore account');
       toast.success(data.message || 'Account restored successfully!');
       setShowRestoreModal(false);
@@ -318,7 +332,7 @@ const AuthPortal = () => {
       if (payload.name) payload.name = payload.name.trim();
 
       const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (!res.ok) throw new Error(data.message || 'Authentication failed');
       
       if (data.requiresOtp) {
@@ -372,7 +386,7 @@ const AuthPortal = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ credential: credentialResponse.credential })
       });
-      const data = await res.json();
+      const data = await parseJsonSafe(res);
       if (!res.ok) throw new Error(data.message || 'Google login failed');
       if (data.needsRegistration) {
         setGoogleData(data.googleData);
@@ -568,10 +582,10 @@ const AuthPortal = () => {
               {GOOGLE_CLIENT_ID ? (
                 <GoogleLogin
                   onSuccess={handleGoogleSuccess}
-                  onError={() => toast.error('Google sign-in failed. Try again.')}
+                  onError={() => toast.error('Google sign-in failed. Check browser popup/origin settings and try again.')}
                   theme={theme === 'dark' ? 'filled_black' : 'outline'}
                   size="large"
-                  width="100%"
+                  width="360"
                   text={isLogin ? 'signin_with' : 'signup_with'}
                 />
               ) : (

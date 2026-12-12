@@ -8,6 +8,8 @@
     "dev": "nodemon index.js",
     "test": "NODE_ENV=test node tests/runAllSuites.js",
     "seed": "node seed.js",
+    "seed:initial-content": "node scripts/seedInitialContent.js",
+    "seed:weight-loss-templates": "node scripts/seedWeightLossTemplates.js",
     "deploy": "firebase deploy --only functions,hosting"
   },
   "keywords": [],

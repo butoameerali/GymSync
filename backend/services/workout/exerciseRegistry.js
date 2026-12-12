@@ -1,10 +1,4 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import Exercise from '../../models/Exercise.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 // In-memory enriched registry
 let registry = [];
@@ -796,93 +790,14 @@ const CURATED_EXERCISES = [
 ];
 
 /**
- * Initialize and load registry from dataset.json and curated list
+ * Initialize registry with curated baseline exercises; full catalog is synced from MongoDB Exercise collection.
  */
 function initRegistry() {
   if (registry.length > 0) return;
 
-  const datasetPath = path.join(__dirname, '../../data/dataset.json');
-  let rawItems = [];
-  try {
-    if (fs.existsSync(datasetPath)) {
-      const data = JSON.parse(fs.readFileSync(datasetPath, 'utf-8'));
-      rawItems = data['LLM_7_Step_Dataset'] || [];
-    }
-  } catch (err) {
-    console.warn('Could not read dataset.json for exerciseRegistry:', err.message);
-  }
-
-  // 1. Add curated exercises first
   CURATED_EXERCISES.forEach(ex => {
     registryMap.set(ex.exerciseId, ex);
     registry.push(ex);
-  });
-
-  // 2. Ingest raw items from 664-exercise dataset
-  rawItems.forEach(item => {
-    const id = item.Exercise_ID;
-    if (registryMap.has(id)) return;
-
-    const name = item.Exercise_Name || 'Exercise';
-    const target = item.Step_5_Target_Muscles || '';
-    const rawEquip = item.Equipment_Required || 'Bodyweight';
-    const pattern = inferMovementPattern(name, target, rawEquip);
-    const { primaryMuscles, secondaryMuscles } = parseMuscles(target, pattern);
-
-    // Normalize equipment
-    let equipment = 'Bodyweight';
-    const eqLower = rawEquip.toLowerCase();
-    if (eqLower.includes('barbell') || eqLower.includes('cable') || eqLower.includes('machine') || eqLower.includes('smith') || eqLower.includes('rowing') || eqLower.includes('treadmill')) {
-      equipment = 'Full Gym';
-    } else if (eqLower.includes('dumbbell') || eqLower.includes('kettlebell') || eqLower.includes('bench')) {
-      equipment = 'Dumbbells';
-    } else if (eqLower.includes('band')) {
-      equipment = 'Resistance Bands';
-    }
-
-    const difficulty = item.Step_7_Experience_Level || 'Beginner';
-    const isWarmupRehab = item.WarmUp_Rehab_Flag === 'Yes' || pattern === 'mobility' || pattern === 'activation';
-
-    // Parse medical & joint pain avoid flags
-    const injuryExclusions = [];
-    if (item.Step_6_Joint_Pain_Avoid_If) {
-      injuryExclusions.push(item.Step_6_Joint_Pain_Avoid_If.toLowerCase().replace(/\s+/g, ''));
-    }
-    const jointStress = inferJointStress(pattern, name, target);
-
-    const enriched = {
-      exerciseId: id,
-      name,
-      movementPattern: pattern,
-      primaryMuscles,
-      secondaryMuscles,
-      trainingQualities: [pattern === 'sprinting' || pattern === 'jumping' ? 'power' : isWarmupRehab ? 'mobility' : 'hypertrophy'],
-      fitnessLevels: [difficulty],
-      sportRelevance: inferSportRelevance(pattern, name, primaryMuscles),
-      equipment,
-      equipmentCategory: rawEquip,
-      difficulty,
-      stabilityRequirement: difficulty === 'Advanced' ? 'high' : 'moderate',
-      mobilityRequirement: pattern === 'squat' || pattern === 'hinge' ? 'moderate' : 'low',
-      fatigueCost: inferFatigueCost(pattern, rawEquip, difficulty),
-      injuryExclusions,
-      jointStress,
-      progressionOptions: [],
-      regressionOptions: [],
-      warmUpSuitability: isWarmupRehab || pattern === 'mobility' || pattern === 'activation',
-      mainWorkSuitability: !isWarmupRehab && pattern !== 'mobility',
-      accessorySuitability: pattern === 'rotation' || pattern === 'anti-rotation' || pattern === 'anti-extension' || isWarmupRehab,
-      cooldownSuitability: isWarmupRehab || pattern === 'mobility',
-      isAiTrackable: id === 'EX-0003' || name.toLowerCase().includes('push-up'),
-      aiDetection: name.toLowerCase().includes('push-up')
-        ? { enabled: true, detectorId: 'pushup_v1', detectorVersion: '1.0' }
-        : { enabled: false },
-      estimatedSecPerRep: pattern === 'locomotion' || pattern === 'anti-extension' ? 1 : 3.5,
-      defaultRestSec: isWarmupRehab ? 15 : difficulty === 'Advanced' ? 90 : 60
-    };
-
-    registryMap.set(id, enriched);
-    registry.push(enriched);
   });
 }
 

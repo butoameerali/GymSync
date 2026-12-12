@@ -15,6 +15,7 @@ import {
   FileText
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const QUICK_REJECTION_REASONS = [
   'Incomplete or unclear facility photos',
@@ -25,6 +26,7 @@ const QUICK_REJECTION_REASONS = [
 ];
 
 const GymManagement = ({ pendingGyms, onRefresh }) => {
+  const rejectionReasons = useMasterOptions('adminRejectionReasons', QUICK_REJECTION_REASONS);
   const [viewingGym, setViewingGym] = useState(null);
   const [rejectingGym, setRejectingGym] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
@@ -352,7 +354,7 @@ const GymManagement = ({ pendingGyms, onRefresh }) => {
                 Quick Reasons:
               </span>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {QUICK_REJECTION_REASONS.map((chip, idx) => (
+                {rejectionReasons.map((chip, idx) => (
                   <button
                     key={idx}
                     type="button"

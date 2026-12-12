@@ -16,6 +16,7 @@ import {
   FileText
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const VIOLATION_PRESETS = [
   'Harassment, bullying, or hate speech',
@@ -26,6 +27,7 @@ const VIOLATION_PRESETS = [
 ];
 
 const ModerationManagement = ({ reportedPosts, onRefresh }) => {
+  const violationPresets = useMasterOptions('adminModerationPresets', VIOLATION_PRESETS);
   const [activeModerationTab, setActiveModerationTab] = useState('reports'); // 'reports' | 'appeals'
   const [selectedPost, setSelectedPost] = useState(null);
   
@@ -559,7 +561,7 @@ const ModerationManagement = ({ reportedPosts, onRefresh }) => {
                   Select Guideline Violation Preset:
                 </span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {VIOLATION_PRESETS.map((preset, idx) => (
+                  {violationPresets.map((preset, idx) => (
                     <button
                       key={idx}
                       type="button"

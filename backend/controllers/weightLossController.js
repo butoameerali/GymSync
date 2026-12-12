@@ -7,7 +7,7 @@ import WeightLossEnrollment from '../models/WeightLossEnrollment.js';
 import { checkWeightLossEligibility, calculateAge, MEDICAL_WARNING_TEXT, MEDICAL_WARNING_VERSION } from '../services/weightLoss/weightLossEligibility.js';
 import { evaluateWeightLossPlan } from '../services/weightLoss/weightLossCalculator.js';
 import { generateWeightLossProjection, calculateConfidenceLabel } from '../services/weightLoss/weightLossProjection.js';
-import { getMatchingWeightLossTemplate, seedWeightLossTemplatesIfMissing, expandTemplateWeeks } from '../services/weightLoss/weightLossTemplates.js';
+import { getMatchingWeightLossTemplate, expandTemplateWeeks } from '../services/weightLoss/weightLossTemplates.js';
 
 // @desc    Pre-flight eligibility check
 // @route   GET /api/weight-loss/eligibility
@@ -141,27 +141,41 @@ export const enrollController = async (req, res) => {
       });
     }
 
-    // 2. Ensure human-authored templates exist in DB
-    await seedWeightLossTemplatesIfMissing();
-
     const bio = user.bioData || {};
     let templateDoc = null;
     const progId = selectedProgramId || programId;
 
     if (progId) {
-      templateDoc = await PreMadePlan.findById(progId);
+      templateDoc = await PreMadePlan.findOne({
+        _id: progId,
+        type: 'Workout',
+        status: 'published',
+        $or: [{ goal: /weight loss/i }, { category: /weight loss/i }],
+      });
     }
 
     if (!templateDoc && preferredTemplateKey) {
-      templateDoc = await PreMadePlan.findOne({ key: preferredTemplateKey });
+      templateDoc = await PreMadePlan.findOne({
+        key: preferredTemplateKey,
+        type: 'Workout',
+        status: 'published',
+        $or: [{ goal: /weight loss/i }, { category: /weight loss/i }],
+      });
     }
 
     if (!templateDoc) {
-      const selectedTemplate = getMatchingWeightLossTemplate({ equipmentAccess: bio.equipmentAccess, trainingDaysPerWeek: bio.trainingDaysPerWeek });
-      templateDoc = await PreMadePlan.findOne({ title: selectedTemplate.title });
-      if (!templateDoc) {
-        templateDoc = await PreMadePlan.create({ ...selectedTemplate, version: 1 });
-      }
+      templateDoc = await getMatchingWeightLossTemplate({
+        equipmentAccess: bio.equipmentAccess,
+        trainingDaysPerWeek: bio.trainingDaysPerWeek,
+        level: bio.fitnessLevel || 'Starter',
+      });
+    }
+
+    if (!templateDoc) {
+      return res.status(503).json({
+        error: 'No published weight loss program is available for your equipment and level yet.',
+        code: 'WEIGHT_LOSS_PROGRAM_UNAVAILABLE',
+      });
     }
 
     // Check if user is already actively enrolled in this program

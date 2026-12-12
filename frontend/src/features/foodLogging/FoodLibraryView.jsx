@@ -22,6 +22,7 @@ import {
   Check
 } from 'lucide-react';
 import foodLogService from './foodLogService';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const PAGE_SIZE = 9; // 9 items per page (Google-style fast pagination)
 
@@ -54,6 +55,10 @@ const CATEGORY_OPTIONS = [
 ];
 
 export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
+  const mealSlotOptions = useMasterOptions('mealSlotOptions', MEAL_SLOT_OPTIONS);
+  const healthGoalOptions = useMasterOptions('healthGoalOptions', HEALTH_GOAL_OPTIONS);
+  const foodCategories = useMasterOptions('foodCategories', CATEGORY_OPTIONS.filter((category) => category.id !== 'all'));
+  const categoryOptions = [{ id: 'all', label: 'All Categories' }, ...foodCategories];
   // Search, Filters & View Mode
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMealSlot, setSelectedMealSlot] = useState('all');
@@ -85,13 +90,10 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
         filters.mealSlot = mealSlot;
       }
       if (healthGoal && healthGoal !== 'all') {
-        if (healthGoal === 'gym') {
-          filters.minProtein = 18;
-        } else if (healthGoal === 'low_calorie') {
-          filters.maxCalories = 220;
-        } else {
-          filters.tag = healthGoal;
-        }
+        const selectedGoal = healthGoalOptions.find((goal) => goal.id === healthGoal);
+        if (selectedGoal?.minProtein) filters.minProtein = selectedGoal.minProtein;
+        else if (selectedGoal?.maxCalories) filters.maxCalories = selectedGoal.maxCalories;
+        else if (selectedGoal?.tag) filters.tag = selectedGoal.tag;
       }
 
       const res = await foodLogService.searchFoods(query, category, 150, filters);
@@ -104,7 +106,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [healthGoalOptions]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -670,7 +672,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                 alignItems: 'center',
                 gap: '5px'
               }}>
-                {MEAL_SLOT_OPTIONS.find(m => m.id === selectedMealSlot)?.label}
+                {mealSlotOptions.find(m => m.id === selectedMealSlot)?.label}
                 <X size={13} style={{ cursor: 'pointer' }} onClick={() => setSelectedMealSlot('all')} />
               </span>
             )}
@@ -687,7 +689,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                 alignItems: 'center',
                 gap: '5px'
               }}>
-                {HEALTH_GOAL_OPTIONS.find(h => h.id === selectedHealthGoal)?.label}
+                {healthGoalOptions.find(h => h.id === selectedHealthGoal)?.label}
                 <X size={13} style={{ cursor: 'pointer' }} onClick={() => setSelectedHealthGoal('all')} />
               </span>
             )}
@@ -704,7 +706,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                 alignItems: 'center',
                 gap: '5px'
               }}>
-                {CATEGORY_OPTIONS.find(c => c.id === selectedCategory)?.label}
+                {categoryOptions.find(c => c.id === selectedCategory)?.label}
                 <X size={13} style={{ cursor: 'pointer' }} onClick={() => setSelectedCategory('all')} />
               </span>
             )}
@@ -802,7 +804,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                 🕒 Meal Timing:
               </span>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(1, 1fr)', gap: '6px' }}>
-                {MEAL_SLOT_OPTIONS.map((slot) => {
+                {mealSlotOptions.map((slot) => {
                   const isSelected = selectedMealSlot === slot.id;
                   return (
                     <button
@@ -843,7 +845,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                 💪 Health &amp; Fitness Goal:
               </span>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(1, 1fr)', gap: '6px' }}>
-                {HEALTH_GOAL_OPTIONS.map((goal) => {
+                {healthGoalOptions.map((goal) => {
                   const isSelected = selectedHealthGoal === goal.id;
                   return (
                     <button
@@ -893,7 +895,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                   fontWeight: 600
                 }}
               >
-                {CATEGORY_OPTIONS.map((cat) => (
+                {categoryOptions.map((cat) => (
                   <option key={cat.id} value={cat.id} style={{ background: '#1e293b', color: '#fff' }}>
                     {cat.label}
                   </option>

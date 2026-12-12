@@ -34,153 +34,11 @@ const parseSafeSets = (val, fallback = 3) => {
   return fallback;
 };
 
-const COMMON_ALTERNATIVES = {
-  calves: [
-    { name: 'Standing Bodyweight Calf Raise', equipmentRequired: 'Bodyweight', targetMuscle: 'Calves', instructions: 'Rise onto the balls of both feet, hold for 1s, and lower slowly.' },
-    { name: 'One Leg Floor Calf Raise', equipmentRequired: 'Bodyweight', targetMuscle: 'Calves', instructions: 'Balance on one leg and lift onto your toes to target the calf.' },
-    { name: 'Standing Calves Calf Stretch', equipmentRequired: 'Bodyweight', targetMuscle: 'Calves', instructions: 'Extend one leg back with heel down to stretch and mobilize calves.' }
-  ],
-  chest: [
-    { name: 'Push-ups', equipmentRequired: 'Bodyweight', targetMuscle: 'Chest', instructions: 'Keep body in straight plank, lower chest to floor, and press up.' },
-    { name: 'Incline Push-ups (Hands Elevated)', equipmentRequired: 'Bodyweight', targetMuscle: 'Chest', instructions: 'Place hands on bench or sturdy table to adjust chest resistance.' },
-    { name: 'Dumbbell Floor Press', equipmentRequired: 'Dumbbells', targetMuscle: 'Chest', instructions: 'Lie flat on floor and press dumbbells upward with elbows controlled.' }
-  ],
-  quads: [
-    { name: 'Bodyweight Squats', equipmentRequired: 'Bodyweight', targetMuscle: 'Quads', instructions: 'Feet shoulder-width apart, sit hips down and back to 90 degrees.' },
-    { name: 'Walking Lunges', equipmentRequired: 'Bodyweight', targetMuscle: 'Quads', instructions: 'Step forward and bend knees to 90 degrees, alternating legs.' },
-    { name: 'Wall Sit Hold', equipmentRequired: 'Bodyweight', targetMuscle: 'Quads', instructions: 'Back flat against wall with knees at 90 degrees, holding position.' }
-  ],
-  back: [
-    { name: 'Doorframe Bodyweight Row', equipmentRequired: 'Bodyweight', targetMuscle: 'Back', instructions: 'Hold sturdy doorframe, lean back, and pull chest toward the frame.' },
-    { name: 'Superman Hold', equipmentRequired: 'Bodyweight', targetMuscle: 'Back', instructions: 'Lie prone and lift arms and legs simultaneously to engage posterior chain.' },
-    { name: 'Dumbbell Bent Over Row', equipmentRequired: 'Dumbbells', targetMuscle: 'Back', instructions: 'Hinge at hips with flat back, pull dumbbells toward hip crease.' }
-  ],
-  shoulders: [
-    { name: 'Pike Push-ups', equipmentRequired: 'Bodyweight', targetMuscle: 'Shoulders', instructions: 'Hips high in pike position, lower head toward hands to press.' },
-    { name: 'Lateral Arm Raises (Water Bottles / DBs)', equipmentRequired: 'Dumbbells', targetMuscle: 'Shoulders', instructions: 'Raise arms out to sides until parallel with floor.' },
-    { name: 'Arm Circles & Overhead Reach', equipmentRequired: 'Bodyweight', targetMuscle: 'Shoulders', instructions: 'Controlled rotations to mobilize rotator cuffs and deltoids.' }
-  ],
-  core: [
-    { name: 'Plank Hold', equipmentRequired: 'Bodyweight', targetMuscle: 'Core', instructions: 'Forearms and toes on ground, glutes squeezed and spine neutral.' },
-    { name: 'Bicycle Crunches', equipmentRequired: 'Bodyweight', targetMuscle: 'Core', instructions: 'Alternate bringing opposite elbow to knee with shoulder blades off floor.' },
-    { name: 'Mountain Climbers', equipmentRequired: 'Bodyweight', targetMuscle: 'Core', instructions: 'In push-up plank position, drive knees rhythmically toward chest.' }
-  ],
-  arms: [
-    { name: 'Chair / Bench Tricep Dips', equipmentRequired: 'Bodyweight', targetMuscle: 'Triceps', instructions: 'Hands on sturdy chair edge, lower hips down and press through palms.' },
-    { name: 'Diamond Push-ups', equipmentRequired: 'Bodyweight', targetMuscle: 'Triceps', instructions: 'Hands together in diamond shape under chest, press up.' },
-    { name: 'Towel / Resistance Bicep Curls', equipmentRequired: 'Bodyweight', targetMuscle: 'Biceps', instructions: 'Use towel loop under foot for isometric tension curl.' }
-  ]
-};
-
-export const GUARANTEED_MUSCLE_MEDIA = {
-  walk: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3666-rjiM4L3.gif',
-  cardio: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3666-rjiM4L3.gif',
-  run: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0685-oLrKqDH.gif',
-  calf: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/1398-qOKcgVP.gif',
-  calves: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/1398-qOKcgVP.gif',
-  chest: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0975-ufaxB52.gif',
-  push: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0975-ufaxB52.gif',
-  quad: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3119-75Bgtjy.gif',
-  leg: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3119-75Bgtjy.gif',
-  squat: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3119-75Bgtjy.gif',
-  glute: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3561-GibBPPg.gif',
-  back: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0200-dU605di.gif',
-  pull: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0200-dU605di.gif',
-  lat: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/2330-LEprlgG.gif',
-  shoulder: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0405-z3qT6n6.gif',
-  arm: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0285-L39XkXv.gif',
-  bicep: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0285-L39XkXv.gif',
-  tricep: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0129-RrLske5.gif',
-  core: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0464-CosupLu.gif',
-  ab: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0276-iny3m5y.gif',
-  default: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3666-rjiM4L3.gif'
-};
-
-export const DEFAULT_FALLBACK_EXERCISES = [
-  {
-    name: 'Brisk Walking',
-    sets: 1,
-    reps: '20 mins',
-    targetMuscle: 'Cardiovascular System',
-    instructions: 'Walk with an upright, purposeful posture, swinging arms gently at a steady brisk pace.',
-    gifUrl: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3666-rjiM4L3.gif',
-    mediaUrl: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3666-rjiM4L3.gif'
-  },
-  {
-    name: 'Bodyweight Squats',
-    sets: 3,
-    reps: 12,
-    targetMuscle: 'Quads & Glutes',
-    instructions: 'Hinge hips back and bend knees down to parallel, keeping chest upright.',
-    gifUrl: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3119-75Bgtjy.gif',
-    mediaUrl: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/3119-75Bgtjy.gif'
-  },
-  {
-    name: 'Push-ups',
-    sets: 3,
-    reps: 10,
-    targetMuscle: 'Chest & Arms',
-    instructions: 'Lower chest towards floor keeping elbows at 45 degrees, press firmly back up.',
-    gifUrl: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0975-ufaxB52.gif',
-    mediaUrl: 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0975-ufaxB52.gif'
-  }
-];
-
 export const getGuaranteedMedia = (ex) => {
-  if (!ex) return GUARANTEED_MUSCLE_MEDIA.default;
+  if (!ex) return '';
   const direct = ex.gifUrl || ex.mediaUrl || ex.videoUrl;
-  if (direct && typeof direct === 'string' && direct.trim() !== '') {
-    return direct.includes('0043-s6bYM8w') ? direct.replace('0043-s6bYM8w', '0043-qXTaZnJ') : direct;
-  }
-  const text = `${ex.name || ''} ${ex.exerciseName || ''} ${ex.title || ''} ${ex.targetMuscle || ''} ${ex.category || ''} ${ex.instructions || ''}`.toLowerCase();
-  
-  // High-precision movement matches
-  if (text.includes('walk') || text.includes('stroll') || text.includes('treadmill')) {
-    return GUARANTEED_MUSCLE_MEDIA.walk;
-  }
-  if (text.includes('run') || text.includes('jog')) {
-    return GUARANTEED_MUSCLE_MEDIA.run;
-  }
-  if (text.includes('calf') || text.includes('calves')) {
-    return GUARANTEED_MUSCLE_MEDIA.calf;
-  }
-  if (text.includes('knee hug') || text.includes('hug keen') || text.includes('knee to chest')) {
-    return 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/1418-znP9SIh.gif';
-  }
-  if (text.includes('step-up') || text.includes('step up')) {
-    return 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/0431-aXtJhlg.gif';
-  }
-  if (text.includes('squat')) {
-    return GUARANTEED_MUSCLE_MEDIA.squat;
-  }
-  if (text.includes('push-up') || text.includes('pushup') || text.includes('chest') || text.includes('press')) {
-    return GUARANTEED_MUSCLE_MEDIA.chest;
-  }
-  if (text.includes('deadlift') || text.includes('hamstring')) {
-    return 'https://raw.githubusercontent.com/hasaneyldrm/exercises-dataset/main/videos/1459-rR0LJzx.gif';
-  }
-  if (text.includes('bridge') || text.includes('glute')) {
-    return GUARANTEED_MUSCLE_MEDIA.glute;
-  }
-  if (text.includes('row') || text.includes('back') || text.includes('pull') || text.includes('lat')) {
-    return GUARANTEED_MUSCLE_MEDIA.back;
-  }
-  if (text.includes('shoulder') || text.includes('overhead') || text.includes('delt')) {
-    return GUARANTEED_MUSCLE_MEDIA.shoulder;
-  }
-  if (text.includes('arm') || text.includes('bicep') || text.includes('tricep') || text.includes('curl')) {
-    return GUARANTEED_MUSCLE_MEDIA.arm;
-  }
-  if (text.includes('plank') || text.includes('core') || text.includes('ab') || text.includes('crunch')) {
-    return GUARANTEED_MUSCLE_MEDIA.core;
-  }
-
-  for (const [key, url] of Object.entries(GUARANTEED_MUSCLE_MEDIA)) {
-    if (key !== 'default' && text.includes(key)) {
-      return url;
-    }
-  }
-  return GUARANTEED_MUSCLE_MEDIA.default;
+  if (typeof direct !== 'string' || !direct.trim()) return '';
+  return direct.includes('0043-s6bYM8w') ? direct.replace('0043-s6bYM8w', '0043-qXTaZnJ') : direct;
 };
 
 export const MissionRunner = ({ 
@@ -252,21 +110,17 @@ export const MissionRunner = ({
 
   // Mutable workout exercises state (supports real-time equipment swap)
   const [workoutExercises, setWorkoutExercises] = useState(() => (
-    Array.isArray(exercises) && exercises.length > 0 
-      ? exercises 
-      : DEFAULT_FALLBACK_EXERCISES
+    Array.isArray(exercises) ? exercises : []
   ));
 
   useEffect(() => {
-    if (Array.isArray(exercises) && exercises.length > 0) {
-      setWorkoutExercises(exercises);
-    }
+    setWorkoutExercises(Array.isArray(exercises) ? exercises : []);
   }, [exercises]);
 
-  const currentEx = workoutExercises[currentExIndex] || workoutExercises[0];
+  const currentEx = workoutExercises[currentExIndex] || workoutExercises[0] || null;
   const totalExercises = workoutExercises.length;
-  const totalSetsForCurrent = parseSafeSets(currentEx.sets || currentEx.defaultSets, 3);
-  const targetRepsForCurrent = parseSafeReps(currentEx.reps || currentEx.defaultReps, 10);
+  const totalSetsForCurrent = parseSafeSets(currentEx?.sets || currentEx?.defaultSets, 3);
+  const targetRepsForCurrent = parseSafeReps(currentEx?.reps || currentEx?.defaultReps, 10);
 
   // Alternative equipment swap state
   const [showSwapModal, setShowSwapModal] = useState(false);
@@ -274,23 +128,14 @@ export const MissionRunner = ({
   const [loadingAlternatives, setLoadingAlternatives] = useState(false);
 
   const handleOpenSwapModal = async () => {
+    if (!currentEx) return;
     setShowSwapModal(true);
     setLoadingAlternatives(true);
 
     const targetMuscle = String(currentEx.targetMuscle || currentEx.category || currentEx.name || 'Full Body').toLowerCase();
-    
-    // 1. Pick instant high-quality fallback alternatives
-    let defaultList = COMMON_ALTERNATIVES.calves;
-    if (targetMuscle.includes('chest') || targetMuscle.includes('push')) defaultList = COMMON_ALTERNATIVES.chest;
-    else if (targetMuscle.includes('quad') || targetMuscle.includes('leg') || targetMuscle.includes('squat')) defaultList = COMMON_ALTERNATIVES.quads;
-    else if (targetMuscle.includes('back') || targetMuscle.includes('pull') || targetMuscle.includes('lat')) defaultList = COMMON_ALTERNATIVES.back;
-    else if (targetMuscle.includes('shoulder') || targetMuscle.includes('delt')) defaultList = COMMON_ALTERNATIVES.shoulders;
-    else if (targetMuscle.includes('core') || targetMuscle.includes('ab')) defaultList = COMMON_ALTERNATIVES.core;
-    else if (targetMuscle.includes('arm') || targetMuscle.includes('bicep') || targetMuscle.includes('tricep')) defaultList = COMMON_ALTERNATIVES.arms;
+    setAvailableAlternatives([]);
 
-    setAvailableAlternatives(defaultList);
-
-    // 2. Query exercise database for additional equipment-free options
+    // Alternatives come from the exercise library; there are no sample exercises in the player.
     try {
       const searchKey = targetMuscle.replace(/[^a-z]/g, ' ').trim().split(/\s+/)[0] || '';
       const res = await fetch(`/api/exercises?search=${encodeURIComponent(searchKey)}&limit=10`);
@@ -309,7 +154,7 @@ export const MissionRunner = ({
               mediaUrl: e.mediaUrl || e.gifUrl || ''
             }));
           if (apiFiltered.length > 0) {
-            setAvailableAlternatives([...defaultList.slice(0, 2), ...apiFiltered.slice(0, 4)]);
+            setAvailableAlternatives(apiFiltered.slice(0, 6));
           }
         }
       }
@@ -366,6 +211,7 @@ export const MissionRunner = ({
 
   // Sync target reps when exercise changes
   useEffect(() => {
+    if (!currentEx) return;
     setRepsDone(parseSafeReps(targetRepsForCurrent, 10));
     // If exercise doesn't have AI support, default directly to manual game mode
     if (!isCurrentExAiSupported) {
@@ -377,10 +223,14 @@ export const MissionRunner = ({
 
   // Dynamic media resolution for exercises where gifUrl/mediaUrl is not embedded directly in the routine
   const [resolvedMedia, setResolvedMedia] = useState(
-    () => currentEx.gifUrl || currentEx.mediaUrl || currentEx.videoUrl || getGuaranteedMedia(currentEx)
+    () => currentEx?.gifUrl || currentEx?.mediaUrl || currentEx?.videoUrl || getGuaranteedMedia(currentEx)
   );
 
   useEffect(() => {
+    if (!currentEx) {
+      setResolvedMedia('');
+      return;
+    }
     const directMedia = currentEx.gifUrl || currentEx.mediaUrl || currentEx.videoUrl;
     if (directMedia) {
       setResolvedMedia(directMedia);
@@ -459,7 +309,7 @@ export const MissionRunner = ({
       });
 
     return () => { isMounted = false; };
-  }, [currentEx.name, currentEx.exerciseName, currentEx.title, currentEx.gifUrl, currentEx.mediaUrl, currentEx.videoUrl]);
+  }, [currentEx?.name, currentEx?.exerciseName, currentEx?.title, currentEx?.gifUrl, currentEx?.mediaUrl, currentEx?.videoUrl]);
 
   // Workout Duration Timer
   useEffect(() => {
@@ -587,6 +437,20 @@ export const MissionRunner = ({
       });
     }
   };
+
+  if (!currentEx) {
+    return renderOverlay(
+      <div className="mission-runner-overlay">
+        <div className="mission-runner-content" style={{ textAlign: 'center' }}>
+          <button className="mission-close-btn" onClick={onCancel} title="Exit Workout"><X size={20} /></button>
+          <Dumbbell size={42} style={{ opacity: 0.55, marginBottom: 12 }} />
+          <h2 className="mission-title">No exercises in this workout</h2>
+          <p>This session will be available after an exercise plan is added.</p>
+          <button className="btn btn-primary" onClick={onCancel}>Back</button>
+        </div>
+      </div>
+    );
+  }
 
   // ── 1. BRIEF PHASE (Mission Overview) ──────────────────────────────────
   if (phase === 'brief') {

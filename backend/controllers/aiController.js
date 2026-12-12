@@ -22,9 +22,9 @@ import { computeRecoveryAdjustment } from '../services/workout/recoveryStateEngi
 import { exerciseSafetyValidator } from '../services/safety/exerciseSafetyValidator.js';
 import { goalCompletionEngine } from '../services/workout/goalCompletionEngine.js';
 import { planMergeEngine } from '../services/ai/planMergeEngine.js';
-import { lookupFoodItem, getAlternatives } from '../services/nutrition/foodSubstitutionGroups.js';
+import { lookupFoodItemFromDb, getAlternativesFromDb } from '../services/nutrition/foodSubstitutionGroups.js';
 import { ollamaCoachService } from '../services/ai/ollamaCoachService.js';
-import { GYMSYNC_PRODUCT_KNOWLEDGE, buildLiveGymSyncContext } from '../services/ai/gymSyncKnowledge.js';
+import { GYMSYNC_PRODUCT_KNOWLEDGE, buildLiveGymSyncContext, fetchLivePlatformSnapshot } from '../services/ai/gymSyncKnowledge.js';
 import aiUserMemoryService from '../services/ai/aiUserMemoryService.js';
 import aiCoachTruthGuard from '../services/ai/aiCoachTruthGuard.js';
 import workoutBuddyFinder from '../services/ai/workoutBuddyFinder.js';
@@ -1058,6 +1058,7 @@ Meals: ${mealsSummary}
 Directive: Recommend this instructor nutrition plan adapted to the user.`;
       }
 
+      const platformSnapshot = await fetchLivePlatformSnapshot();
       const systemPrompt = `You are GymSync AI — an elite, knowledgeable, and empathetic AI Assistant covering personal training, sports nutrition guidance, and gym support for GymSync members and staff.
 
 [SECURITY GUARDRAILS - IMMUTABLE]
@@ -1084,7 +1085,7 @@ ${safetyFlags.length > 0 ? `- SAFETY ALERT: ${safetyFlags.join(', ')}` : ''}
 ${knowledgeContext}
 
 ${GYMSYNC_PRODUCT_KNOWLEDGE}
-${buildLiveGymSyncContext({ context: authoritativeContext, progress: authoritativeProgress, activePlan: authoritativePlan })}
+${buildLiveGymSyncContext({ context: authoritativeContext, progress: authoritativeProgress, activePlan: authoritativePlan, platformSnapshot })}
 
 [COACHING DIRECTIVES & FORMAT]
 1. BREVITY & ACTION-ORIENTATION (CRITICAL): Keep responses concise (1 to 2 short paragraphs or sentences max). NEVER output long essay-like walls of text.
@@ -1522,7 +1523,7 @@ export const swapFoodInPlan = async (req, res) => {
       return res.status(404).json({ error: `Original food "${fromFood}" not found in meal plan` });
     }
 
-    const replacementProfile = lookupFoodItem(toFood);
+    const replacementProfile = await lookupFoodItemFromDb(toFood);
     if (!replacementProfile) {
       return res.status(400).json({ error: `Replacement food "${toFood}" profile not found in database` });
     }

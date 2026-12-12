@@ -2,10 +2,11 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Dumbbell, Plus, Copy, Share2, UserPlus, Trash2, Edit3, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { getAuthHeaders } from '../../utils/roleUtils';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
-const GOALS = ['Muscle Building', 'Weight Loss', 'Strength', 'Endurance', 'General Fitness'];
-const DIFFICULTIES = ['Beginner', 'Intermediate', 'Advanced'];
-const EQUIPMENT_TRACKS = ['Gym (Equipment Required)', 'Home (No Equipment)'];
+const DEFAULT_GOALS = ['Muscle Building', 'Weight Loss', 'Strength', 'Endurance', 'General Fitness'];
+const DEFAULT_DIFFICULTIES = ['Beginner', 'Intermediate', 'Advanced'];
+const DEFAULT_EQUIPMENT_TRACKS = ['Gym (Equipment Required)', 'Home (No Equipment)'];
 
 const EMPTY_FORM = {
   title: '',
@@ -47,6 +48,9 @@ const serializeWeeksToLines = (weeks = []) => {
 };
 
 const GymProgramLibraryPanel = ({ gymId, gymName, members = [], roleLabel = 'Coach', onAssigned }) => {
+  const goals = useMasterOptions('fitnessGoals', DEFAULT_GOALS);
+  const difficulties = useMasterOptions('difficulties', DEFAULT_DIFFICULTIES);
+  const equipmentTracks = useMasterOptions('equipmentTracks', DEFAULT_EQUIPMENT_TRACKS);
   const [plans, setPlans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -262,21 +266,21 @@ const GymProgramLibraryPanel = ({ gymId, gymName, members = [], roleLabel = 'Coa
               value={form.goal}
               onChange={(e) => setForm({ ...form, goal: e.target.value })}
             >
-              {GOALS.map(g => <option key={g} value={g}>{g}</option>)}
+              {goals.map(g => <option key={g} value={g}>{g}</option>)}
             </select>
             <select
               className="search-input"
               value={form.difficulty}
               onChange={(e) => setForm({ ...form, difficulty: e.target.value })}
             >
-              {DIFFICULTIES.map(d => <option key={d} value={d}>{d}</option>)}
+              {difficulties.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
             <select
               className="search-input"
               value={form.equipmentTrack}
               onChange={(e) => setForm({ ...form, equipmentTrack: e.target.value })}
             >
-              {EQUIPMENT_TRACKS.map(eq => <option key={eq} value={eq}>{eq}</option>)}
+              {equipmentTracks.map(eq => <option key={eq} value={eq}>{eq}</option>)}
             </select>
           </div>
 

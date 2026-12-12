@@ -28,8 +28,9 @@ import {
 import { can } from '../../config/permissions';
 import { getAuthHeaders } from '../../utils/roleUtils';
 import CardDesignSettings from './CardDesignSettings';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
-const FITNESS_GOALS = [
+const DEFAULT_FITNESS_GOALS = [
   'Muscle Hypertrophy & Strength',
   'Weight Loss & Fat Burn',
   'Athletic Performance & Speed',
@@ -77,6 +78,7 @@ const ProfileSettingsPanel = ({
     showPrograms: userData?.privacySettings?.showPrograms ?? true
   });
   const [savingPrivacyKey, setSavingPrivacyKey] = useState('');
+  const fitnessGoals = useMasterOptions('fitnessGoals', DEFAULT_FITNESS_GOALS);
 
   useEffect(() => {
     if (userData?.privacySettings) {
@@ -719,7 +721,7 @@ const ProfileSettingsPanel = ({
                         className="settings-input"
                       >
                         <option value="">-- Select Goal --</option>
-                        {FITNESS_GOALS.map((g) => (
+                        {fitnessGoals.map((g) => (
                           <option key={g} value={g}>{g}</option>
                         ))}
                       </select>

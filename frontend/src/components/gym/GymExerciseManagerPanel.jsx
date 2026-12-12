@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Dumbbell, Plus, Search, Edit3, Trash2, RefreshCw } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { getAuthHeaders } from '../../utils/roleUtils';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
-const MUSCLE_GROUPS = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio', 'Full Body'];
+const DEFAULT_MUSCLE_GROUPS = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio', 'Full Body'];
 
 const EMPTY_EX = {
   name: '',
@@ -15,6 +16,7 @@ const EMPTY_EX = {
 };
 
 const GymExerciseManagerPanel = ({ currentUserName }) => {
+  const muscleGroups = useMasterOptions('muscleGroups', DEFAULT_MUSCLE_GROUPS);
   const [exercises, setExercises] = useState([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -140,7 +142,7 @@ const GymExerciseManagerPanel = ({ currentUserName }) => {
               value={form.muscleGroup}
               onChange={(e) => setForm({ ...form, muscleGroup: e.target.value })}
             >
-              {MUSCLE_GROUPS.map(m => <option key={m} value={m}>{m}</option>)}
+              {muscleGroups.map(m => <option key={typeof m === 'string' ? m : m.id} value={typeof m === 'string' ? m : m.id}>{typeof m === 'string' ? m : m.label}</option>)}
             </select>
             <input
               type="text"

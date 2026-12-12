@@ -4,6 +4,7 @@ import {
   Check, Save, AlertCircle, ShieldAlert 
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 import './EditFacilityModal.css';
 
 const DEFAULT_AMENITIES = [
@@ -24,6 +25,7 @@ const DEFAULT_AMENITIES = [
 ];
 
 const EditFacilityModal = ({ isOpen, onClose, gym, onSaved, initialSection = 'info' }) => {
+  const amenities = useMasterOptions('gymAmenities', DEFAULT_AMENITIES);
   const [activeTab, setActiveTab] = useState(initialSection);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -432,7 +434,7 @@ const EditFacilityModal = ({ isOpen, onClose, gym, onSaved, initialSection = 'in
               <div className="edit-facility-section">
                 <label style={{ fontSize: '0.9rem', fontWeight: 600 }}>Select Included Facility Features &amp; Amenities</label>
                 <div className="amenities-chip-grid">
-                  {DEFAULT_AMENITIES.map((amenity, idx) => {
+                  {amenities.map((amenity, idx) => {
                     const isSelected = formData.facilities.includes(amenity);
                     return (
                       <button
@@ -447,7 +449,7 @@ const EditFacilityModal = ({ isOpen, onClose, gym, onSaved, initialSection = 'in
                     );
                   })}
                   {formData.facilities
-                    .filter(a => !DEFAULT_AMENITIES.includes(a))
+                    .filter(a => !amenities.includes(a))
                     .map((customA, cIdx) => (
                       <button
                         key={`custom-${cIdx}`}

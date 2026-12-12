@@ -23,12 +23,16 @@ import {
 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const CATEGORIES = ['All', 'Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio', 'Full Body', 'Other'];
 const DIFFICULTIES = ['All', 'Beginner', 'Intermediate', 'Advanced'];
 const EQUIPMENTS = ['All', 'Bodyweight', 'Dumbbells', 'Barbell', 'Cables', 'Machine', 'Kettlebell', 'Bands'];
 
 const ExerciseLibraryPage = () => {
+  const categories = ['All', ...useMasterOptions('muscleGroups', ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio', 'Full Body', 'Other'])];
+  const difficulties = ['All', ...useMasterOptions('difficulties', ['Beginner', 'Intermediate', 'Advanced'])];
+  const equipments = ['All', ...useMasterOptions('equipmentTypes', ['Bodyweight', 'Dumbbells', 'Barbell', 'Cables', 'Machine', 'Kettlebell', 'Bands'])];
   const { authHeaders } = useAdminAuth();
   const [exercises, setExercises] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -479,7 +483,7 @@ const ExerciseLibraryPage = () => {
                 cursor: 'pointer'
               }}
             >
-              {DIFFICULTIES.map(d => (
+              {difficulties.map(d => (
                 <option key={d} value={d}>Difficulty: {d}</option>
               ))}
             </select>
@@ -501,7 +505,7 @@ const ExerciseLibraryPage = () => {
                 cursor: 'pointer'
               }}
             >
-              {EQUIPMENTS.map(eq => (
+              {equipments.map(eq => (
                 <option key={eq} value={eq}>Equipment: {eq}</option>
               ))}
             </select>
@@ -535,7 +539,7 @@ const ExerciseLibraryPage = () => {
 
         {/* Category Pills */}
         <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
-          {CATEGORIES.map(cat => (
+          {categories.map(cat => (
             <button
               key={cat}
               onClick={() => handleCategorySelect(cat)}
@@ -915,7 +919,7 @@ const ExerciseLibraryPage = () => {
                   fontSize: '0.88rem'
                 }}
               >
-                {CATEGORIES.filter(c => c !== 'All').map(c => (
+                {categories.filter(c => c !== 'All').map(c => (
                   <option key={c} value={c}>{c}</option>
                 ))}
               </select>

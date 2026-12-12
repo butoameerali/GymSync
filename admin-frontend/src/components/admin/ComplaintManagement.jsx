@@ -15,6 +15,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const QUICK_RESOLUTIONS = [
   'Issue investigated and resolved. Necessary corrective actions taken.',
@@ -25,6 +26,7 @@ const QUICK_RESOLUTIONS = [
 ];
 
 const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, onRefresh }) => {
+  const quickResolutions = useMasterOptions('adminComplaintResolutions', QUICK_RESOLUTIONS);
   const [statusFilter, setStatusFilter] = useState('All');
   const [resolvingTicket, setResolvingTicket] = useState(null);
   const [newStatus, setNewStatus] = useState('Resolved');
@@ -373,7 +375,7 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
                   Quick Resolution Templates:
                 </span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {QUICK_RESOLUTIONS.map((res, idx) => (
+                  {quickResolutions.map((res, idx) => (
                     <button
                       key={idx}
                       type="button"

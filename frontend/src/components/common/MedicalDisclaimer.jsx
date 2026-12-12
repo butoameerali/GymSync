@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, ShieldAlert, Info } from 'lucide-react';
+import { fetchSiteContent } from '../../services/appConfigService';
 
 /**
  * Reusable Medical & Dietary Disclaimer Component
@@ -15,6 +16,19 @@ export const MANDATORY_BANNER_TEXT =
   'General fitness information — not medical advice. Consult your physician if you have a health condition.';
 
 const MedicalDisclaimer = ({ variant = 'footer', className = '', style = {}, force = false }) => {
+  const [disclaimer, setDisclaimer] = useState({ banner: MANDATORY_BANNER_TEXT, full: MANDATORY_DISCLAIMER_TEXT });
+
+  useEffect(() => {
+    let active = true;
+    fetchSiteContent('legal_disclaimer')
+      .then((doc) => {
+        if (!active || !doc) return;
+        const sections = (doc.sections || []).map((section) => section.body).filter(Boolean);
+        setDisclaimer({ banner: doc.intro || MANDATORY_BANNER_TEXT, full: sections.join(' ') || doc.intro || MANDATORY_DISCLAIMER_TEXT });
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   // Disclaimers are accepted once upon login via MedicalDisclaimerModal.
   // Suppress recurring inline disclaimer banners/footers on regular pages so they do not clutter feeds.
   const isLegalPage = typeof window !== 'undefined' && (
@@ -49,7 +63,7 @@ const MedicalDisclaimer = ({ variant = 'footer', className = '', style = {}, for
         }}
       >
         <AlertCircle size={15} style={{ color: '#f59e0b', flexShrink: 0 }} />
-        <span>{MANDATORY_BANNER_TEXT}</span>
+        <span>{disclaimer.banner}</span>
       </div>
     );
   }
@@ -76,7 +90,7 @@ const MedicalDisclaimer = ({ variant = 'footer', className = '', style = {}, for
       >
         <Info size={13} style={{ color: '#f59e0b', flexShrink: 0, marginTop: '2px' }} />
         <span>
-          <strong>Notice:</strong> {MANDATORY_DISCLAIMER_TEXT}
+          <strong>Notice:</strong> {disclaimer.full}
         </span>
       </div>
     );
@@ -109,7 +123,7 @@ const MedicalDisclaimer = ({ variant = 'footer', className = '', style = {}, for
         <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: '2px' }}>
           Medical & Dietary Disclaimer
         </strong>
-        <span>{MANDATORY_DISCLAIMER_TEXT}</span>
+        <span>{disclaimer.full}</span>
       </div>
     </aside>
   );

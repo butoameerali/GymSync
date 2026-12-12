@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { apiRequest } from '../services/api';
 
 export type CardColorId =
   | 'gold'
@@ -45,7 +46,7 @@ export interface CardColorTheme {
   isDark: boolean;
 }
 
-export const CARD_COLORS: CardColorTheme[] = [
+export let CARD_COLORS: CardColorTheme[] = [
   {
     id: 'gold',
     name: 'Gold',
@@ -212,6 +213,18 @@ export const DEFAULT_CARD_SETTINGS: CardSettings = {
   showMotto: true,
   showPhotoRankBadge: true,
 };
+
+export async function loadCardThemesFromServer(): Promise<CardColorTheme[]> {
+  try {
+    const remote = await apiRequest<CardColorTheme[]>('/app-config/card-themes');
+    if (Array.isArray(remote) && remote.length > 0) {
+      CARD_COLORS = remote;
+    }
+  } catch {
+    // keep cached/default themes if offline
+  }
+  return CARD_COLORS;
+}
 
 export function getCardColorTheme(colorId?: string): CardColorTheme {
   return CARD_COLORS.find((c) => c.id === colorId) || CARD_COLORS[0];

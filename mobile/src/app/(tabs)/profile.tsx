@@ -8,6 +8,7 @@ import {
   CardSettings,
   DEFAULT_CARD_SETTINGS,
   loadCardSettings,
+  loadCardThemesFromServer,
 } from '../../constants/cardThemes';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/use-theme';
@@ -56,6 +57,7 @@ export default function ProfileTabScreen() {
   const [cardSettings, setCardSettings] = useState<CardSettings>(DEFAULT_CARD_SETTINGS);
 
   const loadProfile = useCallback(async () => {
+    await loadCardThemesFromServer();
     const localCard = await loadCardSettings(userName, null);
     setCardSettings(localCard);
 

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { getNavigationForRole } from '../../config/navigation';
+import { getNavigationForRole, hydrateRoleNavigation } from '../../config/navigation';
 import * as Icons from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -16,10 +16,17 @@ const DashboardShell = ({
   children
 }) => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [navigationItems, setNavigationItems] = useState(() => getNavigationForRole(userRole));
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
   const { logout } = useAuth();
-  const navigationItems = getNavigationForRole(userRole);
+  useEffect(() => {
+    const refreshNavigation = () => setNavigationItems(getNavigationForRole(userRole));
+    window.addEventListener('gymsync-role-navigation-updated', refreshNavigation);
+    hydrateRoleNavigation().then(refreshNavigation);
+    refreshNavigation();
+    return () => window.removeEventListener('gymsync-role-navigation-updated', refreshNavigation);
+  }, [userRole]);
 
   const handleLogout = () => {
     if (logout) {

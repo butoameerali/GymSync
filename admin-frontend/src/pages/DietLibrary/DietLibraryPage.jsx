@@ -3,6 +3,7 @@ import { useAdminAuth } from '../../context/AdminAuthContext';
 import { Utensils, Plus, Search, Edit2, Trash2, Apple, Flame, Clock, RefreshCw, CheckCircle2, ChevronDown, Layers } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { toast } from 'react-toastify';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const DIETARY_TYPES = ['All', 'Balanced', 'High-Protein', 'Keto', 'Low Carb', 'Vegetarian', 'Vegan', 'Mediterranean'];
 const GOALS = ['All', 'Fat Loss', 'Muscle Gain', 'Weight Loss', 'Body Recomposition', 'General Fitness', 'Endurance'];
@@ -10,6 +11,9 @@ const GOALS = ['All', 'Fat Loss', 'Muscle Gain', 'Weight Loss', 'Body Recomposit
 const MEAL_TYPES = ['Breakfast', 'Morning Snack', 'Lunch', 'Afternoon Snack', 'Dinner', 'Post-Workout', 'Snack'];
 
 const DietLibraryPage = () => {
+  const dietGoals = ['All', ...useMasterOptions('dietGoals', ['Fat Loss', 'Muscle Gain', 'Weight Loss', 'Body Recomposition', 'General Fitness', 'Endurance'])];
+  const dietaryTypes = ['All', ...useMasterOptions('dietaryTypes', ['Balanced', 'High-Protein', 'Keto', 'Low Carb', 'Vegetarian', 'Vegan', 'Mediterranean'])];
+  const mealTypes = useMasterOptions('mealSlots', ['Breakfast', 'Morning Snack', 'Lunch', 'Afternoon Snack', 'Dinner', 'Post-Workout', 'Snack']);
   const { authHeaders, user, role } = useAdminAuth();
   const [diets, setDiets] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -411,7 +415,7 @@ const DietLibraryPage = () => {
                 fontSize: '0.88rem'
               }}
             >
-              {GOALS.map(g => (
+              {dietGoals.map(g => (
                 <option key={g} value={g}>Goal: {g}</option>
               ))}
             </select>
@@ -431,7 +435,7 @@ const DietLibraryPage = () => {
                 fontSize: '0.88rem'
               }}
             >
-              {DIETARY_TYPES.map(t => (
+              {dietaryTypes.map(t => (
                 <option key={t} value={t}>Type: {t}</option>
               ))}
             </select>
@@ -693,7 +697,7 @@ const DietLibraryPage = () => {
                   fontSize: '0.88rem'
                 }}
               >
-                {DIETARY_TYPES.filter(t => t !== 'All').map(t => (
+                {dietaryTypes.filter(t => t !== 'All').map(t => (
                   <option key={t} value={t}>{t}</option>
                 ))}
               </select>
@@ -788,7 +792,7 @@ const DietLibraryPage = () => {
                           fontWeight: 600
                         }}
                       >
-                        {MEAL_TYPES.map(mt => (
+                        {mealTypes.map(mt => (
                           <option key={mt} value={mt}>{mt}</option>
                         ))}
                       </select>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BookOpen, CheckCircle, Tag, Layers } from 'lucide-react';
 import Modal from '../common/Modal';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const ArticleBuilderModal = ({
   isOpen,
@@ -9,6 +10,7 @@ const ArticleBuilderModal = ({
   editingArticle = null,
   availableExercises = []
 }) => {
+  const categories = useMasterOptions('articleBuilderCategories', ['Training', 'Nutrition', 'Biomechanics', 'Recovery', 'Technique']);
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('Training');
   const [readTime, setReadTime] = useState('5 min');
@@ -94,11 +96,7 @@ const ArticleBuilderModal = ({
               Category
             </label>
             <select className="search-input" value={category} onChange={e => setCategory(e.target.value)}>
-              <option value="Training">Training</option>
-              <option value="Nutrition">Nutrition</option>
-              <option value="Biomechanics">Biomechanics</option>
-              <option value="Recovery">Recovery</option>
-              <option value="Technique">Technique</option>
+              {categories.map((item) => <option key={item} value={item}>{item}</option>)}
             </select>
           </div>
           <div>

@@ -1,7 +1,35 @@
-// Role-specific navigation item configurations for GymSync DashboardShell
+// Role-specific navigation item configurations for GymSync DashboardShell (hydrated from DB RoleConfig)
+import { fetchAppBootstrap } from '../services/appConfigService';
+
+let dynamicNavigationByRole = {};
+
+export async function hydrateRoleNavigation() {
+  try {
+    const boot = await fetchAppBootstrap();
+    if (boot?.roleConfigs) {
+      const mapped = {};
+      for (const [roleName, cfg] of Object.entries(boot.roleConfigs)) {
+        mapped[roleName.toLowerCase().replace(/_/g, '')] = cfg.navigation || [];
+      }
+      dynamicNavigationByRole = mapped;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('gymsync-role-navigation-updated'));
+      }
+    }
+  } catch {
+    // keep fallback
+  }
+}
+
+if (typeof window !== 'undefined') {
+  hydrateRoleNavigation().catch(() => {});
+}
 
 export const getNavigationForRole = (role) => {
   const normalized = (role || '').toLowerCase().replace(/_/g, '');
+  if (dynamicNavigationByRole[normalized]?.length) {
+    return dynamicNavigationByRole[normalized];
+  }
 
   switch (normalized) {
     case 'superadmin':

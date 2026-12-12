@@ -536,6 +536,9 @@ export const resetPassword = async (req, res) => {
 export const googleAuth = async (req, res) => {
   const { credential } = req.body;
   if (!credential) return res.status(400).json({ message: 'No Google credential provided.' });
+  if (!process.env.GOOGLE_CLIENT_ID) {
+    return res.status(500).json({ message: 'Google OAuth is not configured on the server.' });
+  }
 
   try {
     const ticket = await getGoogleClient().verifyIdToken({
@@ -543,15 +546,35 @@ export const googleAuth = async (req, res) => {
       audience: process.env.GOOGLE_CLIENT_ID
     });
     const payload = ticket.getPayload();
-    const { email, name, picture, email_verified, sub: googleId } = payload;
+    const rawEmail = payload?.email || '';
+    const email = rawEmail.trim().toLowerCase();
+    const { name, picture, email_verified } = payload || {};
+
+    if (!email) {
+      return res.status(400).json({ message: 'Google account did not provide an email address.' });
+    }
 
     if (email_verified === false) {
       return res.status(403).json({ message: 'Google account email is not verified by Google.' });
     }
 
-    // --- Existing user: log them in directly ---
-    const existing = await User.findOne({ email });
+    // --- Existing user: log them in directly (case-insensitive email lookup) ---
+    const existing = await User.findOne({ email: { $regex: new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } });
     if (existing) {
+      if (existing.isDeleted) {
+        return res.status(403).json({ message: 'This account is scheduled for deletion. Please restore it with your password or contact support.' });
+      }
+      if (existing.isBanned) {
+        if (!existing.bannedUntil || new Date(existing.bannedUntil).getTime() > Date.now()) {
+          return res.status(403).json({
+            message: `Account is suspended${existing.bannedUntil ? ' until ' + new Date(existing.bannedUntil).toLocaleDateString() : ''}.${existing.banReason ? ' Reason: ' + existing.banReason : ''}`
+          });
+        }
+        existing.isBanned = false;
+        existing.bannedUntil = null;
+        existing.banReason = '';
+      }
+
       // Sync profile picture and mark Google-authenticated email as verified
       let dirty = false;
       if (picture && existing.profilePic !== picture) {
@@ -590,9 +613,13 @@ export const googleAuth = async (req, res) => {
     });
   } catch (error) {
     console.error('Google auth error:', error.message);
-    // Return 401 only for actual token verification failures
-    if (error.message?.includes('Token used too') || error.message?.includes('Invalid token')) {
-      return res.status(401).json({ message: 'Google session expired. Please sign in again.' });
+    if (
+      error.message?.includes('Token used too') ||
+      error.message?.includes('Invalid token') ||
+      error.message?.includes('Wrong recipient') ||
+      error.message?.includes('Wrong number of segments')
+    ) {
+      return res.status(401).json({ message: 'Google token verification failed. Please sign in again.' });
     }
     res.status(500).json({ message: 'Server error during Google sign-in. Please try again.' });
   }
@@ -602,15 +629,17 @@ export const googleAuth = async (req, res) => {
 // @route   POST /api/auth/google/register
 // @access  Public
 export const googleRegister = async (req, res) => {
-  const { email, displayName, role, picture } = req.body;
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const displayName = String(req.body?.displayName || '').trim();
+  const { role, picture } = req.body;
 
   if (!email || !displayName || !role) {
     return res.status(400).json({ message: 'Email, display name, and role are required.' });
   }
 
   try {
-    // Double-check email isn't registered (race condition guard)
-    const emailExists = await User.findOne({ email });
+    // Double-check email isn't registered (race condition guard, case-insensitive)
+    const emailExists = await User.findOne({ email: { $regex: new RegExp(`^${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') } });
     if (emailExists) {
       return res.status(400).json({ message: 'An account with this email already exists. Please log in instead.' });
     }
@@ -646,8 +675,14 @@ export const googleRegister = async (req, res) => {
     });
   } catch (error) {
     if (error.code === 11000) {
-      const field = Object.keys(error.keyPattern)[0];
-      return res.status(400).json({ message: field === 'email' ? 'An account with this email already exists. Please log in instead.' : 'Unable to create this account.' });
+      const field = Object.keys(error.keyPattern || {})[0];
+      if (field === 'email') {
+        return res.status(400).json({ message: 'An account with this email already exists. Please log in instead.' });
+      }
+      if (field === 'name') {
+        return res.status(400).json({ message: 'This display name is already taken. Please choose a different name.' });
+      }
+      return res.status(400).json({ message: 'Unable to create this account.' });
     }
     console.error('Google registration error:', error);
     res.status(500).json({ message: 'An internal error occurred during Google registration.' });

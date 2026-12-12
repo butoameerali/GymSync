@@ -5,14 +5,6 @@ import Payment from '../models/Payment.js';
 import { logAuditTrail } from '../middleware/securityMiddleware.js';
 import { isValidObjectId } from '../utils/validation.js';
 
-const MOCK_STORE_ITEMS = [
-  { name: "Optimum Nutrition Gold Standard 100% Whey", category: "Proteins", price: 64.99, rating: 4.9, image: "https://images.unsplash.com/photo-1593095948071-474c5cc2989d?q=80&w=1470&auto=format&fit=crop", badge: "Best Seller", status: "Approved" },
-  { name: "GymSync Premium Performance T-Shirt", category: "Gym Wear", price: 24.99, rating: 4.7, image: "https://images.unsplash.com/photo-1581655353564-df123a1eb820?q=80&w=1374&auto=format&fit=crop", badge: "New", status: "Approved" },
-  { name: "Pro-Grip Lifting Straps", category: "Accessories", price: 14.99, rating: 4.5, image: "https://images.unsplash.com/photo-1584735935682-2f2b69dff9d2?q=80&w=1471&auto=format&fit=crop", status: "Approved" },
-  { name: "C4 Original Pre-Workout", category: "Supplements", price: 29.99, rating: 4.8, image: "https://images.unsplash.com/photo-1579722820308-d74e571900a9?q=80&w=1470&auto=format&fit=crop", badge: "Sale", status: "Approved" },
-  { name: "Adjustable Dumbbell Set (50lbs)", category: "Equipment", price: 199.99, rating: 4.9, image: "https://images.unsplash.com/photo-1638202993928-7267aad84c31?q=80&w=1374&auto=format&fit=crop", status: "Approved" }
-];
-
 // @desc    Get all store products
 // @route   GET /api/store/products
 // @access  Public
@@ -25,17 +17,7 @@ export const getProducts = async (req, res) => {
     if (status && status.toLowerCase() !== 'all') filter.status = status;
     else if (!status) filter.status = 'Approved';
 
-    let products = await Product.find(filter).sort({ createdAt: -1 });
-
-    // Seed mock items if database currently empty
-    if (products.length === 0 && (!category || category === 'All') && !status) {
-      try {
-        await Product.insertMany(MOCK_STORE_ITEMS);
-        products = await Product.find(filter);
-      } catch (e) {
-        console.warn('Seed store items warning:', e.message);
-      }
-    }
+    const products = await Product.find(filter).sort({ createdAt: -1 });
 
     res.json(products);
   } catch (error) {

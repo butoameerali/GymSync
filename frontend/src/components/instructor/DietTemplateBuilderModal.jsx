@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Utensils, Info, CheckCircle, Flame, Apple } from 'lucide-react';
 import Modal from '../common/Modal';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const DietTemplateBuilderModal = ({
   isOpen,
@@ -8,6 +9,9 @@ const DietTemplateBuilderModal = ({
   onSave,
   editingDiet = null
 }) => {
+  const dietGoals = useMasterOptions('dietTemplateGoals', ['Muscle Gain', 'Fat Loss', 'Maintenance', 'Athletic Performance']);
+  const dietaryTypes = useMasterOptions('dietTemplateTypes', ['High-Protein', 'Keto', 'Vegetarian', 'Vegan', 'Mediterranean', 'Paleo']);
+  const mealTypes = useMasterOptions('mealSlots', ['Breakfast', 'Morning Snack', 'Lunch', 'Afternoon Snack', 'Dinner', 'Post-Workout', 'Snack']);
   const [activeTab, setActiveTab] = useState('meta'); // 'meta' | 'meals'
 
   // Metadata
@@ -224,10 +228,7 @@ const DietTemplateBuilderModal = ({
                   Nutritional Goal
                 </label>
                 <select className="search-input" value={goal} onChange={e => setGoal(e.target.value)}>
-                  <option value="Muscle Gain">Muscle Gain / Hypertrophy</option>
-                  <option value="Fat Loss">Fat Loss / Cutting</option>
-                  <option value="Maintenance">Maintenance & Recomp</option>
-                  <option value="Athletic Performance">Athletic Performance</option>
+                  {dietGoals.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </div>
               <div>
@@ -235,12 +236,7 @@ const DietTemplateBuilderModal = ({
                   Dietary Style
                 </label>
                 <select className="search-input" value={dietaryType} onChange={e => setDietaryType(e.target.value)}>
-                  <option value="High-Protein">High-Protein Balanced</option>
-                  <option value="Keto">Ketogenic / Low-Carb</option>
-                  <option value="Vegetarian">Vegetarian</option>
-                  <option value="Vegan">Vegan / Plant-Based</option>
-                  <option value="Mediterranean">Mediterranean</option>
-                  <option value="Paleo">Paleo</option>
+                  {dietaryTypes.map((item) => <option key={item} value={item}>{item}</option>)}
                 </select>
               </div>
               <div>
@@ -332,13 +328,7 @@ const DietTemplateBuilderModal = ({
                       value={meal.mealType}
                       onChange={e => updateMealField(mIdx, 'mealType', e.target.value)}
                     >
-                      <option value="Breakfast">Breakfast</option>
-                      <option value="Morning Snack">Morning Snack</option>
-                      <option value="Lunch">Lunch</option>
-                      <option value="Afternoon Snack">Afternoon Snack</option>
-                      <option value="Dinner">Dinner</option>
-                      <option value="Post-Workout">Post-Workout</option>
-                      <option value="Snack">Snack</option>
+                      {mealTypes.map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
                     <input
                       type="text"

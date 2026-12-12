@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Image as ImageIcon, Check, Sparkles, AlertCircle } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { getSafeImageUrl } from '../../utils/imageUtils';
+import useMasterOptions from '../../hooks/useMasterOptions';
 
 const COVER_PRESETS = [
   'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?q=80&w=1470&auto=format&fit=crop',
@@ -18,6 +19,8 @@ const LOGO_PRESETS = [
 ];
 
 const EditMediaModal = ({ isOpen, onClose, gym, type = 'cover', onMediaSaved }) => {
+  const coverPresets = useMasterOptions('coverPresets', COVER_PRESETS);
+  const logoPresets = useMasterOptions('logoPresets', LOGO_PRESETS);
   const isCover = type === 'cover';
   const initialValue = isCover 
     ? (gym?.equipmentImages?.[0] || gym?.photos?.[0] || '')
@@ -173,7 +176,7 @@ const EditMediaModal = ({ isOpen, onClose, gym, type = 'cover', onMediaSaved }) 
                 Or select a high-resolution preset:
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: `repeat(${isCover ? 5 : 3}, 1fr)`, gap: '8px' }}>
-                {(isCover ? COVER_PRESETS : LOGO_PRESETS).map((p, idx) => (
+                {(isCover ? coverPresets : logoPresets).map((p, idx) => (
                   <div
                     key={idx}
                     onClick={() => setImageUrl(p)}

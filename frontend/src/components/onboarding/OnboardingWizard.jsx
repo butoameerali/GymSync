@@ -1,14 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, ChevronRight, ChevronLeft, Target, Briefcase, Activity, Heart, User, Dumbbell, Clock, CheckCircle, Sliders, Shield, AlertTriangle } from 'lucide-react';
 import { HealthChipSection } from "./OnboardingHelpers";
 import Body from 'react-muscle-highlighter';
+import { fetchAppBootstrap } from '../../services/appConfigService';
 import './OnboardingWizard.css';
 
-const DIETARY_OPTIONS = ['Halal only', 'Vegetarian', 'Vegan', 'High Protein', 'Lactose Intolerant', 'Gluten Free', 'No Beef', 'No Seafood', 'No Restrictions'];
+const DEFAULT_DIETARY_OPTIONS = ['Halal only', 'Vegetarian', 'Vegan', 'High Protein', 'Lactose Intolerant', 'Gluten Free', 'No Beef', 'No Seafood', 'No Restrictions'];
 
 const OnboardingWizard = ({ onComplete, onSkip }) => {
   const [step, setStep] = useState(1);
   const totalSteps = 5;
+  const [dietaryOptions, setDietaryOptions] = useState(DEFAULT_DIETARY_OPTIONS);
+
+  useEffect(() => {
+    fetchAppBootstrap().then((boot) => {
+      if (Array.isArray(boot?.masterOptions?.dietaryOptions) && boot.masterOptions.dietaryOptions.length > 0) {
+        setDietaryOptions(boot.masterOptions.dietaryOptions);
+      }
+    }).catch(() => {});
+  }, []);
 
   // Form Data State
   const [data, setData] = useState(() => {
@@ -296,7 +306,7 @@ const OnboardingWizard = ({ onComplete, onSkip }) => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <HealthChipSection
                 label="Dietary Preferences & Restrictions"
-                options={DIETARY_OPTIONS}
+                options={dietaryOptions}
                 selected={currentDietList}
                 onToggle={diet => toggleFoodPreference(diet)}
                 onAddCustom={custom => addCustomFoodPreference(custom)}
