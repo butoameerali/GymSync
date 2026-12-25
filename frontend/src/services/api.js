@@ -1,5 +1,15 @@
 // Core API HTTP wrapper with automatic Authorization Bearer token insertion
 
+const API_BASE = (import.meta.env?.VITE_API_URL || '').replace(/\/+$/, '');
+
+const resolveApiUrl = (url) => {
+  if (!API_BASE || /^https?:\/\//i.test(url)) return url;
+  if (url.startsWith('/api') || url.startsWith('/uploads')) {
+    return `${API_BASE}${url}`;
+  }
+  return url;
+};
+
 export const getStoredToken = () => {
   const direct = localStorage.getItem('gymsync_token');
   if (direct && direct !== 'undefined' && direct !== 'null') return direct;
@@ -31,7 +41,7 @@ export const apiFetch = async (url, options = {}) => {
     ...(options.headers || {})
   };
 
-  const response = await fetch(url, {
+  const response = await fetch(resolveApiUrl(url), {
     ...options,
     headers
   });

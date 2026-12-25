@@ -1,3 +1,0 @@
-/api/*  https://gymsycn.vercel.app/api/:splat  200!
-/uploads/*  https://gymsycn.vercel.app/uploads/:splat  200!
-/*  /index.html  200
