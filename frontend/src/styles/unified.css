@@ -7612,8 +7612,10 @@ body.light-mode .mission-exit-confirm-card p {
 /* Glassmorphic Auth Card */
 .auth-card {
   flex: 1;
+  width: 100%;
+  min-width: 0;
   max-width: 420px;
-  padding: 36px 32px;
+  padding: 32px 30px;
   background: rgba(15, 23, 42, 0.75);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -7672,30 +7674,52 @@ body.light-mode .mission-exit-confirm-card p {
   position: relative;
   display: flex;
   align-items: center;
+  width: 100%;
+  min-width: 0;
 }
 
 .input-wrapper .input-icon {
   position: absolute;
   left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
   color: #64748b;
   pointer-events: none;
   transition: color 0.2s;
   z-index: 2;
 }
 
+.form-group .input-wrapper input,
+.form-group .input-wrapper select,
 .input-wrapper input,
 .input-wrapper select {
   width: 100%;
-  padding: 12px 14px 12px 42px;
+  min-width: 0;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 12px 14px 12px 44px;
   background: var(--bg-secondary) !important;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 10px;
   color: var(--text-primary) !important;
   font-size: 0.95rem;
+  line-height: 1.4;
   transition: all 0.2s;
 }
 
+.form-group .input-wrapper:has(.pass-toggle) input,
+.input-wrapper:has(.pass-toggle) input {
+  padding-right: 44px;
+}
+
 /* Fix Browser Autofill Yellow Background */
+.form-group .input-wrapper input:-webkit-autofill,
+.form-group .input-wrapper input:-webkit-autofill:hover,
+.form-group .input-wrapper input:-webkit-autofill:focus,
+.form-group .input-wrapper input:-webkit-autofill:active,
 .input-wrapper input:-webkit-autofill,
 .input-wrapper input:-webkit-autofill:hover,
 .input-wrapper input:-webkit-autofill:focus,
@@ -7706,6 +7730,8 @@ body.light-mode .mission-exit-confirm-card p {
   border: 1px solid rgba(59, 130, 246, 0.5) !important;
 }
 
+.form-group .input-wrapper input:focus,
+.form-group .input-wrapper select:focus,
 .input-wrapper input:focus,
 .input-wrapper select:focus {
   outline: none;
@@ -7873,6 +7899,19 @@ body.light-mode .mission-exit-confirm-card p {
   .auth-header h2 {
     font-size: 1.5rem;
   }
+
+  .form-group .input-wrapper input,
+  .form-group .input-wrapper select,
+  .input-wrapper input,
+  .input-wrapper select {
+    font-size: 16px;
+    padding: 12px 14px 12px 44px;
+  }
+
+  .form-group .input-wrapper:has(.pass-toggle) input,
+  .input-wrapper:has(.pass-toggle) input {
+    padding-right: 44px;
+  }
 }
 
 /* ── Theme Toggle ── */
@@ -7915,13 +7954,18 @@ body.light-mode .mission-exit-confirm-card p {
 /* ── Password Show/Hide Toggle ── */
 .pass-toggle {
   position: absolute;
-  right: 14px;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
   background: none;
   border: none;
   color: #64748b;
   cursor: pointer;
   display: flex;
   align-items: center;
+  justify-content: center;
   padding: 0;
   z-index: 2;
 }
@@ -7931,6 +7975,9 @@ body.light-mode .mission-exit-confirm-card p {
 .google-btn-wrapper {
   display: flex;
   justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  overflow: hidden;
   margin: 4px 0;
 }
 .google-config-note {
@@ -8037,11 +8084,19 @@ body.light-mode .feature-item {
   border-color: rgba(0,0,0,0.08);
   color: #1e293b;
 }
+body.light-mode .form-group .input-wrapper input,
+body.light-mode .form-group .input-wrapper select,
 body.light-mode .input-wrapper input,
 body.light-mode .input-wrapper select {
   background: rgba(241,245,249,0.9) !important;
   color: #0f172a !important;
   border-color: rgba(0,0,0,0.15);
+}
+body.light-mode .form-group .input-wrapper input:focus,
+body.light-mode .form-group .input-wrapper select:focus,
+body.light-mode .input-wrapper input:focus,
+body.light-mode .input-wrapper select:focus {
+  background: #ffffff !important;
 }
 body.light-mode .guest-btn {
   color: #1e293b;

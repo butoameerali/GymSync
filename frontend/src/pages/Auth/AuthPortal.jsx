@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Activity, Mail, Lock, User, Briefcase, ArrowRight, Sun, Moon, Eye, EyeOff, RotateCcw, Clock } from 'lucide-react';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
@@ -135,7 +135,7 @@ const ForgotPasswordModal = ({ onClose }) => {
                     <input
                       type="text" required placeholder="123456" maxLength={6}
                       value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
-                      style={{ letterSpacing: '8px', fontSize: '1.4rem', textAlign: 'center' }}
+                      style={{ letterSpacing: '8px', fontSize: '1.4rem', textAlign: 'center', paddingInline: '44px' }}
                     />
                   </div>
                 </div>
@@ -229,6 +229,20 @@ const AuthPortal = () => {
 
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const googleWrapperRef = useRef(null);
+  const [googleBtnWidth, setGoogleBtnWidth] = useState(356);
+
+  useEffect(() => {
+    const updateWidth = () => {
+      if (googleWrapperRef.current) {
+        const w = Math.floor(googleWrapperRef.current.clientWidth);
+        if (w > 0) setGoogleBtnWidth(Math.min(356, Math.max(220, w)));
+      }
+    };
+    updateWidth();
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, []);
 
   const token = localStorage.getItem('gymsync_token');
   const role = localStorage.getItem('gymsync_role');
@@ -691,14 +705,14 @@ const AuthPortal = () => {
             <div className="auth-divider"><span>OR</span></div>
 
             {/* Google Sign-In */}
-            <div className="google-btn-wrapper">
+            <div className="google-btn-wrapper" ref={googleWrapperRef}>
               {GOOGLE_CLIENT_ID ? (
                 <GoogleLogin
                   onSuccess={handleGoogleSuccess}
                   onError={() => toast.error('Google sign-in failed. Check browser popup/origin settings and try again.')}
                   theme={theme === 'dark' ? 'filled_black' : 'outline'}
                   size="large"
-                  width="360"
+                  width={String(googleBtnWidth)}
                   text={isLogin ? 'signin_with' : 'signup_with'}
                 />
               ) : (

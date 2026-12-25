@@ -124,7 +124,7 @@ export default function LoginOTPStep({ email, tempToken, onVerify, onCancel }) {
               placeholder="000000" 
               value={otp} 
               onChange={e => setOtp(e.target.value.replace(/\D/g, ''))}
-              style={{ letterSpacing: '8px', textAlign: 'center', fontSize: '1.2rem', paddingLeft: '1rem' }}
+              style={{ letterSpacing: '8px', textAlign: 'center', fontSize: '1.2rem', paddingInline: '44px' }}
             />
           </div>
         </div>

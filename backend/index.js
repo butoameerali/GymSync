@@ -79,6 +79,7 @@ const allowedOrigins = [
   'http://localhost:5174',
   'http://localhost',
   'https://gym-sync-xdny.vercel.app',
+  'https://gymsync.gymsycn.workers.dev',
   ...(process.env.FRONTEND_URL || '').split(',').map(origin => origin.trim()).filter(Boolean)
 ];
 

@@ -156,7 +156,7 @@ export default function SignupOTPStep({ email, role = null, onVerify, onCancel }
               onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
               disabled={loading || isLockedOut}
               autoFocus
-              style={{ letterSpacing: '4px', fontSize: '1.2rem', textAlign: 'center', fontWeight: 'bold' }}
+              style={{ letterSpacing: '4px', fontSize: '1.2rem', textAlign: 'center', fontWeight: 'bold', paddingInline: '44px' }}
             />
           </div>
         </div>

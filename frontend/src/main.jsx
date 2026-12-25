@@ -6,6 +6,18 @@ import { AuthProvider } from './context/AuthContext.jsx';
 import { ThemeProvider } from './context/ThemeContext.jsx';
 import './styles/unified.css';
 
+// Route relative /api and /uploads fetch calls to VITE_API_URL when deployed separately (e.g. Cloudflare)
+const _apiBase = (import.meta.env?.VITE_API_URL || '').replace(/\/+$/, '');
+if (typeof window !== 'undefined' && _apiBase) {
+  const _origFetch = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    if (typeof input === 'string' && (input.startsWith('/api/') || input.startsWith('/uploads/'))) {
+      return _origFetch(`${_apiBase}${input}`, init);
+    }
+    return _origFetch(input, init);
+  };
+}
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
