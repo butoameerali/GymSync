@@ -25,7 +25,6 @@ import SkeletonLoader from '../../components/common/SkeletonLoader';
 import { getSafeImageUrl } from '../../utils/imageUtils';
 import SearchFilterModal from '../../components/common/SearchFilterModal';
 import { countActiveFilters } from '../../components/common/filterUtils';
-import './ExploreGyms.css';
 
 // Free Math Haversine Formula (Zero API Key needed)
 const calculateHaversineDistance = (lat1, lon1, lat2, lon2) => {
@@ -41,20 +40,15 @@ const calculateHaversineDistance = (lat1, lon1, lat2, lon2) => {
   return parseFloat((R * c).toFixed(1));
 };
 
-// Deterministic fallback coordinates generator for locations without lat/lng
-const getCoordinatesForGym = (gym, index) => {
+// Return real coordinates when available, or null when not set
+const getCoordinatesForGym = (gym) => {
   if (gym?.coordinates?.lat != null && gym?.coordinates?.lng != null) {
     return { lat: Number(gym.coordinates.lat), lng: Number(gym.coordinates.lng) };
   }
   if (gym?.latitude != null && gym?.longitude != null) {
     return { lat: Number(gym.latitude), lng: Number(gym.longitude) };
   }
-  // Base metropolitan center coordinates
-  const baseLat = 31.5204;
-  const baseLng = 74.3587;
-  const latOffset = (((index * 37) % 100) - 50) * 0.0015;
-  const lngOffset = (((index * 43) % 100) - 50) * 0.0018;
-  return { lat: baseLat + latOffset, lng: baseLng + lngOffset };
+  return null;
 };
 
 const INITIAL_GYM_FILTERS = {
@@ -154,20 +148,16 @@ const ExploreGyms = () => {
 
   // Compute gym distances and apply active sort mode
   const processedGyms = useMemo(() => {
-    const list = (Array.isArray(gyms) ? gyms : []).map((gym, idx) => {
-      const coords = getCoordinatesForGym(gym, idx);
+    const list = (Array.isArray(gyms) ? gyms : []).map((gym) => {
+      const coords = getCoordinatesForGym(gym);
       let distance = gym.distanceKm != null ? Number(gym.distanceKm) : null;
-      if (distance == null) {
-        if (userLocation) {
-          distance = calculateHaversineDistance(
-            userLocation.lat,
-            userLocation.lng,
-            coords.lat,
-            coords.lng
-          );
-        } else {
-          distance = parseFloat((0.8 + (idx * 0.7) % 6.5).toFixed(1));
-        }
+      if (distance == null && userLocation && coords) {
+        distance = calculateHaversineDistance(
+          userLocation.lat,
+          userLocation.lng,
+          coords.lat,
+          coords.lng
+        );
       }
       return { ...gym, distance, coords };
     });

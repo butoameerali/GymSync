@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
-import './Modal.css';
 
 const Modal = ({ isOpen, onClose, title, children, maxWidth = '500px' }) => {
   useEffect(() => {

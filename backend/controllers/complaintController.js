@@ -252,17 +252,17 @@ export const migrateLegacyComplaints = async () => {
     const unmigrated = await Complaint.find({ $or: [{ reporterId: null }, { reporterId: { $exists: false } }] });
     if (unmigrated.length === 0) return { migrated: 0 };
 
-    const User = (await import('../models/User.js')).default;
+    const { findAccountByName, findAllAccounts } = await import('../utils/accountResolver.js');
     let count = 0;
     for (const doc of unmigrated) {
       let assignedId = null;
       if (doc.reporterName) {
-        const u = await User.findOne({ name: doc.reporterName }).select('_id');
+        const u = await findAccountByName(doc.reporterName, { select: '_id', includeAdmin: true });
         if (u) assignedId = u._id;
       }
       if (!assignedId) {
-        const adminUser = await User.findOne({ role: { $in: ['Admin', 'SuperAdmin'] } }).select('_id');
-        if (adminUser) assignedId = adminUser._id;
+        const admins = await findAllAccounts({}, { includeAdmin: true, roles: ['Admin', 'SuperAdmin'], select: '_id', limit: 1 });
+        if (admins[0]) assignedId = admins[0]._id;
       }
       if (assignedId) {
         doc.reporterId = assignedId;

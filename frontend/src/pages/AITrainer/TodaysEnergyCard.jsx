@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Activity, Flame, Utensils, Target, Footprints, Dumbbell } from 'lucide-react';
-import './TodaysEnergyCard.css';
 
 export const TodaysEnergyCard = () => {
   const [data, setData] = useState(null);

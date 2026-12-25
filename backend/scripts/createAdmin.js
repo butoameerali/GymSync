@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import User from '../models/User.js';
+import { getModelByRole } from '../utils/accountResolver.js';
 import connectDB from '../config/db.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -22,7 +22,7 @@ const password = passwordArg;
 const name = nameArg || email.split('@')[0];
 const role = roleArg || 'SuperAdmin';
 
-const VALID_ROLES = ['SuperAdmin', 'Admin', 'ComplaintModerator', 'FitnessInstructor'];
+const VALID_ROLES = ['SuperAdmin', 'Admin', 'ComplaintModerator', 'FitnessInstructor', 'StoreManager', 'GymTrainer', 'GymOwner', 'User'];
 if (!VALID_ROLES.includes(role)) {
   console.error(`Invalid admin role "${role}". Must be one of: ${VALID_ROLES.join(', ')}`);
   process.exit(1);
@@ -34,11 +34,13 @@ async function main() {
     await connectDB();
     console.log('Connected to MongoDB via connectDB().');
 
-    let user = await User.findOne({ email });
+    const TargetModel = getModelByRole(role);
+    let user = await TargetModel.findOne({ email });
 
     if (user) {
-      console.log(`User ${email} already exists with role: "${user.role}". Updating credentials & promoting to "${role}"...`);
-      user.password = password; // Will be hashed by userSchema.pre('save')
+      console.log(`Account ${email} already exists in ${TargetModel.collection.collectionName} with role: "${user.role}". Updating credentials...`);
+      user.password = password;
+      user.name = name;
       user.role = role;
       user.isEmailVerified = true;
       user.failedLoginAttempts = 0;
@@ -48,10 +50,10 @@ async function main() {
       user.isDeleted = false;
       user.isDeactivated = false;
       await user.save();
-      console.log(`✅ User ${email} successfully updated and granted role "${role}".`);
+      console.log(`✅ Account ${email} successfully updated in "${TargetModel.collection.collectionName}" with role "${role}".`);
     } else {
-      console.log(`Creating new administrative user ${email} with role "${role}"...`);
-      user = new User({
+      console.log(`Creating new ${role} account ${email} in "${TargetModel.collection.collectionName}"...`);
+      user = new TargetModel({
         name,
         email,
         password,
@@ -62,7 +64,7 @@ async function main() {
         lockUntil: null
       });
       await user.save();
-      console.log(`✅ Admin account created successfully!`);
+      console.log(`✅ ${role} account created successfully in "${TargetModel.collection.collectionName}"!`);
     }
 
     console.log(`\n--------------------------------------------`);

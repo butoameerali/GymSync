@@ -70,8 +70,8 @@ router.post('/complaints/:id/request-refund', authorizeRoles('SuperAdmin', 'Admi
 router.put('/complaints/:id/approve-refund', authorizeRoles('SuperAdmin'), approveRefundCashback);
 
 // Admin Platform Broadcasts
-router.post('/broadcast', authorizeRoles('SuperAdmin', 'Admin'), sendSubscriberBroadcast);
-router.get('/broadcasts', authorizeRoles('SuperAdmin', 'Admin'), getBroadcastHistory);
+router.post('/broadcast', authorizeRoles('SuperAdmin', 'Admin', 'FitnessInstructor'), sendSubscriberBroadcast);
+router.get('/broadcasts', authorizeRoles('SuperAdmin', 'Admin', 'FitnessInstructor'), getBroadcastHistory);
 
 // Complaint Chat Thread & Senior Audit Inspection
 router.post('/complaints/:id/chat', authorizeRoles('SuperAdmin', 'Admin', 'ComplaintModerator'), addComplaintChatMessage);

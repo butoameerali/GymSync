@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { toast } from 'react-toastify';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import {
   TrendingDown,
   Calendar,
@@ -29,12 +31,9 @@ export default function WeightLossDashboard({ enrollment: initialEnrollment, onP
   const [checkInNotes, setCheckInNotes] = useState('');
   const [submittingLog, setSubmittingLog] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
 
-  useEffect(() => {
-    fetchActiveData();
-  }, []);
-
-  const fetchActiveData = async () => {
+  const fetchActiveData = useCallback(async () => {
     try {
       const res = await weightLossService.getActiveEnrollment();
       if (res.active) {
@@ -48,12 +47,16 @@ export default function WeightLossDashboard({ enrollment: initialEnrollment, onP
     } finally {
       setLoading(false);
     }
-  };
+  }, [onProgramLeft]);
+
+  useEffect(() => {
+    fetchActiveData();
+  }, [fetchActiveData]);
 
   const handleRecordCheckIn = async (e) => {
     e.preventDefault();
     if (!checkInWeight && !checkInWaist && !checkInNotes) {
-      alert('Please enter at least one measurement (weight or waist) or a progress note.');
+      toast.warn('Please enter at least one measurement (weight or waist) or a progress note.');
       return;
     }
 
@@ -75,26 +78,25 @@ export default function WeightLossDashboard({ enrollment: initialEnrollment, onP
       setCheckInWeight('');
       setCheckInWaist('');
       setCheckInNotes('');
+      toast.success('Progress check-in recorded!');
     } catch (err) {
-      alert(err?.data?.error || err?.message || 'Failed to record check-in.');
+      toast.error(err?.data?.error || err?.message || 'Failed to record check-in.');
     } finally {
       setSubmittingLog(false);
     }
   };
 
   const handleLeaveProgram = async () => {
-    if (!window.confirm('Are you sure you want to end your current weight loss program?')) {
-      return;
-    }
-
     setCancelling(true);
     try {
       await weightLossService.cancelEnrollment();
+      toast.success('Weight loss program ended.');
+      setShowLeaveConfirm(false);
       if (onProgramLeft) {
         onProgramLeft();
       }
     } catch (err) {
-      alert(err?.data?.error || err?.message || 'Failed to cancel enrollment.');
+      toast.error(err?.data?.error || err?.message || 'Failed to cancel enrollment.');
     } finally {
       setCancelling(false);
     }
@@ -149,7 +151,7 @@ export default function WeightLossDashboard({ enrollment: initialEnrollment, onP
         </div>
 
         <button
-          onClick={handleLeaveProgram}
+          onClick={() => setShowLeaveConfirm(true)}
           disabled={cancelling}
           style={{
             backgroundColor: 'rgba(239, 68, 68, 0.2)',
@@ -417,6 +419,17 @@ export default function WeightLossDashboard({ enrollment: initialEnrollment, onP
           </div>
         </div>
       )}
+      <ConfirmDialog
+        isOpen={showLeaveConfirm}
+        onClose={() => setShowLeaveConfirm(false)}
+        onConfirm={handleLeaveProgram}
+        title="End Weight Loss Program?"
+        message="Are you sure you want to end your current weight loss program? Your logged check-ins will remain in your history."
+        confirmText="Yes, End Program"
+        cancelText="Keep Going"
+        variant="danger"
+        isLoading={cancelling}
+      />
     </div>
   );
 }

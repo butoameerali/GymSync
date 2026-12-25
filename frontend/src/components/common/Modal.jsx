@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import './Modal.css';
 
 const Modal = ({ isOpen, onClose, title, children, maxWidth = '500px' }) => {
   useEffect(() => {
@@ -23,16 +23,27 @@ const Modal = ({ isOpen, onClose, title, children, maxWidth = '500px' }) => {
 
   if (!isOpen) return null;
 
-  return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div 
-        className="modal-content glass-panel" 
-        style={{ maxWidth }} 
+  const modalContent = (
+    <div
+      className="modal-backdrop"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={typeof title === 'string' ? title : 'Dialog'}
+    >
+      <div
+        className="modal-content glass-panel"
+        style={{ maxWidth }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           {title && <h3 className="modal-title">{title}</h3>}
-          <button className="modal-close-btn" onClick={onClose} aria-label="Close modal">
+          <button
+            type="button"
+            className="modal-close-btn"
+            onClick={onClose}
+            aria-label="Close modal"
+          >
             <X size={20} />
           </button>
         </div>
@@ -42,6 +53,8 @@ const Modal = ({ isOpen, onClose, title, children, maxWidth = '500px' }) => {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default Modal;

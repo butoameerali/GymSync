@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bell, CheckCheck, Trash2, Heart, MessageSquare, UserPlus, UserCheck, ShieldAlert, ChevronRight, Filter, Dumbbell, Utensils, TrendingDown, Award, Clock, BellOff } from 'lucide-react';
 import { notificationService } from '../../features/notifications/services/notificationService';
-import './NotificationsPage.css';
 
 const getNotificationIcon = (type) => {
   switch (type) {

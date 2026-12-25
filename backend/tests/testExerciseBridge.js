@@ -30,7 +30,7 @@ async function runTests() {
     passCount++;
     console.log('  ✅ 1. exerciseRegistry.getAll() returns direct Array synchronously');
 
-    const byId = exerciseRegistry.getById('EX-0001');
+    const byId = exerciseRegistry.getById('ex_1');
     assert(byId && typeof byId === 'object' && !(byId instanceof Promise), 'getById must return object synchronously');
     passCount++;
     console.log('  ✅ 2. exerciseRegistry.getById() returns direct object synchronously');

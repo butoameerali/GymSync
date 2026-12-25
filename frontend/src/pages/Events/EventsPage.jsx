@@ -5,6 +5,7 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import PostList from '../../features/social/components/PostList';
 import EventFieldsForm from '../../features/social/components/EventFieldsForm';
 import { postService } from '../../services/postService';
+import { useOptimisticPostActions } from '../../features/social/hooks/useOptimisticPostActions';
 
 const isEventPost = (post) => {
   if (!post) return false;
@@ -106,65 +107,17 @@ export default function EventsPage() {
     }
   };
 
-  const handleLikePost = async (id) => {
-    if (isGuest) {
-      toast.error('Guests cannot like posts.');
-      return;
-    }
-    setEvents((prev) =>
-      prev.map((post) => {
-        if (post._id !== id) return post;
-        const likes = Array.isArray(post.likes) ? post.likes : [];
-        const isLiked = likes.includes(userName);
-        return {
-          ...post,
-          likes: isLiked ? likes.filter((n) => n !== userName) : [...likes, userName],
-        };
-      })
-    );
-    try {
-      await postService.likePost(id);
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleAddComment = async (postId, text) => {
-    try {
-      const updated = await postService.addComment(postId, text);
-      setEvents((prev) => prev.map((p) => (p._id === postId ? updated : p)));
-      toast.success('Comment added');
-    } catch {
-      toast.error('Failed to add comment');
-    }
-  };
-
-  const handleDeleteComment = async (postId, commentId) => {
-    try {
-      const updated = await postService.deleteComment(postId, commentId);
-      setEvents((prev) => prev.map((p) => (p._id === postId ? updated : p)));
-    } catch {
-      toast.error('Failed to delete comment');
-    }
-  };
-
-  const handleAddReply = async (postId, commentId, text) => {
-    try {
-      const updated = await postService.addReply(postId, commentId, text);
-      setEvents((prev) => prev.map((p) => (p._id === postId ? updated : p)));
-    } catch {
-      toast.error('Failed to add reply');
-    }
-  };
-
-  const handleDeleteReply = async (postId, commentId, replyId) => {
-    try {
-      const updated = await postService.deleteReply(postId, commentId, replyId);
-      setEvents((prev) => prev.map((p) => (p._id === postId ? updated : p)));
-    } catch {
-      toast.error('Failed to delete reply');
-    }
-  };
+  const {
+    handleLikePost,
+    handleAddComment,
+    handleDeleteComment,
+    handleAddReply,
+    handleDeleteReply,
+  } = useOptimisticPostActions({
+    setPosts: setEvents,
+    userName,
+    isGuest,
+  });
 
   const handleEditPost = async (postId, updates) => {
     try {

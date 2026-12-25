@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X } from 'lucide-react';
-import './MiniCoachModal.css';
 
 const MissingBioMiniForm = ({ fields, formData, onChange }) => {
   return (
@@ -40,16 +39,14 @@ const MissingBioMiniForm = ({ fields, formData, onChange }) => {
 
 export const MiniCoachModal = ({ steps, onClose, onSubmitAll }) => {
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
-  const [answers, setAnswers] = useState({});
-
-  useEffect(() => {
-    const draft = localStorage.getItem('gymsync_minicoach_draft');
-    if (draft) {
-      try {
-        setAnswers(JSON.parse(draft));
-      } catch(e) {}
+  const [answers, setAnswers] = useState(() => {
+    try {
+      const draft = localStorage.getItem('gymsync_minicoach_draft');
+      return draft ? JSON.parse(draft) : {};
+    } catch {
+      return {};
     }
-  }, []);
+  });
 
   const saveDraft = (newAnswers) => {
     setAnswers(newAnswers);

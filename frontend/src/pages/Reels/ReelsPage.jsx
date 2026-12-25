@@ -19,7 +19,6 @@ import { postService } from '../../services/postService';
 import UserAvatar from '../../components/common/UserAvatar';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { toast } from 'react-toastify';
-import './ReelsPage.css';
 
 const ReelsPage = () => {
   const [reels, setReels] = useState([]);
@@ -80,6 +79,20 @@ const ReelsPage = () => {
 
   useEffect(() => {
     fetchReels();
+    if (token && currentUserName && currentUserName !== 'Guest User') {
+      fetch(`/api/users/${encodeURIComponent(currentUserName)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+        .then(res => (res.ok ? res.json() : null))
+        .then(u => {
+          if (Array.isArray(u?.following)) {
+            const map = {};
+            u.following.forEach(name => { map[name] = true; });
+            setFollowingMap(map);
+          }
+        })
+        .catch(() => {});
+    }
   }, []);
 
   // Dismiss mute hint after 3.5s
@@ -300,8 +313,13 @@ const ReelsPage = () => {
 
     if (!currentReel._id.startsWith('demo-')) {
       try {
-        await postService.addComment(currentReel._id, newComment.text);
+        const res = await postService.addComment(currentReel._id, newComment.text);
+        const serverComments = Array.isArray(res) ? res : res?.comments;
+        if (Array.isArray(serverComments)) {
+          setReels(prev => prev.map((r, idx) => idx === currentIndex ? { ...r, comments: serverComments } : r));
+        }
       } catch (err) {
+        setReels(prev => prev.map((r, idx) => idx === currentIndex ? { ...r, comments: currentReel.comments || [] } : r));
         toast.error('Failed to post comment');
       }
     }

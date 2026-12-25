@@ -16,6 +16,7 @@ import {
   deactivateCurrentUser,
   sendVerificationOTP,
   verifyEmailOTP,
+  verifyCurrentPassword,
   saveWorkoutProgressController,
   getWorkoutProgressController,
   saveExerciseRecordController,
@@ -68,6 +69,9 @@ router.route('/exercise-records')
   .get(protect, getExerciseRecordsController);
 
 router.get('/workout-history/export-pdf', protect, exportWorkoutHistoryPdfController);
+
+router.route('/verify-password')
+  .post(protect, verifyCurrentPassword);
 
 router.route('/send-verification-otp')
   .post(protect, sendVerificationOTP);

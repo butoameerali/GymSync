@@ -34,7 +34,6 @@ import {
   Lock,
   Sparkles
 } from 'lucide-react';
-import './ProgramIndexView.css';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 

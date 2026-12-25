@@ -87,7 +87,7 @@ export default function OffersManager() {
               <label>Discount Type</label>
               <select className="form-control" value={form.discountType} onChange={e => setForm({...form, discountType: e.target.value})}>
                 <option value="Percentage">Percentage (%)</option>
-                <option value="Fixed">Fixed Amount ($)</option>
+                <option value="Fixed">Fixed Amount (Rs.)</option>
               </select>
             </div>
             <div className="form-group">
@@ -137,7 +137,7 @@ export default function OffersManager() {
               {coupons.map(c => (
                 <tr key={c._id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)', opacity: c.isActive ? 1 : 0.6 }}>
                   <td style={{ padding: '12px' }}><strong>{c.code}</strong></td>
-                  <td style={{ padding: '12px' }}>{c.discountType === 'Percentage' ? `${c.discountValue}%` : `$${c.discountValue}`}</td>
+                  <td style={{ padding: '12px' }}>{c.discountType === 'Percentage' ? `${c.discountValue}%` : `Rs. ${c.discountValue}`}</td>
                   <td style={{ padding: '12px' }}>{c.audience}</td>
                   <td style={{ padding: '12px' }}>{c.timesUsed} / {c.usageLimit === 0 ? '∞' : c.usageLimit}</td>
                   <td style={{ padding: '12px' }}>

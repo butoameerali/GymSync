@@ -38,7 +38,6 @@ import { notificationService } from '../../features/notifications/services/notif
 import { messageService } from '../../features/messages/services/messageService';
 import UserAvatar from '../common/UserAvatar';
 import ComplaintHubModal from '../common/ComplaintHubModal';
-import './AppSidebar.css';
 
 const AppSidebar = ({ isRail = false }) => {
   const location = useLocation();
@@ -64,7 +63,13 @@ const AppSidebar = ({ isRail = false }) => {
 
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
-  const [profilePic, setProfilePic] = useState('');
+  const [profilePic, setProfilePic] = useState(() => {
+    if (user?.profilePic) return user.profilePic;
+    if (userName && userName !== 'Guest') {
+      return localStorage.getItem(`gymsync_profile_pic_${userName}`) || '';
+    }
+    return '';
+  });
   
   // Popovers
   const [showMenuPopover, setShowMenuPopover] = useState(false);
@@ -116,6 +121,15 @@ const AppSidebar = ({ isRail = false }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  useEffect(() => {
+    if (user?.profilePic) {
+      setProfilePic(user.profilePic);
+      if (userName && userName !== 'Guest') {
+        localStorage.setItem(`gymsync_profile_pic_${userName}`, user.profilePic);
+      }
+    }
+  }, [user?.profilePic, userName]);
+
   // Sync Unread Count & Profile Photo
   useEffect(() => {
     if (isLoggedIn && token) {
@@ -137,11 +151,14 @@ const AppSidebar = ({ isRail = false }) => {
 
       syncCounts();
 
-      fetch(`/api/users/${userName}`, { headers: authHeader })
+      fetch('/api/auth/me', { headers: authHeader })
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data && data.profilePic) {
             setProfilePic(data.profilePic);
+            if (userName && userName !== 'Guest') {
+              localStorage.setItem(`gymsync_profile_pic_${userName}`, data.profilePic);
+            }
           }
         })
         .catch(() => {});
@@ -211,10 +228,12 @@ const AppSidebar = ({ isRail = false }) => {
               <span className="sidebar-label">Search</span>
             </Link>
 
-            <Link to="/reels" className={`sidebar-link ${isActive('/reels') ? 'active' : ''}`}>
-              <span className="sidebar-icon"><Film size={20} /></span>
-              <span className="sidebar-label">Reels</span>
-            </Link>
+            {!isStoreManager && (
+              <Link to="/reels" className={`sidebar-link ${isActive('/reels') ? 'active' : ''}`}>
+                <span className="sidebar-icon"><Film size={20} /></span>
+                <span className="sidebar-label">Reels</span>
+              </Link>
+            )}
 
             {isLoggedIn && (
               <Link to="/messages" className={`sidebar-link ${isActive('/messages') || isActive('/chat') ? 'active' : ''}`}>
@@ -357,11 +376,13 @@ const AppSidebar = ({ isRail = false }) => {
                     <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
                   </button>
 
-                  {/* League Rankings */}
-                  <Link to="/rankings" className="popover-item" onClick={() => setShowMenuPopover(false)}>
-                    <Crown size={18} color="#f59e0b" />
-                    <span>League Rankings</span>
-                  </Link>
+                  {/* League Rankings (Trainee/User only) */}
+                  {!isStaff && (
+                    <Link to="/rankings" className="popover-item" onClick={() => setShowMenuPopover(false)}>
+                      <Crown size={18} color="#f59e0b" />
+                      <span>League Rankings</span>
+                    </Link>
+                  )}
 
                   {/* Community Events */}
                   <Link to="/events" className="popover-item" onClick={() => setShowMenuPopover(false)}>
@@ -478,7 +499,7 @@ const AppSidebar = ({ isRail = false }) => {
                 }}
               >
                 <div className="sidebar-profile-left">
-                  <UserAvatar src={profilePic} name={userName} size={34} />
+                  <UserAvatar src={profilePic || user?.profilePic} name={userName} size={34} />
                   <div className="sidebar-profile-details">
                     <span className="sidebar-profile-name">{userName}</span>
                     <span className="sidebar-profile-role">{userRole}</span>
@@ -625,24 +646,27 @@ const AppSidebar = ({ isRail = false }) => {
                 </button>
               </div>
 
-              {/* FITNESS & COMMUNITY */}
+              {/* FITNESS & COMMUNITY (Hidden for StoreManager) */}
+              {!isStoreManager && (
               <div className="mobile-menu-section">
                 <div className="mobile-menu-section-label">FITNESS &amp; COMMUNITY</div>
 
-                <button
-                  type="button"
-                  className="mobile-menu-item"
-                  onClick={() => handleMenuNavigate('/rankings')}
-                >
-                  <div className="mobile-menu-item-icon" style={{ background: 'rgba(234, 179, 8, 0.16)' }}>
-                    <Trophy size={18} color="#eab308" />
-                  </div>
-                  <div className="mobile-menu-item-info">
-                    <span className="mobile-menu-item-title">League Rankings</span>
-                    <span className="mobile-menu-item-sub">Leaderboards &amp; ranking</span>
-                  </div>
-                  <ChevronRight size={16} className="mobile-menu-chevron" />
-                </button>
+                {!isStaff && (
+                  <button
+                    type="button"
+                    className="mobile-menu-item"
+                    onClick={() => handleMenuNavigate('/rankings')}
+                  >
+                    <div className="mobile-menu-item-icon" style={{ background: 'rgba(234, 179, 8, 0.16)' }}>
+                      <Trophy size={18} color="#eab308" />
+                    </div>
+                    <div className="mobile-menu-item-info">
+                      <span className="mobile-menu-item-title">League Rankings</span>
+                      <span className="mobile-menu-item-sub">Leaderboards &amp; ranking</span>
+                    </div>
+                    <ChevronRight size={16} className="mobile-menu-chevron" />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -674,6 +698,7 @@ const AppSidebar = ({ isRail = false }) => {
                   <ChevronRight size={16} className="mobile-menu-chevron" />
                 </button>
               </div>
+              )}
 
               {/* EXPLORE & SHOP */}
               <div className="mobile-menu-section">

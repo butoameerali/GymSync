@@ -30,9 +30,31 @@ export const getRoleRedirectPath = (role) => {
   return '/home'; // Standard user redirects to Homepage feed
 };
 
+const readInitialUser = () => {
+  const token = localStorage.getItem('gymsync_token');
+  const role = localStorage.getItem('gymsync_role');
+  const name = localStorage.getItem('gymsync_user_name');
+  const userInfoStr = localStorage.getItem('userInfo');
+
+  if (userInfoStr && userInfoStr !== 'undefined' && userInfoStr !== 'null') {
+    try {
+      return JSON.parse(userInfoStr);
+    } catch {
+      // fall through
+    }
+  }
+  if (token && role && role !== 'guest') {
+    return { name, role, token };
+  }
+  if (role === 'guest') {
+    return { name: name || 'Guest User', role: 'guest', isGuest: true };
+  }
+  return null;
+};
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState(readInitialUser);
+  const [loading, setLoading] = useState(false);
 
   const logout = () => {
     localStorage.removeItem('userInfo');

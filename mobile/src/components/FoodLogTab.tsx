@@ -142,7 +142,7 @@ export function FoodLogTab() {
             value={query}
             onChangeText={setQuery}
             onSubmitEditing={() => loadFoods(query)}
-            placeholder="Search Pakistani foods (biryani, roti, anda)..."
+            placeholder="Search foods (chicken, rice, roti, eggs)..."
             placeholderTextColor={colors.textSecondary}
             style={[styles.searchInput, { color: colors.text }]}
             returnKeyType="search"

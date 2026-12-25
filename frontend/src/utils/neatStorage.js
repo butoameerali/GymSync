@@ -5,6 +5,7 @@ const CLOUD_BACKUP_KEY = 'gymsync_cloud_backup';
 const NEAT_CHECKPOINT_KEY = 'gymsync_neat_checkpoint_config';
 
 const DEFAULT_CHECKPOINT_CONFIG = {
+  enabled: false,   // OFF by default; user can turn ON to configure custom interval
   mode: 'distance', // 'distance' | 'time'
   value: 500,       // default: 500 meters
   unit: 'm',        // 'm' | 'km' | 'sec' | 'min'
@@ -16,30 +17,33 @@ export const getNeatCheckpointConfig = () => {
     if (!raw) return { ...DEFAULT_CHECKPOINT_CONFIG };
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_CHECKPOINT_CONFIG };
+    const enabled = parsed.enabled === true;
     const mode = parsed.mode === 'time' ? 'time' : 'distance';
     const unit = mode === 'time'
       ? (parsed.unit === 'min' ? 'min' : 'sec')
       : (parsed.unit === 'km' ? 'km' : 'm');
     const value = Math.max(1, Number(parsed.value) || (mode === 'time' ? 60 : 500));
-    return { mode, value, unit };
+    return { enabled, mode, value, unit };
   } catch {
     return { ...DEFAULT_CHECKPOINT_CONFIG };
   }
 };
 
 export const setNeatCheckpointConfig = (config) => {
+  const enabled = config?.enabled === true;
   const mode = config?.mode === 'time' ? 'time' : 'distance';
   const unit = mode === 'time'
     ? (config?.unit === 'min' ? 'min' : 'sec')
     : (config?.unit === 'km' ? 'km' : 'm');
   const value = Math.max(1, Number(config?.value) || (mode === 'time' ? 60 : 500));
-  const next = { mode, value, unit };
+  const next = { enabled, mode, value, unit };
   localStorage.setItem(NEAT_CHECKPOINT_KEY, JSON.stringify(next));
   window.dispatchEvent(new Event('gymsync-neat-updated'));
   return next;
 };
 
 export const getCheckpointThreshold = (config = getNeatCheckpointConfig()) => {
+  if (!config?.enabled) return 0;
   if (config.mode === 'time') {
     return config.unit === 'min' ? config.value * 60 : config.value;
   }

@@ -106,6 +106,29 @@ const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
     }
   };
 
+  const handleRejectPayment = async (paymentId) => {
+    try {
+      const res = await fetch(`/api/payments/${paymentId}/reject`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${(localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token')) || ''}`
+        },
+        body: JSON.stringify({ reason: 'Rejected by admin verification' })
+      });
+      if (res.ok) {
+        toast.info('Payment rejected');
+        fetchPaymentData();
+        if (onRefresh) onRefresh();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        toast.error(d.message || 'Payment rejection failed');
+      }
+    } catch {
+      toast.error('Payment rejection failed');
+    }
+  };
+
   const handlePromptSudoSave = (e) => {
     e.preventDefault();
     if (!configNumber.trim()) {
@@ -176,7 +199,7 @@ const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
         },
         body: JSON.stringify({
           content: cashbackContent.trim(),
-          cashbackAmount: Number(cashbackAmount) || 15
+          rewardAmount: Number(cashbackAmount) || 15
         })
       });
       if (res.ok) {
@@ -194,7 +217,7 @@ const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
     }
   };
 
-  const handleReviewCashback = async (postId, status) => {
+  const handleReviewCashback = async (postId, action) => {
     try {
       const res = await fetch(`/api/admin/posts/${postId}/review-cashback`, {
         method: 'PUT',
@@ -202,10 +225,10 @@ const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${(localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token')) || ''}`
         },
-        body: JSON.stringify({ status })
+        body: JSON.stringify({ action })
       });
       if (res.ok) {
-        toast.success(`Cashback post ${status.toLowerCase()}!`);
+        toast.success(`Cashback post ${action === 'approve' ? 'approved' : 'rejected'}!`);
         fetchPaymentData();
       }
     } catch (err) {
@@ -264,12 +287,21 @@ const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
                     </td>
                     <td><span className="status-pill pending">{p.status}</span></td>
                     <td>
-                      <button 
-                        className="btn btn-sm btn-primary"
-                        onClick={() => handleApprovePayment(p._id)}
-                      >
-                        <CheckCircle size={14} /> Verify & Approve
-                      </button>
+                      <div style={{ display: 'flex', gap: '8px' }}>
+                        <button 
+                          className="btn btn-sm btn-primary"
+                          onClick={() => handleApprovePayment(p._id)}
+                        >
+                          <CheckCircle size={14} /> Verify & Approve
+                        </button>
+                        <button
+                          className="btn btn-sm btn-outline"
+                          style={{ color: '#ef4444', borderColor: '#ef4444' }}
+                          onClick={() => handleRejectPayment(p._id)}
+                        >
+                          Reject
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -549,10 +581,10 @@ const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
                     <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Submitted by: {p.authorName}</span>
                   </div>
                   <div style={{ display: 'flex', gap: '8px' }}>
-                    <button className="btn btn-sm btn-primary" onClick={() => handleReviewCashback(p._id, 'approved')}>
+                    <button className="btn btn-sm btn-primary" onClick={() => handleReviewCashback(p._id, 'approve')}>
                       Approve
                     </button>
-                    <button className="btn btn-sm btn-outline" style={{ color: '#ef4444', borderColor: '#ef4444' }} onClick={() => handleReviewCashback(p._id, 'rejected')}>
+                    <button className="btn btn-sm btn-outline" style={{ color: '#ef4444', borderColor: '#ef4444' }} onClick={() => handleReviewCashback(p._id, 'reject')}>
                       Reject
                     </button>
                   </div>

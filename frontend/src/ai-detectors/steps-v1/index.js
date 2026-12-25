@@ -10,24 +10,32 @@ export function createStepDetector({ onStepCount, onCadence } = {}) {
 
   // Exponential moving averages for gravity baseline and noise smoothing
   let gravityAvg = 1.0;
+  let gravityInitialized = false;
   let smoothed = 0;
   let armed = true; // true after signal dips below valley threshold
   let consecutiveCadenceHits = 0;
 
   const GRAVITY_ALPHA = 0.08;
   const SMOOTH_ALPHA = 0.35;
-  const PEAK_THRESHOLD = 0.18;     // G above gravity baseline (walking ~0.18-0.45G)
-  const VALLEY_THRESHOLD = -0.06;  // G below baseline to re-arm next step
+  const PEAK_THRESHOLD = 0.14;     // G above gravity baseline (gentle walking ~0.14-0.45G)
+  const VALLEY_THRESHOLD = -0.05;  // G below baseline to re-arm next step
   const SHAKE_REJECT_G = 1.25;     // Reject violent hand-shake spikes
   const MIN_STEP_INTERVAL_MS = 300;
-  const MAX_CADENCE_GAP_MS = 1200;
-  const MIN_CONFIRM_STRIDES = 4;   // Require 4 steady strides before counting steps
+  const MAX_CADENCE_GAP_MS = 1300;
+  const MIN_CONFIRM_STRIDES = 2;   // Require 2 steady strides so short walks count while rejecting single pickups
 
   function processSample(x, y, z, now = Date.now()) {
     if (x == null || y == null || z == null) return stepCount;
 
     const rawMag = Math.sqrt(x * x + y * y + z * z);
     const magnitude = rawMag > 5 ? rawMag / 9.80665 : rawMag;
+
+    // Seed gravity baseline on first sample to avoid startup false peaks
+    if (!gravityInitialized) {
+      gravityAvg = magnitude;
+      gravityInitialized = true;
+      return stepCount;
+    }
 
     // Track slow gravity baseline (~1G) and high-pass linear acceleration
     gravityAvg = gravityAvg * (1 - GRAVITY_ALPHA) + magnitude * GRAVITY_ALPHA;

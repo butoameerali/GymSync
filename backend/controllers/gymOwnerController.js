@@ -3,6 +3,8 @@ import Gym from '../models/Gym.js';
 import Attendance from '../models/Attendance.js';
 import GymPlan from '../models/GymPlan.js';
 import User from '../models/User.js';
+import { GymTrainer } from '../models/PanelAccounts.js';
+import { findAccountById } from '../utils/accountResolver.js';
 import TourRequest from '../models/TourRequest.js';
 import Payment from '../models/Payment.js';
 import PaymentConfig from '../models/PaymentConfig.js';
@@ -372,7 +374,7 @@ export const updateEquipmentStatus = async (req, res) => {
           .map(e => ({
             name: e.name.trim(),
             category: validCategories.includes(e.category) ? e.category : 'Other',
-            status: ['Available', 'Maintenance', 'Unavailable'].includes(e.status) ? e.status : 'Available',
+            status: ['Available', 'Maintenance', 'Unavailable', 'Out of Order'].includes(e.status) ? e.status : 'Available',
             quantity: Math.max(1, parseInt(e.quantity, 10) || 1),
             notes: e.notes ? String(e.notes).trim() : ''
           }))
@@ -381,7 +383,7 @@ export const updateEquipmentStatus = async (req, res) => {
     gym.equipmentStatus = cleaned;
     // Synchronize available equipment list for public display on Explore and Gym page
     gym.equipmentList = cleaned
-      .filter(e => e.status !== 'Unavailable')
+      .filter(e => e.status !== 'Unavailable' && e.status !== 'Out of Order')
       .map(e => e.name);
 
     await gym.save();
@@ -492,7 +494,7 @@ export const getTrainerWorkspace = async (req, res) => {
     const [members, trainers, todayAttendance] = await Promise.all([
       User.find({
         $or: [{ subscribedGymName: gym.name }, { futureSubscribedGymName: gym.name }]
-      }).select('_id name email profilePic subscribedGymName fitnessGoal gymMembershipType gymJoiningDate gymMembershipExpiresAt'),
+      }).select('_id name email profilePic gender subscribedGymName fitnessGoal gymMembershipType gymJoiningDate gymMembershipExpiresAt'),
       User.find({
         role: 'GymTrainer',
         $or: [{ assignedBranch: gym._id }, { assignedGymName: gym.name }]
@@ -716,9 +718,15 @@ export const getGymPlans = async (req, res) => {
 
     if (req.user?.role === 'GymTrainer') {
       const trainerGym = req.user.assignedGymName || req.user.subscribedGymName;
+      let resolvedGymId = trainerGym;
+      if (trainerGym) {
+        const gymDoc = await Gym.findOne({ name: trainerGym }).select('_id');
+        if (gymDoc) resolvedGymId = gymDoc._id.toString();
+      }
       query.$or = [
         { assignedBy: req.user.name },
-        ...(trainerGym ? [{ gymId: trainerGym }] : [])
+        ...(resolvedGymId ? [{ gymId: resolvedGymId }] : []),
+        ...(trainerGym && trainerGym !== resolvedGymId ? [{ gymId: trainerGym }] : [])
       ];
     }
 
@@ -740,9 +748,10 @@ export const createGymTrainer = async (req, res) => {
       return res.status(400).json({ message: 'Name, email, password, and gym name are required' });
     }
 
-    const existingUser = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    const existingUser = await GymTrainer.findOne({ email: normalizedEmail });
     if (existingUser) {
-      return res.status(400).json({ message: 'A user with this email already exists' });
+      return res.status(400).json({ message: 'A Gym Trainer with this email already exists' });
     }
 
     const gym = await Gym.findOne({ name: gymName });
@@ -760,9 +769,9 @@ export const createGymTrainer = async (req, res) => {
       return res.status(403).json({ message: 'Trainers can only be provisioned for verified and approved gym facilities' });
     }
 
-    const trainer = await User.create({
+    const trainer = await GymTrainer.create({
       name,
-      email,
+      email: normalizedEmail,
       password,
       role: 'GymTrainer',
       assignedGymName: gym.name,
@@ -791,7 +800,7 @@ export const createGymTrainer = async (req, res) => {
 export const getGymTrainers = async (req, res) => {
   try {
     const { gymName } = req.params;
-    const trainers = await User.find({ role: 'GymTrainer', assignedGymName: gymName }).select('-password');
+    const trainers = await GymTrainer.find({ assignedGymName: gymName }).select('-password');
     return res.json(trainers);
   } catch (error) {
     console.error('getGymTrainers error:', error.message);

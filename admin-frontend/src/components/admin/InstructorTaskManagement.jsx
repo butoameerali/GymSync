@@ -1,12 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, CheckSquare, Clock, AlertTriangle, Trash2, CheckCircle, RefreshCw, Send, User, Calendar } from 'lucide-react';
+import { Plus, CheckSquare, Clock, AlertTriangle, Trash2, CheckCircle, RefreshCw, Send, User, Calendar, Flag } from 'lucide-react';
 import { toast } from 'react-toastify';
 
 const InstructorTaskManagement = () => {
+  const staffRole = (localStorage.getItem('gymsync_admin_role') || localStorage.getItem('gymsync_role') || '').toLowerCase().replace(/_/g, '');
+  const isAdminStaff = staffRole === 'admin' || staffRole === 'superadmin';
   const [requests, setRequests] = useState([]);
   const [instructors, setInstructors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState('All');
+  const [activeSection, setActiveSection] = useState('tasks');
+  const [programReports, setProgramReports] = useState([]);
+  const [loadingReports, setLoadingReports] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
 
   // Form state
@@ -52,8 +57,56 @@ const InstructorTaskManagement = () => {
     }
   };
 
+  const fetchProgramReports = async () => {
+    try {
+      setLoadingReports(true);
+      const token = (localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token'));
+      const res = await fetch('/api/plans/trainer/analytics', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const allReports = (data.programs || []).flatMap(p =>
+          (p.reports || []).map(r => ({
+            ...r,
+            programId: p._id,
+            programTitle: p.title
+          }))
+        );
+        setProgramReports(allReports);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingReports(false);
+    }
+  };
+
+  const handleResolveProgramReport = async (programId, reportId) => {
+    try {
+      const token = (localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token'));
+      const res = await fetch(`/api/plans/premade/${programId}/reports/${reportId}/resolve`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ resolutionNote: 'Reviewed and resolved by Fitness Trainer' })
+      });
+      if (res.ok) {
+        toast.success('Program report marked as resolved');
+        fetchProgramReports();
+      } else {
+        toast.error('Failed to resolve report');
+      }
+    } catch {
+      toast.error('Network error');
+    }
+  };
+
   useEffect(() => {
     fetchRequests();
+    fetchProgramReports();
     const storedRole = (localStorage.getItem('gymsync_admin_role') || localStorage.getItem('gymsync_role') || '').toLowerCase();
     if (storedRole === 'admin' || storedRole === 'superadmin') {
       fetchInstructors();
@@ -175,22 +228,95 @@ const InstructorTaskManagement = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '15px' }}>
         <div>
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--text-primary)', margin: 0 }}>
-            <CheckSquare size={26} color="var(--primary-accent)" /> Fitness Instructor Tasks & Requests
+            <CheckSquare size={26} color="var(--primary-accent)" /> Fitness Trainer Tasks &amp; User Reports
           </h2>
           <p style={{ color: 'var(--text-secondary)', margin: '4px 0 0 0', fontSize: '0.9rem' }}>
-            Assign targeted content creation, curriculum reviews, or guideline requests to Fitness Instructors.
+            View tasks assigned by Admin and check user reports on your programs.
           </p>
         </div>
 
         <div style={{ display: 'flex', gap: '10px' }}>
-          <button className="btn btn-outline btn-sm" onClick={fetchRequests}>
+          <button className="btn btn-outline btn-sm" onClick={() => { fetchRequests(); fetchProgramReports(); }}>
             <RefreshCw size={14} style={{ marginRight: '6px' }} /> Refresh
           </button>
-          <button className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
-            <Plus size={16} style={{ marginRight: '6px' }} /> Create Instructor Task
-          </button>
+          {isAdminStaff && (
+            <button className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
+              <Plus size={16} style={{ marginRight: '6px' }} /> Assign Trainer Task
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Section Switcher: Admin Tasks vs User Program Reports */}
+      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+        <button
+          className={`btn btn-sm ${activeSection === 'tasks' ? 'btn-primary' : 'btn-outline'}`}
+          onClick={() => setActiveSection('tasks')}
+        >
+          <CheckSquare size={14} style={{ marginRight: '6px' }} /> Admin Assigned Tasks ({requests.length})
+        </button>
+        <button
+          className={`btn btn-sm ${activeSection === 'reports' ? 'btn-primary' : 'btn-outline'}`}
+          onClick={() => setActiveSection('reports')}
+        >
+          <Flag size={14} style={{ marginRight: '6px' }} /> User Program Reports ({programReports.filter(r => r.status !== 'resolved').length} Open)
+        </button>
+      </div>
+
+      {activeSection === 'reports' ? (
+        loadingReports ? (
+          <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-secondary)' }}>Loading user reports...</div>
+        ) : programReports.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '50px 20px', background: 'var(--card-bg)', borderRadius: '14px', border: '1px solid var(--card-border)' }}>
+            <p style={{ color: 'var(--text-secondary)', margin: 0 }}>No user reports on any programs right now.</p>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
+            {programReports.map((rep, idx) => (
+              <div
+                key={rep._id || idx}
+                style={{
+                  background: 'var(--card-bg)',
+                  border: rep.status === 'resolved' ? '1px solid var(--card-border)' : '1px solid rgba(239, 68, 68, 0.4)',
+                  borderRadius: '14px',
+                  padding: '18px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: '10px'
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#60a5fa' }}>{rep.programTitle}</span>
+                    <span style={{
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: '8px',
+                      background: rep.status === 'resolved' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                      color: rep.status === 'resolved' ? '#10b981' : '#ef4444'
+                    }}>
+                      {rep.status === 'resolved' ? 'Resolved' : 'Open Report'}
+                    </span>
+                  </div>
+                  <h4 style={{ margin: '0 0 6px 0', color: 'var(--text-primary)', fontSize: '1rem' }}>{rep.reason}</h4>
+                  {rep.details && <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.85rem' }}>{rep.details}</p>}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--card-border)', paddingTop: '10px', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  <span>By: {rep.reporterName || 'Trainee'}</span>
+                  {rep.status !== 'resolved' && rep._id && (
+                    <button className="btn btn-primary btn-sm" onClick={() => handleResolveProgramReport(rep.programId, rep._id)}>
+                      Mark Resolved
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )
+      ) : (
+        <>
 
       {/* Filter Tabs */}
       <div style={{ display: 'flex', gap: '10px', borderBottom: '1px solid var(--card-border)', paddingBottom: '10px' }}>
@@ -213,10 +339,12 @@ const InstructorTaskManagement = () => {
         </div>
       ) : filteredRequests.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '50px 20px', background: 'var(--card-bg)', borderRadius: '14px', border: '1px solid var(--card-border)' }}>
-          <p style={{ color: 'var(--text-secondary)', margin: '0 0 14px 0' }}>No instructor tasks matching this filter.</p>
-          <button className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
-            <Plus size={14} style={{ marginRight: '6px' }} /> Dispatch New Task
-          </button>
+          <p style={{ color: 'var(--text-secondary)', margin: '0 0 14px 0' }}>No tasks assigned right now.</p>
+          {isAdminStaff && (
+            <button className="btn btn-primary btn-sm" onClick={() => setShowCreateModal(true)}>
+              <Plus size={14} style={{ marginRight: '6px' }} /> Dispatch New Task
+            </button>
+          )}
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
@@ -283,19 +411,23 @@ const InstructorTaskManagement = () => {
                       <CheckCircle size={14} color="#10b981" />
                     </button>
                   )}
-                  <button
-                    className="btn btn-outline btn-sm"
-                    title="Delete Task"
-                    style={{ padding: '4px 8px', color: '#ef4444' }}
-                    onClick={() => handleDeleteTask(task._id)}
-                  >
-                    <Trash2 size={14} />
-                  </button>
+                  {isAdminStaff && (
+                    <button
+                      className="btn btn-outline btn-sm"
+                      title="Delete Task"
+                      style={{ padding: '4px 8px', color: '#ef4444' }}
+                      onClick={() => handleDeleteTask(task._id)}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
 
       {/* Create Task Modal */}

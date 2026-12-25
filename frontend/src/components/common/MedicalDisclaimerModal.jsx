@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ShieldAlert, Check } from 'lucide-react';
 import { fetchSiteContent } from '../../services/appConfigService';
-import './Modal.css';
 
 const MedicalDisclaimerModal = ({ onAccept }) => {
   const [accepted, setAccepted] = useState(false);

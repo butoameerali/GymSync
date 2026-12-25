@@ -147,7 +147,6 @@ export default function SettingsScreen() {
 
   // Profile & Physical Bio state
   const [email, setEmail] = useState('');
-  const [emailVerified, setEmailVerified] = useState(false);
   const [city, setCity] = useState('');
   const [country, setCountry] = useState('');
   const [bioSummary, setBioSummary] = useState('');
@@ -249,7 +248,6 @@ export default function SettingsScreen() {
 
         if (userRes) {
           if (userRes.email) setEmail(userRes.email);
-          setEmailVerified(Boolean(userRes.isEmailVerified || userRes.isGoogleApproved));
           if (userRes.city) setCity(userRes.city);
           if (userRes.country) setCountry(userRes.country);
           if (userRes.fitnessGoal) setGoal(userRes.fitnessGoal);
@@ -640,11 +638,6 @@ export default function SettingsScreen() {
                     {email || 'No email linked'}
                   </Text>
                 </View>
-                {emailVerified ? (
-                  <View style={styles.verifiedBadge}>
-                    <Text style={styles.verifiedBadgeText}>Verified</Text>
-                  </View>
-                ) : null}
               </View>
             </View>
           )}
@@ -1598,17 +1591,6 @@ const styles = StyleSheet.create({
   avatarInitial: {
     fontSize: 20,
     fontWeight: '800',
-  },
-  verifiedBadge: {
-    backgroundColor: 'rgba(16, 185, 129, 0.16)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-  },
-  verifiedBadgeText: {
-    color: '#10b981',
-    fontSize: 12,
-    fontWeight: '700',
   },
   rowTwo: {
     flexDirection: 'row',

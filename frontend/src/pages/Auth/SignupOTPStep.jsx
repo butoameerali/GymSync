@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, ShieldCheck, RotateCw, AlertTriangle, ArrowRight } from 'lucide-react';
 import { toast } from 'react-toastify';
-import './AuthPortal.css';
 
 const parseJsonSafe = async (res) => {
   const text = await res.text();
@@ -13,7 +12,7 @@ const parseJsonSafe = async (res) => {
   }
 };
 
-export default function SignupOTPStep({ email, onVerify, onCancel }) {
+export default function SignupOTPStep({ email, role = null, onVerify, onCancel }) {
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -44,7 +43,7 @@ export default function SignupOTPStep({ email, onVerify, onCancel }) {
       const res = await fetch('/api/auth/verify-signup-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, otp: otp.trim() })
+        body: JSON.stringify({ email, otp: otp.trim(), ...(role ? { role } : {}) })
       });
       const data = await parseJsonSafe(res);
 
@@ -78,7 +77,7 @@ export default function SignupOTPStep({ email, onVerify, onCancel }) {
       const res = await fetch('/api/auth/resend-signup-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email })
+        body: JSON.stringify({ email, ...(role ? { role } : {}) })
       });
       const data = await parseJsonSafe(res);
       if (!res.ok) {

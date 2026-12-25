@@ -92,6 +92,8 @@ const GymVerificationQueue = () => {
       case 'Pending Review':
       case 'Pending':
         return <span className="status-badge pending"><Clock size={12} /> Pending Review</span>;
+      case 'Under Review':
+        return <span className="status-badge pending" style={{ background: 'rgba(59,130,246,0.15)', color: '#60a5fa' }}><Clock size={12} /> Under Review</span>;
       case 'More Information Required':
         return <span className="status-badge info-required"><AlertTriangle size={12} /> More Info Needed</span>;
       case 'Rejected':

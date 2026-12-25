@@ -9,37 +9,70 @@ import MedicalDisclaimer from '../../components/common/MedicalDisclaimer';
  * Case A (Gym Member): Renders trainer-assigned exercises in clean My AI Workout style.
  * Case B (Non-Gym Member): Informs user that this is for gym members and directs to Explore Gyms.
  */
-const AITrainerAssignedMode = ({ dbExercises = [], startExercise }) => {
+const AITrainerAssignedMode = () => {
   const navigate = useNavigate();
-  const [gymName, setGymName] = useState(() => localStorage.getItem('gymsync_user_gym') || '');
-  const [isLoading, setIsLoading] = useState(false);
   const token = localStorage.getItem('gymsync_token');
   const userName = localStorage.getItem('gymsync_user_name');
+  const [gymName, setGymName] = useState(() => (token && userName ? (localStorage.getItem('gymsync_user_gym') || '') : ''));
+  const [assignedPlans, setAssignedPlans] = useState([]);
+  const [isLoading, setIsLoading] = useState(Boolean(token && userName));
 
   useEffect(() => {
     if (!token || !userName) {
-      setGymName('');
       return;
     }
 
     // Verify gym subscription with backend profile
-    setIsLoading(true);
     fetch(`/api/users/${userName}`, {
       headers: { Authorization: `Bearer ${token}` }
     })
       .then(res => (res.ok ? res.json() : null))
-      .then(user => {
+      .then(async user => {
         if (user && user.subscribedGymName) {
           setGymName(user.subscribedGymName);
           localStorage.setItem('gymsync_user_gym', user.subscribedGymName);
+          try {
+            const gymRes = await fetch(`/api/gyms/my-gym-data/${encodeURIComponent(userName)}`, {
+              headers: { Authorization: `Bearer ${token}` }
+            });
+            if (gymRes.ok) {
+              const gymData = await gymRes.json();
+              setAssignedPlans(Array.isArray(gymData?.plans) ? gymData.plans : []);
+            }
+          } catch {
+            // keep empty assignedPlans
+          }
         } else {
           setGymName('');
+          setAssignedPlans([]);
           localStorage.removeItem('gymsync_user_gym');
         }
       })
       .catch(err => console.warn('Failed to verify gym subscription:', err))
       .finally(() => setIsLoading(false));
   }, [token, userName]);
+
+  // Loading state while verifying gym membership & assigned plans
+  if (isLoading) {
+    return (
+      <div
+        className="glass-panel"
+        style={{
+          padding: '48px 24px',
+          textAlign: 'center',
+          borderRadius: '16px',
+          border: '1px solid var(--card-border)',
+          maxWidth: '640px',
+          margin: '30px auto'
+        }}
+      >
+        <div className="spinner" style={{ margin: '0 auto 14px' }} />
+        <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '0.95rem' }}>
+          Checking your gym membership and trainer-assigned plans...
+        </p>
+      </div>
+    );
+  }
 
   // Case B: Not a gym member
   if (!token || !gymName) {
@@ -81,7 +114,7 @@ const AITrainerAssignedMode = ({ dbExercises = [], startExercise }) => {
             margin: '0 auto 24px auto'
           }}
         >
-          Yeh feature un users ke liye hai jo kisi gym ke member hain aur unka trainer unhe guide karta hai. (This feature is exclusively for members of registered gyms whose personal trainers prescribe customized workouts.)
+          This feature is built for registered gym members whose personal trainers prescribe customized workouts. Join a partner gym to unlock trainer-guided routines!
         </p>
         <button
           type="button"
@@ -135,15 +168,15 @@ const AITrainerAssignedMode = ({ dbExercises = [], startExercise }) => {
       </div>
 
       <div className="exercise-grid">
-        {(dbExercises.length > 0 ? dbExercises.slice(0, 12) : []).map((ex, idx) => (
+        {assignedPlans.length > 0 ? assignedPlans.map((plan, idx) => (
           <div
-            key={ex._id || ex.id || idx}
+            key={plan._id || idx}
             className="exercise-card"
             style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}
           >
             <div>
               <div className="ex-card-header">
-                <h4 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>{ex.name}</h4>
+                <h4 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)' }}>{plan.title}</h4>
                 <span
                   className="category-badge"
                   style={{
@@ -154,29 +187,28 @@ const AITrainerAssignedMode = ({ dbExercises = [], startExercise }) => {
                     borderRadius: '10px',
                   }}
                 >
-                  Trainer Prescribed
+                  {plan.planType || 'Trainer Prescribed'}
                 </span>
               </div>
-              <span className="ex-category" style={{ display: 'inline-block', marginTop: '4px', fontSize: '0.8rem', color: '#3b82f6' }}>
-                {Array.isArray(ex.targetMuscles) ? ex.targetMuscles.join(', ') : ex.category || 'Compound'}
-              </span>
-              <p className="ex-instructions" style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', margin: '10px 0', lineHeight: 1.5 }}>
-                {(ex.description || ex.instructions || 'Maintain controlled eccentric tempo and full range of motion.').substring(0, 90)}...
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', margin: '8px 0' }}>
+                {plan.description || 'Custom routine assigned by your gym trainer.'}
               </p>
-              <div style={{ display: 'flex', gap: '12px', background: 'rgba(255,255,255,0.03)', padding: '8px 12px', borderRadius: '8px', fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '12px' }}>
-                <span>🎯 Target: <strong>{ex.defaultSets || 3} Sets</strong></span>
-                <span>⚡ Reps: <strong>{ex.defaultReps || '8-12'}</strong></span>
-              </div>
+              <span style={{ fontSize: '0.78rem', color: '#3b82f6' }}>Assigned by: {plan.assignedBy || 'Gym Trainer'}</span>
             </div>
             <button
-              className="btn btn-primary btn-sm w-100"
-              style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-              onClick={() => startExercise(ex)}
+              type="button"
+              className="btn btn-primary btn-sm"
+              style={{ marginTop: '12px' }}
+              onClick={() => navigate('/your-gym')}
             >
-              <Eye size={16} /> Start Exercise
+              Open Full Plan <Eye size={14} />
             </button>
           </div>
-        ))}
+        )) : (
+          <div style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '32px', color: 'var(--text-secondary)' }}>
+            No trainer-assigned plans yet at {gymName}. Ask your gym trainer to assign a routine, or explore Your Gym.
+          </div>
+        )}
       </div>
       <MedicalDisclaimer variant="footer" />
     </div>

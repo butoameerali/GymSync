@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Mail, ShieldAlert, RotateCw } from 'lucide-react';
 import { toast } from 'react-toastify';
-import './AuthPortal.css'; // Reuse existing styles
 
 const parseJsonSafe = async (res) => {
   const text = await res.text();

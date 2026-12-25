@@ -1,25 +1,24 @@
-import React, { useState, useEffect } from 'react';
-import { Search, Dumbbell, Clock, Target, ChevronRight, Check, ShieldAlert, TrendingDown, X, Info, Eye, Flame, Footprints, Calendar, Layers, Award, AlertCircle, CheckCircle2, Sparkles, Send } from 'lucide-react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Search, Dumbbell, Clock, Target, ChevronRight, Check, ShieldAlert, TrendingDown, X, Info, Eye, Flame, Footprints, Calendar, Layers, Award, AlertCircle, CheckCircle2, Sparkles, Send, SlidersHorizontal } from 'lucide-react';
 import { toast } from 'react-toastify';
 import weightLossService from '../../features/weightLoss/weightLossService';
 import { WeightLossMedicalWarningCard, MEDICAL_WARNING_VERSION } from '../../features/weightLoss/WeightLossMedicalWarningModal';
 import { getAuthHeaders } from '../../utils/roleUtils';
-import useMasterOptions from '../../hooks/useMasterOptions';
+import SearchFilterModal from '../../components/common/SearchFilterModal';
+import { countActiveFilters } from '../../components/common/filterUtils';
 
-const DEFAULT_GOALS = ['Weight Loss', 'Muscle Building', 'Endurance', 'Strength', 'General Fitness'];
-const DEFAULT_EQUIPMENT = ['Home (No Equipment)', 'Gym (Equipment Required)', 'Full Gym', 'Dumbbells', 'Bodyweight only', 'Resistance Bands'];
-const DEFAULT_LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
+const EMPTY_PROGRAM_FILTERS = {
+  goals: [],
+  equipment: [],
+  levels: [],
+  matchBio: false
+};
 
 export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initialProgramId = null, initialSearch = '' }) => {
-  const goalOptions = ['All', ...useMasterOptions('fitnessGoals', DEFAULT_GOALS)];
-  const equipmentOptions = ['All', ...useMasterOptions('equipmentTracks', DEFAULT_EQUIPMENT)];
-  const levelOptions = ['All Levels', ...useMasterOptions('difficulties', DEFAULT_LEVELS)];
   const [query, setQuery] = useState(initialSearch || '');
-  const [goalFilter, setGoalFilter] = useState('All');
-  const [equipFilter, setEquipFilter] = useState('All');
-  const [levelFilter, setLevelFilter] = useState('All Levels');
-  const [matchBioOnly, setMatchBioOnly] = useState(false);
-  const [programs, setPrograms] = useState([]);
+  const [filters, setFilters] = useState(EMPTY_PROGRAM_FILTERS);
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [allPrograms, setAllPrograms] = useState([]);
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(null);
   const [forwardingRequest, setForwardingRequest] = useState(false);
@@ -49,26 +48,17 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
     try {
       const params = new URLSearchParams();
       params.set('type', 'Workout');
-      params.set('limit', '50');
+      params.set('limit', '100');
       if (query.trim()) params.set('search', query.trim());
-      if (goalFilter !== 'All') params.set('goal', goalFilter);
-      if (levelFilter !== 'All Levels') params.set('difficulty', levelFilter);
-      if (matchBioOnly) params.set('matchBio', 'true');
+      if (filters.matchBio) params.set('matchBio', 'true');
 
       const res = await fetch(`/api/plans/premade?${params.toString()}`, {
         headers: getAuthHeaders()
       });
       if (res.ok) {
         const data = await res.json();
-        let list = Array.isArray(data) ? data : (data.items || data.programs || []);
-        if (equipFilter !== 'All') {
-          list = list.filter((p) => {
-            const track = (p.equipmentTrack || '').toLowerCase();
-            const req = Array.isArray(p.equipmentRequired) ? p.equipmentRequired.join(' ').toLowerCase() : '';
-            return track.includes(equipFilter.toLowerCase()) || req.includes(equipFilter.toLowerCase());
-          });
-        }
-        setPrograms(list);
+        const list = Array.isArray(data) ? data : (data.items || data.programs || []);
+        setAllPrograms(list);
       }
     } catch (err) {
       console.error('BrowseProgramsTab fetch error:', err);
@@ -79,7 +69,69 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
 
   useEffect(() => {
     fetchPrograms();
-  }, [goalFilter, equipFilter, levelFilter, matchBioOnly]);
+  }, [filters.matchBio]);
+
+  // Dynamically derive filter options (genres/topics, equipment, levels) from actual trainer-authored programs
+  const programOptions = useMemo(() => {
+    const goalsSet = new Set();
+    const equipSet = new Set();
+    const levelsSet = new Set();
+
+    allPrograms.forEach((p) => {
+      if (p.goal) goalsSet.add(String(p.goal).trim());
+      if (p.category) goalsSet.add(String(p.category).trim());
+      if (p.equipmentTrack) equipSet.add(String(p.equipmentTrack).trim());
+      if (Array.isArray(p.equipmentRequired)) {
+        p.equipmentRequired.forEach((eq) => {
+          if (eq && String(eq).trim()) equipSet.add(String(eq).trim());
+        });
+      }
+      if (p.difficulty) levelsSet.add(String(p.difficulty).trim());
+      if (p.programLevel) levelsSet.add(String(p.programLevel).trim());
+    });
+
+    return {
+      goals: Array.from(goalsSet).filter(Boolean),
+      equipment: Array.from(equipSet).filter(Boolean),
+      levels: Array.from(levelsSet).filter(Boolean)
+    };
+  }, [allPrograms]);
+
+  // Apply multi-select filters client-side on fetched programs
+  const programs = useMemo(() => {
+    return allPrograms.filter((p) => {
+      if (filters.goals.length > 0) {
+        const pGoal = String(p.goal || '').toLowerCase();
+        const pCat = String(p.category || '').toLowerCase();
+        const matchGoal = filters.goals.some(g => {
+          const gl = g.toLowerCase();
+          return pGoal.includes(gl) || pCat.includes(gl);
+        });
+        if (!matchGoal) return false;
+      }
+      if (filters.equipment.length > 0) {
+        const track = String(p.equipmentTrack || '').toLowerCase();
+        const req = Array.isArray(p.equipmentRequired) ? p.equipmentRequired.join(' ').toLowerCase() : '';
+        const matchEquip = filters.equipment.some(eq => {
+          const eql = eq.toLowerCase();
+          return track.includes(eql) || req.includes(eql);
+        });
+        if (!matchEquip) return false;
+      }
+      if (filters.levels.length > 0) {
+        const diff = String(p.difficulty || '').toLowerCase();
+        const lvl = String(p.programLevel || '').toLowerCase();
+        const matchLevel = filters.levels.some(l => {
+          const ll = l.toLowerCase();
+          return diff === ll || lvl === ll;
+        });
+        if (!matchLevel) return false;
+      }
+      return true;
+    });
+  }, [allPrograms, filters]);
+
+  const activeFilterCount = countActiveFilters(filters);
 
   useEffect(() => {
     if (initialProgramId) {
@@ -362,100 +414,8 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
         </div>
       )}
 
-      {/* Goal Filter Pills */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', paddingBottom: '4px' }}>
-        {goalOptions.map(g => (
-          <button
-            key={g}
-            type="button"
-            onClick={() => setGoalFilter(g)}
-            style={{
-              padding: '6px 14px',
-              borderRadius: '20px',
-              fontSize: '0.85rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              border: goalFilter === g ? '1px solid #10b981' : '1px solid var(--card-border)',
-              background: goalFilter === g ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
-              color: goalFilter === g ? '#10b981' : 'var(--text-secondary)'
-            }}
-          >
-            {g === 'Weight Loss' ? '📉 Weight Loss Protocols' : g}
-          </button>
-        ))}
-      </div>
-
-      {/* Quick Persona Pills (Match My Bio / Beginner / Home / Gym) */}
-      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
-        <button
-          type="button"
-          onClick={() => setMatchBioOnly(prev => !prev)}
-          style={{
-            padding: '4px 11px',
-            borderRadius: '16px',
-            fontSize: '0.78rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-            border: matchBioOnly ? '1px solid #1d4ed8' : '1px solid var(--card-border)',
-            background: matchBioOnly ? 'rgba(29, 78, 216, 0.15)' : 'transparent',
-            color: matchBioOnly ? '#2563eb' : 'var(--text-secondary)'
-          }}
-        >
-          🎯 Match My Bio
-        </button>
-        <button
-          type="button"
-          onClick={() => { setLevelFilter(prev => prev === 'Beginner' ? 'All Levels' : 'Beginner'); }}
-          style={{
-            padding: '4px 11px',
-            borderRadius: '16px',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            border: levelFilter === 'Beginner' ? '1px solid #38bdf8' : '1px solid var(--card-border)',
-            background: levelFilter === 'Beginner' ? 'rgba(56, 189, 248, 0.15)' : 'transparent',
-            color: levelFilter === 'Beginner' ? '#38bdf8' : 'var(--text-secondary)'
-          }}
-        >
-          🌱 Beginner Friendly
-        </button>
-        <button
-          type="button"
-          onClick={() => { setEquipFilter(prev => prev === 'Home (No Equipment)' ? 'All' : 'Home (No Equipment)'); }}
-          style={{
-            padding: '4px 11px',
-            borderRadius: '16px',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            border: equipFilter === 'Home (No Equipment)' ? '1px solid #10b981' : '1px solid var(--card-border)',
-            background: equipFilter === 'Home (No Equipment)' ? 'rgba(16, 185, 129, 0.15)' : 'transparent',
-            color: equipFilter === 'Home (No Equipment)' ? '#10b981' : 'var(--text-secondary)'
-          }}
-        >
-          🏠 Home (No Equipment)
-        </button>
-        <button
-          type="button"
-          onClick={() => { setEquipFilter(prev => prev === 'Gym (Equipment Required)' ? 'All' : 'Gym (Equipment Required)'); }}
-          style={{
-            padding: '4px 11px',
-            borderRadius: '16px',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-            border: equipFilter === 'Gym (Equipment Required)' ? '1px solid #a855f7' : '1px solid var(--card-border)',
-            background: equipFilter === 'Gym (Equipment Required)' ? 'rgba(168, 85, 247, 0.15)' : 'transparent',
-            color: equipFilter === 'Gym (Equipment Required)' ? '#c084fc' : 'var(--text-secondary)'
-          }}
-        >
-          🏋️ Gym Equipment
-        </button>
-      </div>
-
-      {/* Search & Filters */}
-      <form onSubmit={handleSearch} style={{ display: 'flex', gap: '10px', marginBottom: '20px', flexWrap: 'wrap' }}>
+      {/* Search & Unified Filter Icon */}
+      <form onSubmit={handleSearch} style={{ display: 'flex', gap: '10px', marginBottom: activeFilterCount > 0 ? '12px' : '20px', flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ flex: 1, minWidth: '200px', position: 'relative' }}>
           <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
           <input
@@ -466,16 +426,40 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
             style={{ width: '100%', paddingLeft: '36px', padding: '10px 10px 10px 36px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '10px', color: 'var(--text-primary)', boxSizing: 'border-box' }}
           />
         </div>
-        <select value={levelFilter} onChange={e => setLevelFilter(e.target.value)}
-          aria-label="Difficulty level"
-          style={{ padding: '10px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '10px', color: 'var(--text-primary)' }}>
-          {levelOptions.map(l => <option key={l} value={l}>{l}</option>)}
-        </select>
-        <select value={equipFilter} onChange={e => setEquipFilter(e.target.value)}
-          aria-label="Equipment track"
-          style={{ padding: '10px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '10px', color: 'var(--text-primary)' }}>
-          {equipmentOptions.map(e => <option key={e} value={e}>{e}</option>)}
-        </select>
+        <button
+          type="button"
+          onClick={() => setIsFilterOpen(true)}
+          aria-label="Open program filters"
+          title="Filter programs by tags, equipment & level"
+          style={{
+            padding: '10px 14px',
+            background: activeFilterCount > 0 ? 'rgba(56, 189, 248, 0.14)' : 'var(--card-bg)',
+            border: activeFilterCount > 0 ? '1px solid #38bdf8' : '1px solid var(--card-border)',
+            borderRadius: '10px',
+            color: activeFilterCount > 0 ? '#38bdf8' : 'var(--text-primary)',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            cursor: 'pointer',
+            fontWeight: 600
+          }}
+        >
+          <SlidersHorizontal size={16} />
+          <span>Filter</span>
+          {activeFilterCount > 0 && (
+            <span style={{
+              background: '#38bdf8',
+              color: '#0f172a',
+              borderRadius: '999px',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              padding: '1px 6px',
+              lineHeight: 1.3
+            }}>
+              {activeFilterCount}
+            </span>
+          )}
+        </button>
         <button type="submit" className="btn btn-primary" style={{ padding: '10px 20px' }}>Search</button>
         <button
           type="button"
@@ -487,6 +471,50 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
           <Sparkles size={15} /> Ask AI
         </button>
       </form>
+
+      {/* Active Filter Chips (only shown when user selects filters) */}
+      {activeFilterCount > 0 && (
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px', alignItems: 'center' }}>
+          {filters.matchBio && (
+            <button type="button" onClick={() => setFilters(f => ({ ...f, matchBio: false }))}
+              style={{ padding: '4px 10px', borderRadius: '16px', fontSize: '0.78rem', fontWeight: 600, background: 'rgba(56, 189, 248, 0.14)', border: '1px solid #38bdf8', color: '#38bdf8', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              Match My Bio <X size={12} />
+            </button>
+          )}
+          {filters.goals.map(g => (
+            <button key={`g-${g}`} type="button" onClick={() => setFilters(f => ({ ...f, goals: f.goals.filter(x => x !== g) }))}
+              style={{ padding: '4px 10px', borderRadius: '16px', fontSize: '0.78rem', fontWeight: 600, background: 'rgba(16, 185, 129, 0.14)', border: '1px solid #10b981', color: '#10b981', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              {g} <X size={12} />
+            </button>
+          ))}
+          {filters.equipment.map(eq => (
+            <button key={`e-${eq}`} type="button" onClick={() => setFilters(f => ({ ...f, equipment: f.equipment.filter(x => x !== eq) }))}
+              style={{ padding: '4px 10px', borderRadius: '16px', fontSize: '0.78rem', fontWeight: 600, background: 'rgba(168, 85, 247, 0.14)', border: '1px solid #a855f7', color: '#c084fc', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              {eq} <X size={12} />
+            </button>
+          ))}
+          {filters.levels.map(lvl => (
+            <button key={`l-${lvl}`} type="button" onClick={() => setFilters(f => ({ ...f, levels: f.levels.filter(x => x !== lvl) }))}
+              style={{ padding: '4px 10px', borderRadius: '16px', fontSize: '0.78rem', fontWeight: 600, background: 'rgba(245, 158, 11, 0.14)', border: '1px solid #f59e0b', color: '#fbbf24', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              {lvl} <X size={12} />
+            </button>
+          ))}
+          <button type="button" onClick={() => setFilters(EMPTY_PROGRAM_FILTERS)}
+            style={{ padding: '4px 10px', borderRadius: '16px', fontSize: '0.76rem', fontWeight: 600, background: 'transparent', border: '1px solid var(--card-border)', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+            Clear All
+          </button>
+        </div>
+      )}
+
+      <SearchFilterModal
+        isOpen={isFilterOpen}
+        onClose={() => setIsFilterOpen(false)}
+        filters={filters}
+        onApply={(nextFilters) => setFilters({ ...EMPTY_PROGRAM_FILTERS, ...nextFilters })}
+        onReset={() => setFilters(EMPTY_PROGRAM_FILTERS)}
+        mode="programs"
+        programOptions={programOptions}
+      />
 
       {/* Program Cards */}
       {loading ? (

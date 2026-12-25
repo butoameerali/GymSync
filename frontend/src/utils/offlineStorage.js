@@ -51,31 +51,43 @@ export const syncWithBackend = async () => {
   if (unsynced.length === 0) return;
 
   const token = localStorage.getItem('gymsync_token');
-  if (token) {
-    const todayStr = new Date().toISOString().split('T')[0];
-    for (const item of unsynced) {
-      try {
-        await fetch('/api/activity/log-workout', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({
-            date: todayStr,
-            exerciseName: item.exercise,
-            sets: 1,
-            reps: item.reps || 1,
-            caloriesBurned: item.calories || 20,
-            mode: 'manual'
-          })
-        });
-      } catch (err) {
-        console.warn('Failed to sync workout item:', err);
+  if (!token) return;
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const syncedIds = new Set();
+
+  for (const item of unsynced) {
+    try {
+      const itemDate = item.date ? String(item.date).split('T')[0] : todayStr;
+      const res = await fetch('/api/activity/log-workout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          date: itemDate,
+          exerciseName: item.exercise,
+          sets: 1,
+          reps: item.reps || 1,
+          caloriesBurned: item.calories || 20,
+          mode: 'manual'
+        })
+      });
+      if (res.ok) {
+        syncedIds.add(item.id);
+      } else {
+        console.warn('Failed to sync workout item, server returned:', res.status);
       }
+    } catch (err) {
+      console.warn('Failed to sync workout item:', err);
     }
   }
 
-  const updatedHistory = history.map(item => ({ ...item, synced: true }));
-  localStorage.setItem(EXERCISE_KEY, JSON.stringify(updatedHistory));
+  if (syncedIds.size > 0) {
+    const updatedHistory = history.map(item =>
+      item && syncedIds.has(item.id) ? { ...item, synced: true } : item
+    );
+    localStorage.setItem(EXERCISE_KEY, JSON.stringify(updatedHistory));
+  }
 };

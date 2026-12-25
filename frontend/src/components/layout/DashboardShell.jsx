@@ -4,7 +4,6 @@ import { getNavigationForRole, hydrateRoleNavigation } from '../../config/naviga
 import * as Icons from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import './DashboardShell.css';
 
 const DashboardShell = ({
   userRole = 'User',

@@ -1,10 +1,11 @@
-import User from '../models/User.js';
+import { findAllAccounts } from '../utils/accountResolver.js';
 import Gym from '../models/Gym.js';
 import Post from '../models/Post.js';
 import PreMadePlan from '../models/PreMadePlan.js';
 import { escapeRegex } from '../utils/validation.js';
 import { sanitizePublicProfile } from '../services/ai/workoutBuddyFinder.js';
 import SiteContent from '../models/SiteContent.js';
+import { parseNaturalSearchFilter, syncSearchFiltersFromDatabase } from '../services/ai/searchFilterAI.js';
 
 const DEFAULT_TRAINING_TAGS = [
   { label: 'Cardio', category: 'training' },
@@ -28,6 +29,11 @@ const DEFAULT_AREA_TAGS = [
 
 let searchOptionCache = null;
 let searchOptionCacheAt = 0;
+
+export function invalidateSearchOptionCache() {
+  searchOptionCache = null;
+  searchOptionCacheAt = 0;
+}
 async function getSearchOptionLists() {
   if (searchOptionCache && Date.now() - searchOptionCacheAt < 60_000) return searchOptionCache;
   try {
@@ -158,7 +164,7 @@ export const globalSearch = async (req, res) => {
       isDeleted: { $ne: true },
       isBanned: { $ne: true },
       isDeactivated: { $ne: true },
-      accountStatus: { $nin: ['Suspended', 'Deactivated', 'Deleted'] },
+      accountStatus: { $nin: ['Banned', 'Suspended', 'Deactivated', 'Deleted'] },
       'privacySettings.isProfilePublic': { $ne: false }
     };
     if (rx) {
@@ -327,10 +333,12 @@ export const globalSearch = async (req, res) => {
 
     const [usersRaw, gymsRaw, postsRaw, programsRaw] = await Promise.all([
       shouldSearch('users')
-        ? User.find(userFilter)
-            .select('_id name username role profilePic city subscribedGymName fitnessGoal bio privacySettings')
-            .limit(limit)
-            .lean()
+        ? findAllAccounts(userFilter, {
+            includeAdmin: false,
+            select: '_id name username role profilePic city subscribedGymName fitnessGoal bio privacySettings',
+            lean: true,
+            limit,
+          })
         : Promise.resolve([]),
 
       shouldSearch('gyms')
@@ -428,5 +436,61 @@ export const globalSearch = async (req, res) => {
   } catch (error) {
     console.error('globalSearch error:', error);
     return res.status(500).json({ message: 'Failed to execute global search' });
+  }
+};
+
+/**
+ * @desc    AI-powered natural language search filter parser
+ * @route   POST /api/search/ai-parse
+ * @access  Public
+ */
+function buildAppliedChips(parsed) {
+  const chips = [];
+  if (parsed?.type && parsed.type !== 'all') {
+    chips.push({ key: 'type', label: `Category: ${parsed.type}`, value: parsed.type });
+  }
+  const f = parsed?.filters || {};
+  if (f.genderAccess) chips.push({ key: 'genderAccess', label: f.genderAccess === 'women' ? 'Women / Ladies' : 'Co-Ed / Mixed', value: f.genderAccess });
+  if (f.femaleTrainer) chips.push({ key: 'femaleTrainer', label: 'Female Trainer', value: true });
+  if (f.hasTrainer) chips.push({ key: 'hasTrainer', label: 'Trainer Included', value: true });
+  if (f.minPrice || f.maxPrice) chips.push({ key: 'priceRange', label: `Fee: ${f.minPrice || 0}–${f.maxPrice || 'Any'}`, value: { minPrice: f.minPrice || '', maxPrice: f.maxPrice || '' } });
+  if (f.area) chips.push({ key: 'area', label: `Area: ${f.area}`, value: f.area });
+  if (f.tag) chips.push({ key: 'tag', label: `Tag: ${f.tag}`, value: f.tag });
+  if (f.difficulty) chips.push({ key: 'difficulty', label: `Level: ${f.difficulty}`, value: f.difficulty });
+  if (f.role) chips.push({ key: 'role', label: `Role: ${f.role}`, value: f.role });
+  if (f.postType) chips.push({ key: 'postType', label: `Post: ${f.postType}`, value: f.postType });
+  return chips;
+}
+
+export const aiParseSearchFilter = async (req, res) => {
+  try {
+    const prompt = String(req.body?.prompt || '').trim();
+    if (!prompt) {
+      return res.status(400).json({ message: 'Please enter a search description to parse.' });
+    }
+    const parsed = await parseNaturalSearchFilter(prompt);
+    return res.json({
+      ...parsed,
+      appliedChips: buildAppliedChips(parsed),
+    });
+  } catch (error) {
+    console.error('aiParseSearchFilter error:', error);
+    return res.status(500).json({ message: 'Failed to parse AI search filter' });
+  }
+};
+
+/**
+ * @desc    AI/Database auto-sync for dynamic search filter options
+ * @route   POST /api/search/ai-sync-filters
+ * @access  Admin / SuperAdmin
+ */
+export const aiSyncSearchFilters = async (req, res) => {
+  try {
+    const result = await syncSearchFiltersFromDatabase();
+    invalidateSearchOptionCache();
+    return res.json(result);
+  } catch (error) {
+    console.error('aiSyncSearchFilters error:', error);
+    return res.status(500).json({ message: 'Failed to sync dynamic search filters' });
   }
 };

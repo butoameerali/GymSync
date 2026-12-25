@@ -274,6 +274,10 @@ const exerciseSchema = new mongoose.Schema({
     type: String,
     default: 'FitnessInstructor'
   },
+  customFields: [{
+    label: { type: String, trim: true, default: '' },
+    value: { type: String, default: '' }
+  }],
   updatedBy: {
     type: String,
     default: 'System'

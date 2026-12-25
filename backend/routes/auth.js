@@ -17,7 +17,8 @@ import {
   getMySessions,
   revokeSession,
   revokeOtherSessions,
-  updateTwoFactor
+  updateTwoFactor,
+  updateMyProfile
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
 import { rateLimiter } from '../middleware/securityMiddleware.js';
@@ -48,5 +49,6 @@ router.get('/sessions', protect, getMySessions);
 router.delete('/sessions/:id', protect, revokeSession);
 router.post('/sessions/revoke-others', protect, revokeOtherSessions);
 router.put('/two-factor', protect, updateTwoFactor);
+router.put('/profile', protect, updateMyProfile);
 
 export default router;

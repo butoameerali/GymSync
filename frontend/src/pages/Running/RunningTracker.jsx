@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { MapPin, Play, Square, Flame, Activity } from 'lucide-react';
 import { saveExerciseProgress } from '../../utils/offlineStorage';
-import './RunningTracker.css';
 
 const RunningTracker = () => {
   const [isTracking, setIsTracking] = useState(false);
@@ -59,31 +58,52 @@ const RunningTracker = () => {
     // Watch Position
     watchIdRef.current = navigator.geolocation.watchPosition(
       (position) => {
+        const acc = position.coords.accuracy;
+        if (typeof acc === 'number' && acc > 30) {
+          setStatus(`Waiting for accurate GPS (±${Math.round(acc)}m)...`);
+          return;
+        }
+
+        const rawSpeed = position.coords.speed;
+        if (typeof rawSpeed === 'number' && rawSpeed >= 0 && rawSpeed < 0.4) {
+          setStatus('GPS Connected (Stationary)');
+          return;
+        }
+
         setStatus('Tracking Location (Offline Ready)');
         const currentPos = {
           lat: position.coords.latitude,
-          lon: position.coords.longitude
+          lon: position.coords.longitude,
+          ts: Date.now()
         };
 
         if (lastPosRef.current) {
+          const dtSeconds = (currentPos.ts - lastPosRef.current.ts) / 1000;
+          if (dtSeconds < 0.8) return;
+
           const dist = calculateDistance(
             lastPosRef.current.lat, lastPosRef.current.lon,
             currentPos.lat, currentPos.lon
           );
-          // Only add distance & calories if user actually moved (> 3m to avoid GPS drift)
-          if (dist > 3 && dist < 80) {
+          const minMoveMeters = Math.max(6, Math.min((acc || 10) * 0.85, 22));
+          const impliedSpeedMs = dist / dtSeconds;
+
+          // Only add distance & calories if user actually moved beyond GPS noise floor and within realistic speed
+          if (dist >= minMoveMeters && dist < 60 && impliedSpeedMs <= 6.5) {
             const weightKg = getUserWeightKg();
             const addedKcal = weightKg * (dist / 1000) * 1.036;
             setDistance(prev => prev + dist);
             setCalories(prev => prev + addedKcal);
+            lastPosRef.current = currentPos;
           }
+        } else {
+          lastPosRef.current = currentPos;
         }
-        lastPosRef.current = currentPos;
       },
       (error) => {
         setStatus(`GPS Error: ${error.message}`);
       },
-      { enableHighAccuracy: true, maximumAge: 10000, timeout: 5000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
     );
 
     setIsTracking(true);

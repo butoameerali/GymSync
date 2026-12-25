@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Activity, Dumbbell, Flame, MapPin, Calendar, Award, AlertTriangle, FileText, ChevronRight, PlusCircle, Building } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useNavigate } from 'react-router-dom';
@@ -9,7 +9,6 @@ import DashboardShell from '../../components/layout/DashboardShell';
 import StatCard from '../../components/ui/StatCard';
 import { ActivityTrackerCard } from './ActivityTrackerCard';
 import DailyCheckInCard from '../../components/wellbeing/DailyCheckInCard';
-import './UserDashboard.css';
 
 const UserDashboard = () => {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview', 'plans', 'complaints'
@@ -24,22 +23,20 @@ const UserDashboard = () => {
   const [selectedComplaint, setSelectedComplaint] = useState(null);
   const [chatInput, setChatInput] = useState('');
   const [showDailyCheckIn, setShowDailyCheckIn] = useState(false);
+  const [loadWarning, setLoadWarning] = useState('');
 
   const navigate = useNavigate();
   const userName = localStorage.getItem('gymsync_user_name') || 'Fitness User';
 
-  useEffect(() => {
-    fetchUserData();
-  }, []);
-
-  const fetchUserData = async () => {
+  const fetchUserData = useCallback(async () => {
     setLoading(true);
+    setLoadWarning('');
     const token = localStorage.getItem('gymsync_token') || '';
     const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
     const today = new Date().toISOString().split('T')[0];
 
     try {
-      const [userDashRes, progressRes, gymRes, complaintsRes, checkInRes, energyRes, profileRes] = await Promise.allSettled([
+      const results = await Promise.allSettled([
         fetch(`/api/users/dashboard/${encodeURIComponent(userName)}`, { headers }),
         fetch('/api/users/workout-progress', { headers }),
         fetch(`/api/gyms/my-gym-data/${encodeURIComponent(userName)}`, { headers }),
@@ -48,6 +45,14 @@ const UserDashboard = () => {
         fetch(`/api/activity/today-energy?date=${today}`, { headers }),
         fetch(`/api/users/${encodeURIComponent(userName)}`, { headers })
       ]);
+      const [userDashRes, progressRes, gymRes, complaintsRes, checkInRes, energyRes, profileRes] = results;
+
+      const coreFailed = [userDashRes, progressRes].some(
+        r => r.status === 'rejected' || (r.status === 'fulfilled' && !r.value.ok)
+      );
+      if (coreFailed) {
+        setLoadWarning('Some dashboard metrics could not be loaded. Showing available data.');
+      }
 
       if (userDashRes.status === 'fulfilled' && userDashRes.value.ok) {
         const data = await userDashRes.value.json().catch(() => null);
@@ -87,10 +92,15 @@ const UserDashboard = () => {
       }
     } catch (err) {
       console.error('Error fetching user dashboard:', err);
+      setLoadWarning('Network error loading dashboard data.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [userName]);
+
+  useEffect(() => {
+    fetchUserData();
+  }, [fetchUserData]);
 
   const handleSendChatMessage = async (complaintId) => {
     if (!chatInput.trim()) return;
@@ -183,6 +193,14 @@ const UserDashboard = () => {
       </div>
 
       <div className="container user-dashboard-content">
+        {loadWarning && !loading && (
+          <div className="glass-panel" style={{ padding: '12px 16px', marginBottom: '16px', border: '1px solid rgba(245, 158, 11, 0.35)', background: 'rgba(245, 158, 11, 0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.88rem', color: '#fbbf24' }}>{loadWarning}</span>
+            <button type="button" className="btn btn-outline btn-sm" onClick={fetchUserData}>
+              Retry
+            </button>
+          </div>
+        )}
         {loading ? (
           <div style={{ padding: '40px 0' }}>
             <SkeletonLoader height="120px" borderRadius="16px" />
@@ -267,31 +285,57 @@ const UserDashboard = () => {
 
                   {/* Today's Workout Command Center Card */}
                   <div className="glass-panel" style={{ padding: '24px', marginTop: '24px', border: '1px solid rgba(59, 130, 246, 0.3)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                          <span className="badge" style={{ background: 'rgba(59,130,246,0.15)', color: '#60a5fa', padding: '4px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 'bold' }}>
-                            {activeDayItem?.day_number ? `DAY ${activeDayItem.day_number} MISSION` : "TODAY'S MISSION"}
-                          </span>
+                    {activeDayItem ? (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                            <span className="badge" style={{ background: 'rgba(59,130,246,0.15)', color: '#60a5fa', padding: '4px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 'bold' }}>
+                              {`DAY ${activeDayItem.day_number || activeDayNum} MISSION`}
+                            </span>
+                          </div>
+                          <h3 style={{ margin: '0 0 6px 0', fontSize: '1.25rem' }}>
+                            {activeDayItem.workout_title || `Day ${activeDayNum} Workout`}
+                          </h3>
+                          <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '0.88rem' }}>
+                            {isTodayCompleted
+                              ? `✅ Day ${activeDayNum} workout completed! Great job on your consistency.`
+                              : `${activeDayItem.exercises?.length || 0} Exercises scheduled • AI form verification & sequential tracking enabled.`}
+                          </p>
                         </div>
-                        <h3 style={{ margin: '0 0 6px 0', fontSize: '1.25rem' }}>
-                          {activeDayItem?.workout_title || "Full Body Readiness & Hypertrophy"}
-                        </h3>
-                        <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '0.88rem' }}>
-                          {isTodayCompleted
-                            ? `✅ Day ${activeDayNum} workout completed! Great job on your consistency.`
-                            : `${activeDayItem?.exercises?.length || 4} Exercises scheduled • AI form verification & sequential tracking enabled.`}
-                        </p>
+                        <button 
+                          className="btn btn-primary"
+                          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', fontSize: '0.95rem' }}
+                          onClick={() => navigate('/ai-trainer')}
+                        >
+                          <Dumbbell size={18} />
+                          {isTodayCompleted ? "Review Today's Workout" : "Start Today's Workout"}
+                        </button>
                       </div>
-                      <button 
-                        className="btn btn-primary"
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', fontSize: '0.95rem' }}
-                        onClick={() => navigate('/ai-trainer')}
-                      >
-                        <Dumbbell size={18} />
-                        {isTodayCompleted ? "Review Today's Workout" : "Start Today's Workout"}
-                      </button>
-                    </div>
+                    ) : (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                            <span className="badge" style={{ background: 'rgba(59,130,246,0.15)', color: '#60a5fa', padding: '4px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 'bold' }}>
+                              GET STARTED
+                            </span>
+                          </div>
+                          <h3 style={{ margin: '0 0 6px 0', fontSize: '1.25rem' }}>
+                            No active workout plan yet
+                          </h3>
+                          <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '0.88rem' }}>
+                            Start an AI-tailored workout split or browse certified programs to unlock your daily missions.
+                          </p>
+                        </div>
+                        <button 
+                          className="btn btn-primary"
+                          style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 20px', fontSize: '0.95rem' }}
+                          onClick={() => navigate('/ai-trainer')}
+                        >
+                          <PlusCircle size={18} />
+                          Start or Browse a Program
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Active / Last Program & Recent Exercises Snapshot */}
@@ -460,13 +504,69 @@ const UserDashboard = () => {
                       </div>
                       <h4>Balanced Recovery Diet Guidelines</h4>
                       <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', margin: '10px 0' }}>
-                        Track your meals, log Pakistani foods, and view daily energy intake vs expenditure.
+                        Track your meals, log foods from the Food Library, and view daily energy intake vs expenditure.
                       </p>
                       <button className="btn btn-outline btn-sm" onClick={() => navigate('/food-log')}>
                         Open Food Log
                       </button>
                     </div>
                   </div>
+                )}
+              </div>
+            )}
+
+            {/* MEMBERSHIP TAB (from DashboardShell sidebar) */}
+            {activeTab === 'membership' && (
+              <div className="glass-panel" style={{ padding: '24px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                    <Building size={28} color="var(--primary-accent)" />
+                    <div>
+                      <h3 style={{ margin: 0 }}>{gymData?.gym?.name || userData?.user?.subscribedGymName || 'No Active Gym Membership'}</h3>
+                      <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: '4px 0 0 0' }}>
+                        {gymData?.gym?.name || userData?.user?.subscribedGymName
+                          ? `${gymData?.membershipType || userData?.user?.gymMembershipType || 'Active Pass'} • Subscribed`
+                          : 'Find certified fitness centers, book facility tours, and train with professional trainers.'}
+                      </p>
+                    </div>
+                  </div>
+                  {gymData?.gym?.name || userData?.user?.subscribedGymName ? (
+                    <button className="btn btn-primary btn-sm" onClick={() => navigate('/your-gym')}>
+                      Open Your Gym Portal <ChevronRight size={16} />
+                    </button>
+                  ) : (
+                    <button className="btn btn-primary btn-sm" onClick={() => navigate('/explore')}>
+                      <MapPin size={16} /> Explore Gyms
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* WORKOUT HISTORY TAB (from DashboardShell sidebar) */}
+            {activeTab === 'history' && (
+              <div className="glass-panel" style={{ padding: '24px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+                  <div>
+                    <h3 style={{ margin: 0 }}>Workout &amp; Program History</h3>
+                    <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', margin: '4px 0 0 0' }}>
+                      Completed workouts: {workoutProgress?.completedDays?.length ?? userData?.stats?.totalWorkouts ?? 0} • Streak: {workoutProgress?.streak ?? userData?.stats?.currentStreakDays ?? 0} Days
+                    </p>
+                  </div>
+                  <button className="btn btn-outline btn-sm" onClick={() => navigate('/profile')}>
+                    View Full History on Profile <ChevronRight size={15} />
+                  </button>
+                </div>
+                {profileSummary?.exerciseHistory?.length > 0 ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                    {profileSummary.exerciseHistory.map((ex, i) => (
+                      <span key={ex._id || i} style={{ padding: '8px 12px', borderRadius: '10px', background: 'var(--card-bg)', border: '1px solid var(--card-border)', fontSize: '0.82rem' }}>
+                        <strong>{ex.exerciseName}</strong> ({ex.setsCompleted || 0}×{ex.repsPerSet || '—'})
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p style={{ color: 'var(--text-secondary)', margin: 0 }}>No exercise logs recorded yet. Start a session in AI Trainer!</p>
                 )}
               </div>
             )}

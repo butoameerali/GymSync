@@ -13,6 +13,8 @@ process.env.NODE_ENV = 'test';
 import { getTestMongoUri } from './mongoTestHelper.js';
 import app from '../index.js';
 import User from '../models/User.js';
+import PendingSignup from '../models/PendingSignup.js';
+import { StoreManager, SuperAdmin, GymOwner } from '../models/PanelAccounts.js';
 import Gym from '../models/Gym.js';
 import Organization from '../models/Organization.js';
 import VerificationDocument from '../models/VerificationDocument.js';
@@ -60,6 +62,10 @@ async function runRoleIsolationAndBranchVerificationTests() {
 
     // Cleanup any lingering test records
     await User.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
+    await StoreManager.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
+    await SuperAdmin.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
+    await GymOwner.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
+    await PendingSignup.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
     await Gym.deleteMany({ name: { $regex: /Isolation Test/ } });
     await Organization.deleteMany({ name: { $regex: /Isolation Org/ } });
 
@@ -80,13 +86,13 @@ async function runRoleIsolationAndBranchVerificationTests() {
       })
     });
     const regData = await regRes.json();
-    assert(regRes.status === 201, 'Public user registration returns HTTP 201');
+    assert(regRes.status === 200, 'Public user registration returns HTTP 200 (PendingSignup)');
     assert(regData.requiresEmailVerification === true, 'Registration flags requiresEmailVerification: true');
-    assert(regData.isEmailVerified === false, 'Registration creates account with isEmailVerified: false');
+    assert(regData.isEmailVerified === false, 'Registration flags isEmailVerified: false');
 
-    const createdUser = await User.findOne({ email: testUserEmail });
-    assert(createdUser && createdUser.otpPurpose === 'signup', 'Database records otpPurpose === "signup"');
-    assert(createdUser.otpCode && createdUser.otpCode.length === 64, 'OTP code is securely hashed with SHA-256');
+    const pendingSignup = await PendingSignup.findOne({ email: testUserEmail });
+    assert(pendingSignup && pendingSignup.role === 'User', 'PendingSignup record created in database');
+    assert(pendingSignup.otpCode && pendingSignup.otpCode.length === 64, 'OTP code is securely hashed with SHA-256');
 
     // Attempt 1: Incorrect OTP
     const wrong1Res = await fetch(`${BASE_URL}/api/auth/verify-signup-otp`, {
@@ -115,13 +121,24 @@ async function runRoleIsolationAndBranchVerificationTests() {
     const wrong3Data = await wrong3Res.json();
     assert(wrong3Res.status === 429, '3rd invalid OTP attempt triggers HTTP 429 lockout');
 
-    const lockedUser = await User.findOne({ email: testUserEmail });
-    assert(!lockedUser.otpCode, 'OTP code is invalidated and cleared in database after 3 failed attempts');
+    const lockedPending = await PendingSignup.findOne({ email: testUserEmail });
+    assert(!lockedPending, 'PendingSignup record is invalidated and deleted after 3 failed attempts');
+
+    // Re-register to test resend-signup-otp and successful verify-signup-otp
+    await fetch(`${BASE_URL}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Athlete One',
+        email: testUserEmail,
+        password: 'Password123!',
+        role: 'user'
+      })
+    });
 
     // Resend OTP (simulating cooldown expiry)
-    await User.updateOne({ email: testUserEmail }, {
-      lastOtpSentAt: new Date(Date.now() - 65 * 1000),
-      otpLastSentAt: new Date(Date.now() - 65 * 1000)
+    await PendingSignup.updateOne({ email: testUserEmail }, {
+      lastOtpSentAt: new Date(Date.now() - 65 * 1000)
     });
     const resendRes = await fetch(`${BASE_URL}/api/auth/resend-signup-otp`, {
       method: 'POST',
@@ -133,7 +150,7 @@ async function runRoleIsolationAndBranchVerificationTests() {
     // Seed known OTP to simulate email reception
     const validOtp = '654321';
     const validHash = crypto.createHash('sha256').update(validOtp).digest('hex');
-    await User.updateOne({ email: testUserEmail }, {
+    await PendingSignup.updateOne({ email: testUserEmail }, {
       otpCode: validHash,
       otpAttempts: 0,
       otpExpiresAt: new Date(Date.now() + 10 * 60 * 1000)
@@ -145,7 +162,7 @@ async function runRoleIsolationAndBranchVerificationTests() {
       body: JSON.stringify({ email: testUserEmail, otp: validOtp })
     });
     const verifySuccessData = await verifySuccessRes.json();
-    assert(verifySuccessRes.status === 200, 'Submitting correct OTP returns HTTP 200');
+    assert(verifySuccessRes.status === 201, 'Submitting correct OTP returns HTTP 201');
     assert(verifySuccessData.isEmailVerified === true, 'Response confirms isEmailVerified: true');
     assert(verifySuccessData.token, 'Session JWT token issued upon successful verification');
 
@@ -168,7 +185,7 @@ async function runRoleIsolationAndBranchVerificationTests() {
     assert(exploitRegRes.status === 403, 'Public registration payload requesting "Admin" role is rejected with HTTP 403 Forbidden');
 
     // Create an authorized Admin account
-    const adminUser = await User.create({
+    const adminUser = await SuperAdmin.create({
       name: 'Super Admin Officer',
       email: 'admin_officer@isolation-test.com',
       password: 'Password123!',
@@ -194,7 +211,7 @@ async function runRoleIsolationAndBranchVerificationTests() {
     const provData = await provRes.json();
     assert(provRes.status === 201, 'Authorized Admin successfully provisions StoreManager via POST /api/admin/store-managers');
 
-    const smUser = await User.findOne({ email: storeManagerEmail });
+    const smUser = await StoreManager.findOne({ email: storeManagerEmail });
     assert(smUser && smUser.role === 'StoreManager', 'Provisioned user has role: "StoreManager"');
     assert(String(smUser.invitedBy) === String(adminUser._id), 'Audit trail links invitedBy to Admin who provisioned account');
 
@@ -211,7 +228,7 @@ async function runRoleIsolationAndBranchVerificationTests() {
     console.log('\n--- 3. MULTI-BRANCH & AES-256-GCM VERIFICATION APPLICATION ---');
 
     const ownerEmail = 'gymowner@isolation-test.com';
-    const gymOwner = await User.create({
+    const gymOwner = await GymOwner.create({
       name: 'Enterprise Gym Owner',
       email: ownerEmail,
       password: 'OwnerPassword123!',
@@ -530,6 +547,10 @@ async function runRoleIsolationAndBranchVerificationTests() {
   } finally {
     // Cleanup test data
     await User.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
+    await StoreManager.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
+    await SuperAdmin.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
+    await GymOwner.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
+    await PendingSignup.deleteMany({ email: { $regex: /@isolation-test\.com$/ } });
     await Gym.deleteMany({ name: { $regex: /Isolation Test/ } });
     await Organization.deleteMany({ name: { $regex: /Isolation Org/ } });
 

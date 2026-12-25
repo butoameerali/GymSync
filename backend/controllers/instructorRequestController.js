@@ -51,6 +51,7 @@ export const createInstructorRequest = async (req, res) => {
       description: description || '',
       priority: selectedPriority,
       assignedTo: assignedTo || 'All',
+      dueDate: dueDate ? new Date(dueDate) : null,
       status: 'Pending'
     });
 

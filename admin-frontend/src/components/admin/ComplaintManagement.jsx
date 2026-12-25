@@ -33,6 +33,8 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
   const [resolutionNotes, setResolutionNotes] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
   const [inspectionTicket, setInspectionTicket] = useState(null);
+  const [chatInput, setChatInput] = useState('');
+  const [sendingChat, setSendingChat] = useState(false);
 
   const handleResolveSubmit = async (e) => {
     e?.preventDefault();
@@ -118,6 +120,58 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
       }
     } catch (e) {
       toast.error('Failed to submit refund request');
+    }
+  };
+
+  const handleApproveRefund = async (complaintId) => {
+    try {
+      const res = await fetch(`/api/admin/complaints/${complaintId}/approve-refund`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${(localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token')) || ''}`
+        }
+      });
+      if (res.ok) {
+        toast.success('Subscription refund approved!');
+        if (onRefresh) onRefresh();
+      } else {
+        const d = await res.json().catch(() => ({}));
+        toast.error(d.message || 'Failed to approve refund');
+      }
+    } catch {
+      toast.error('Failed to approve refund');
+    }
+  };
+
+  const handleSendChat = async () => {
+    if (!resolvingTicket || !chatInput.trim()) return;
+    setSendingChat(true);
+    try {
+      const res = await fetch(`/api/admin/complaints/${resolvingTicket._id}/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${(localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token')) || ''}`
+        },
+        body: JSON.stringify({ text: chatInput.trim(), senderName: userName || 'Admin' })
+      });
+      if (res.ok) {
+        const updatedMsgs = await res.json().catch(() => null);
+        setResolvingTicket(prev => prev ? {
+          ...prev,
+          chatMessages: Array.isArray(updatedMsgs) ? updatedMsgs : [...(prev.chatMessages || []), { senderName: userName || 'Admin', role: userRole || 'Admin', text: chatInput.trim() }]
+        } : prev);
+        setChatInput('');
+        toast.success('Reply sent to user');
+        if (onRefresh) onRefresh();
+      } else {
+        toast.error('Failed to send message');
+      }
+    } catch {
+      toast.error('Failed to send message');
+    } finally {
+      setSendingChat(false);
     }
   };
 
@@ -276,6 +330,17 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
                     onClick={() => handleRequestRefund(c._id)}
                   >
                     <Award size={14} /> Request Subscription Refund Cashback ($29.99)
+                  </button>
+                )}
+
+                {isSeniorAdmin && c.cashbackApprovalStatus === 'pending_higher_admin' && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    style={{ background: '#10b981', borderColor: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '0.8rem', padding: '6px 10px' }}
+                    onClick={() => handleApproveRefund(c._id)}
+                  >
+                    <CheckCircle size={14} /> Approve Refund (${c.refundAmount || 29.99})
                   </button>
                 )}
 
@@ -441,6 +506,38 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
                 </button>
               </div>
             </form>
+
+            {/* Live Ticket Chat Thread */}
+            <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--card-border, rgba(255,255,255,0.08))' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, marginBottom: '8px', color: '#93c5fd' }}>
+                <MessageSquare size={15} /> Live Ticket Chat
+              </div>
+              <div style={{ maxHeight: '140px', overflowY: 'auto', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', padding: '10px', marginBottom: '8px' }}>
+                {(resolvingTicket.chatMessages || []).length === 0 ? (
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>No chat messages yet.</div>
+                ) : (
+                  (resolvingTicket.chatMessages || []).map((m, idx) => (
+                    <div key={idx} style={{ marginBottom: '6px', fontSize: '0.8rem' }}>
+                      <strong style={{ color: '#60a5fa' }}>{m.senderName || 'User'}:</strong>{' '}
+                      <span style={{ color: 'var(--text-primary)' }}>{m.text}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <input
+                  type="text"
+                  className="search-input"
+                  placeholder="Reply to user in ticket chat..."
+                  value={chatInput}
+                  onChange={e => setChatInput(e.target.value)}
+                  style={{ flex: 1, fontSize: '0.82rem' }}
+                />
+                <button type="button" className="btn btn-sm btn-primary" onClick={handleSendChat} disabled={sendingChat || !chatInput.trim()}>
+                  <Send size={13} />
+                </button>
+              </div>
+            </div>
           </div>
         </div>,
         document.body

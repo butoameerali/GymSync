@@ -3,7 +3,6 @@ import { X, ChevronRight, ChevronLeft, Target, Briefcase, Activity, Heart, User,
 import { HealthChipSection } from "./OnboardingHelpers";
 import Body from 'react-muscle-highlighter';
 import { fetchAppBootstrap } from '../../services/appConfigService';
-import './OnboardingWizard.css';
 
 const DEFAULT_DIETARY_OPTIONS = ['Halal only', 'Vegetarian', 'Vegan', 'High Protein', 'Lactose Intolerant', 'Gluten Free', 'No Beef', 'No Seafood', 'No Restrictions'];
 

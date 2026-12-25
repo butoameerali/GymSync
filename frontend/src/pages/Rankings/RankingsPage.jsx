@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { Crown, Trophy, Flame, Dumbbell, Info, Clock, AlertTriangle } from 'lucide-react';
-import './RankingsPage.css';
 
 const PERIODS = [
   { key: 'weekly', label: 'Weekly' },

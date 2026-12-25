@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import User from '../models/User.js';
+import { GymTrainer } from '../models/PanelAccounts.js';
+import { findAccountById, findAccountByName, findAllAccounts, getModelByRole } from '../utils/accountResolver.js';
 import Gym from '../models/Gym.js';
 import Notification from '../models/Notification.js';
 import Post from '../models/Post.js';
@@ -29,7 +31,10 @@ import { isBioComplete } from '../services/user/bioValidator.js';
 // @access  Private
 export const getUsers = async (req, res) => {
   try {
-    const users = await User.find({}).select('_id name profilePic role subscribedGymName friends followers');
+    const users = await findAllAccounts({}, {
+      includeAdmin: false,
+      select: '_id name profilePic role subscribedGymName friends followers',
+    });
     res.json(users);
   } catch (error) {
     console.error('getUsers error:', error);
@@ -51,7 +56,7 @@ export const getTrainers = async (req, res) => {
         { subscribedGymName: gym }
       ];
     }
-    const trainers = await User.find(query).select('_id name profilePic role email assignedGym');
+    const trainers = await GymTrainer.find(query).select('_id name profilePic role email assignedGym');
     res.json(trainers);
   } catch (error) {
     console.error('getTrainers error:', error);
@@ -172,11 +177,18 @@ export const getUserByName = async (req, res) => {
     let user = null;
 
     if (mongoose.Types.ObjectId.isValid(queryParam)) {
-      user = await User.findById(queryParam).select('-password -otpCode -otpExpires -resetToken -resetTokenExpires');
+      user = await findAccountById(queryParam, {
+        select: '-password -otpCode -otpExpires -resetToken -resetTokenExpires',
+        includeAdmin: true,
+      });
     }
 
     if (!user) {
-      user = await User.findOne({ name: queryParam }).select('-password -otpCode -otpExpires -resetToken -resetTokenExpires');
+      user = await findAccountByName(queryParam, {
+        select: '-password -otpCode -otpExpires -resetToken -resetTokenExpires',
+        includeAdmin: true,
+        lean: false,
+      });
     }
 
     if (!user) {
@@ -329,7 +341,10 @@ export const getUserByName = async (req, res) => {
 // @access  Private
 export const updatePrivacySettingsController = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -366,7 +381,10 @@ export const updatePrivacySettingsController = async (req, res) => {
 // @access  Private
 export const updateCardSettingsController = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -490,9 +508,25 @@ export const updateGymMembershipSettings = async (req, res) => {
 // @access  Private
 export const deleteCurrentUser = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'password')) {
+      const providedPassword = String(req.body.password || '');
+      if (!providedPassword) {
+        return res.status(400).json({ message: 'Password is required to delete your account.' });
+      }
+      if (user.password) {
+        const isMatch = await bcrypt.compare(providedPassword, user.password);
+        if (!isMatch) {
+          return res.status(401).json({ message: 'Incorrect password. Please try again.' });
+        }
+      }
     }
 
     user.isDeleted = true;
@@ -574,7 +608,10 @@ export const deleteCurrentUser = async (req, res) => {
 // @access  Private
 export const updateUserProfileController = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -592,9 +629,11 @@ export const updateUserProfileController = async (req, res) => {
           }
         }
 
-        const existing = await User.findOne({ name: { $regex: new RegExp(`^${trimmedName}$`, 'i') } });
+        const TargetModel = getModelByRole(user.role);
+        const existing = await TargetModel.findOne({ name: trimmedName })
+          .collation({ locale: 'en', strength: 2 });
         if (existing && String(existing._id) !== String(user._id)) {
-          return res.status(400).json({ message: `Username '${trimmedName}' is already taken by another member` });
+          return res.status(400).json({ message: `Username '${trimmedName}' is already taken by another member in this panel` });
         }
         user.name = trimmedName;
       }
@@ -645,9 +684,25 @@ export const updateUserProfileController = async (req, res) => {
 // @access  Private
 export const deactivateCurrentUser = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'password')) {
+      const providedPassword = String(req.body.password || '');
+      if (!providedPassword) {
+        return res.status(400).json({ message: 'Password is required to deactivate your account.' });
+      }
+      if (user.password) {
+        const isMatch = await bcrypt.compare(providedPassword, user.password);
+        if (!isMatch) {
+          return res.status(401).json({ message: 'Incorrect password. Please try again.' });
+        }
+      }
     }
 
     user.isDeactivated = true;
@@ -668,10 +723,10 @@ export const deactivateCurrentUser = async (req, res) => {
 const findUserByName = async (nameOrId) => {
   if (!nameOrId) return null;
   if (isValidObjectId(nameOrId)) {
-    const userById = await User.findById(nameOrId);
+    const userById = await findAccountById(nameOrId, { includeAdmin: true });
     if (userById) return userById;
   }
-  return await User.findOne({ name: nameOrId });
+  return await findAccountByName(nameOrId, { includeAdmin: true, lean: false });
 };
 
 // @desc    Send Friend Request
@@ -684,7 +739,10 @@ export const sendFriendRequest = async (req, res) => {
     if (!receiverName) return res.status(400).json({ message: 'Target user is required' });
     if (senderName === receiverName) return res.status(400).json({ message: 'Cannot send friend request to yourself' });
 
-    const sender = await User.findById(req.user._id);
+    const sender = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     const receiver = await findUserByName(receiverName);
 
     if (!sender || !receiver) return res.status(404).json({ message: 'User account not found' });
@@ -712,7 +770,10 @@ export const acceptFriendRequest = async (req, res) => {
   try {
     if (!senderName) return res.status(400).json({ message: 'Sender name is required' });
     const sender = await findUserByName(senderName);
-    const receiver = await User.findById(req.user._id);
+    const receiver = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
 
     if (!sender || !receiver) return res.status(404).json({ message: 'User account not found' });
 
@@ -753,7 +814,10 @@ export const unfriend = async (req, res) => {
   const { friendName } = req.body;
   const userName = req.user.name;
   try {
-    const user = await User.findById(req.user._id);
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     const friend = await findUserByName(friendName);
 
     if (!user || !friend) return res.status(404).json({ message: 'User not found' });
@@ -781,33 +845,46 @@ export const followUser = async (req, res) => {
     if (!targetName) return res.status(400).json({ message: 'Target user is required' });
     if (followerName === targetName) return res.status(400).json({ message: 'Cannot follow yourself' });
 
-    const follower = await User.findById(req.user._id);
+    const follower = req.user;
     const target = await findUserByName(targetName);
 
     if (!follower || !target) return res.status(404).json({ message: 'Target user not found' });
 
-    if (!follower.following.includes(targetName)) {
-      follower.following.push(targetName);
-      await follower.save();
+    const updates = [];
+    if (!Array.isArray(follower.following) || !follower.following.includes(targetName)) {
+      updates.push(
+        follower.constructor.updateOne(
+          { _id: follower._id },
+          { $addToSet: { following: targetName } }
+        )
+      );
     }
-    
-    if (!target.followers.includes(followerName)) {
-      target.followers.push(followerName);
-      await target.save();
-      
-      const isMutual = target.following.includes(followerName);
-      let message = `${follower.name} started following you.`;
-      
-      if (isMutual) {
-        message = `${follower.name} followed you back. You can now message each other.`;
-      }
-      
-      // Notify target
-      await Notification.create({
+
+    const wasAlreadyFollower = Array.isArray(target.followers) && target.followers.includes(followerName);
+    if (!wasAlreadyFollower) {
+      updates.push(
+        target.constructor.updateOne(
+          { _id: target._id },
+          { $addToSet: { followers: followerName } }
+        )
+      );
+    }
+
+    if (updates.length > 0) {
+      await Promise.all(updates);
+    }
+
+    if (!wasAlreadyFollower) {
+      const isMutual = Array.isArray(target.following) && target.following.includes(followerName);
+      const message = isMutual
+        ? `${follower.name} followed you back. You can now message each other.`
+        : `${follower.name} started following you.`;
+
+      Notification.create({
         userId: String(target._id),
         type: 'follow',
         message
-      });
+      }).catch(() => {});
     }
 
     res.json({ message: `Successfully followed ${targetName}` });
@@ -824,17 +901,30 @@ export const unfollowUser = async (req, res) => {
   const { targetName } = req.body;
   const followerName = req.user.name;
   try {
-    const follower = await User.findOne({ name: followerName });
-    const target = await User.findOne({ name: targetName });
+    const follower = req.user;
+    const target = await findUserByName(targetName);
 
+    const updates = [];
     if (follower) {
-      follower.following = follower.following.filter(name => name !== targetName);
-      await follower.save();
+      updates.push(
+        follower.constructor.updateOne(
+          { _id: follower._id },
+          { $pull: { following: targetName } }
+        )
+      );
     }
-    
+
     if (target) {
-      target.followers = target.followers.filter(name => name !== followerName);
-      await target.save();
+      updates.push(
+        target.constructor.updateOne(
+          { _id: target._id },
+          { $pull: { followers: followerName } }
+        )
+      );
+    }
+
+    if (updates.length > 0) {
+      await Promise.all(updates);
     }
 
     res.json({ message: `Successfully unfollowed ${targetName}` });
@@ -850,7 +940,11 @@ export const unfollowUser = async (req, res) => {
 export const getUserDashboardData = async (req, res) => {
   try {
     const { name } = req.params;
-    const user = await User.findOne({ name }).select('-password -otpCode -otpExpiresAt');
+    const user = await findAccountByName(name, {
+      select: '-password -otpCode -otpExpiresAt',
+      includeAdmin: false,
+      lean: true,
+    });
     
     if (!user) {
       return res.status(404).json({ message: 'User profile not found' });
@@ -899,7 +993,7 @@ export const approveGmail = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to modify email verification settings' });
     }
 
-    const user = await User.findOne({ name: userName });
+    const user = await findAccountByName(userName, { includeAdmin: true, lean: false });
     if (!user) return res.status(404).json({ message: 'User profile not found' });
 
     if (email) {
@@ -924,6 +1018,36 @@ export const approveGmail = async (req, res) => {
   } catch (error) {
     console.error('approveGmail error:', error);
     res.status(500).json({ message: 'Failed to approve Google Gmail address' });
+  }
+};
+
+// @desc    Verify user's current password before sensitive account changes (e.g. email change)
+// @route   POST /api/users/verify-password
+// @access  Private
+export const verifyCurrentPassword = async (req, res) => {
+  const { password } = req.body || {};
+  if (!password) {
+    return res.status(400).json({ message: 'Current password is required.' });
+  }
+  try {
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+    if (!user.password) {
+      return res.status(400).json({ message: 'This account uses Google Sign-In and has no local password.' });
+    }
+    const isMatch = await user.matchPassword(password);
+    if (!isMatch) {
+      return res.status(401).json({ message: 'Incorrect password. Please try again.' });
+    }
+    return res.json({ verified: true });
+  } catch (error) {
+    console.error('verifyCurrentPassword error:', error);
+    return res.status(500).json({ message: 'Failed to verify password.' });
   }
 };
 
@@ -1310,7 +1434,10 @@ export const exportWorkoutHistoryPdfController = async (req, res) => {
 // @access  Private
 export const saveUserBioController = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -1380,7 +1507,10 @@ export const getUserBioController = async (req, res) => {
 // @access  Private
 export const acceptDisclaimerController = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -1406,7 +1536,10 @@ export const acceptDisclaimerController = async (req, res) => {
 // @access  Private
 export const recordUserMeasurementController = async (req, res) => {
   try {
-    const user = await User.findById(req.user._id);
+    const user = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }

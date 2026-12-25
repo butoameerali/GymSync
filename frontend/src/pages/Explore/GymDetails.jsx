@@ -13,9 +13,9 @@ import AddEquipmentModal from '../GymOwner/AddEquipmentModal';
 import EditMediaModal from '../GymOwner/EditMediaModal';
 import AccountSecurityModal from '../GymOwner/AccountSecurityModal';
 import { postService } from '../../services/postService';
+import { useOptimisticPostActions } from '../../features/social/hooks/useOptimisticPostActions';
 import { toast } from 'react-toastify';
 import { getSafeImageUrl } from '../../utils/imageUtils';
-import './GymDetails.css';
 
 const formatRs = (n) => {
   const val = Number(n);
@@ -65,6 +65,11 @@ const GymDetails = () => {
 
   // Photo enlargement
   const [previewPhoto, setPreviewPhoto] = useState(null);
+
+  // Member Review State
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
 
   // Owner Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -201,14 +206,12 @@ const GymDetails = () => {
     }
   };
 
-  const handleLikeGymPost = async (postId) => {
-    try {
-      const updated = await postService.likePost(postId);
-      setGymPosts(prev => prev.map(p => (p._id === postId || p.id === postId ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Unable to update like');
-    }
-  };
+  const { handleLikePost: handleLikeGymPost } = useOptimisticPostActions({
+    setPosts: setGymPosts,
+    userName: userName || 'Guest User',
+    isGuest: !userName,
+    onGuestLike: () => toast.info('Please log in to like posts'),
+  });
 
   const handleEquipmentUpdated = (updatedEquipmentStatus) => {
     setGym(prev => ({
@@ -1753,6 +1756,69 @@ const GymDetails = () => {
                     <span>{gym.rating ? Number(gym.rating).toFixed(1) : '5.0'} / 5.0</span>
                   </div>
                 </div>
+
+                {!isOwner && localStorage.getItem('gymsync_token') && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!reviewComment.trim()) return;
+                      setSubmittingReview(true);
+                      try {
+                        const res = await fetch(`/api/gyms/${gym._id || id}/reviews`, {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${localStorage.getItem('gymsync_token')}`
+                          },
+                          body: JSON.stringify({ rating: reviewRating, comment: reviewComment.trim() })
+                        });
+                        if (res.ok) {
+                          const data = await res.json();
+                          setGym(prev => ({ ...prev, reviews: data.reviews, rating: data.rating }));
+                          setReviewComment('');
+                          setReviewRating(5);
+                          toast.success('Review submitted!');
+                        } else {
+                          const err = await res.json().catch(() => ({}));
+                          toast.error(err.message || 'Failed to submit review');
+                        }
+                      } catch {
+                        toast.error('Network error submitting review');
+                      } finally {
+                        setSubmittingReview(false);
+                      }
+                    }}
+                    style={{ marginBottom: '20px', padding: '16px', borderRadius: '12px', background: 'var(--card-bg, rgba(255,255,255,0.02))', border: '1px solid var(--border-color)' }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                      <strong style={{ fontSize: '0.92rem' }}>Write a Member Review</strong>
+                      <select
+                        className="search-input"
+                        style={{ width: 'auto', padding: '6px 10px' }}
+                        value={reviewRating}
+                        onChange={e => setReviewRating(Number(e.target.value))}
+                      >
+                        <option value={5}>5 ★ - Excellent</option>
+                        <option value={4}>4 ★ - Very Good</option>
+                        <option value={3}>3 ★ - Average</option>
+                        <option value={2}>2 ★ - Poor</option>
+                        <option value={1}>1 ★ - Very Poor</option>
+                      </select>
+                    </div>
+                    <textarea
+                      rows={2}
+                      className="search-input"
+                      placeholder={`Share your experience at ${gym.name}...`}
+                      value={reviewComment}
+                      onChange={e => setReviewComment(e.target.value)}
+                      required
+                      style={{ width: '100%', marginBottom: '10px' }}
+                    />
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={submittingReview}>
+                      {submittingReview ? 'Submitting...' : 'Submit Review'}
+                    </button>
+                  </form>
+                )}
 
                 {Array.isArray(gym.reviews) && gym.reviews.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>

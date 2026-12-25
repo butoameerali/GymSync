@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import {
   Dumbbell, Utensils, Activity, CheckSquare, ShieldCheck, ShieldAlert,
-  Plus, ArrowRight, Clock, AlertTriangle, CheckCircle2, RefreshCw, Eye
+  Plus, ArrowRight, Clock, AlertTriangle, CheckCircle2, RefreshCw, Eye,
+  Megaphone, MessageSquare, Flag
 } from 'lucide-react';
 
 const FitnessTrainerOverview = () => {
@@ -14,18 +15,21 @@ const FitnessTrainerOverview = () => {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [programs, setPrograms] = useState([]);
   const [exercisesCount, setExercisesCount] = useState(0);
-  const [dietsCount, setDietsCount] = useState(0);
+  const [foodsCount, setFoodsCount] = useState(0);
   const [pendingTasksCount, setPendingTasksCount] = useState(0);
+  const [totalViews, setTotalViews] = useState(0);
+  const [openReportsCount, setOpenReportsCount] = useState(0);
 
   const fetchOverviewData = async () => {
     try {
       setLoading(true);
-      const [userRes, progRes, exRes, dietRes, taskRes] = await Promise.all([
+      const [userRes, progRes, exRes, foodRes, taskRes, analyticsRes] = await Promise.all([
         fetch('/api/auth/me', { headers: authHeaders() }).catch(() => null),
         fetch('/api/plans/premade?type=Workout&status=all&limit=50', { headers: authHeaders() }).catch(() => null),
         fetch('/api/exercises?limit=1', { headers: authHeaders() }).catch(() => null),
-        fetch('/api/plans/premade?type=Diet&status=all&limit=1', { headers: authHeaders() }).catch(() => null),
-        fetch('/api/instructor-requests', { headers: authHeaders() }).catch(() => null)
+        fetch('/api/foods/search?limit=150', { headers: authHeaders() }).catch(() => null),
+        fetch('/api/instructor-requests', { headers: authHeaders() }).catch(() => null),
+        fetch('/api/plans/trainer/analytics', { headers: authHeaders() }).catch(() => null)
       ]);
 
       if (userRes && userRes.ok) {
@@ -44,9 +48,15 @@ const FitnessTrainerOverview = () => {
         setExercisesCount(ex.total || (Array.isArray(ex) ? ex.length : 0));
       }
 
-      if (dietRes && dietRes.ok) {
-        const d = await dietRes.json();
-        setDietsCount(d.total || (Array.isArray(d) ? d.length : 0));
+      if (foodRes && foodRes.ok) {
+        const d = await foodRes.json();
+        setFoodsCount(d.count || (Array.isArray(d.foods) ? d.foods.length : 0));
+      }
+
+      if (analyticsRes && analyticsRes.ok) {
+        const an = await analyticsRes.json();
+        setTotalViews(an.totalViews || 0);
+        setOpenReportsCount(an.openReportsCount || 0);
       }
 
       if (taskRes && taskRes.ok) {
@@ -108,7 +118,43 @@ const FitnessTrainerOverview = () => {
           </p>
         </div>
 
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+          <button
+            onClick={() => navigate('/broadcast')}
+            style={{
+              background: '#1e293b',
+              color: '#f8fafc',
+              border: '1px solid #334155',
+              padding: '10px 16px',
+              borderRadius: '8px',
+              fontWeight: 600,
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '7px'
+            }}
+          >
+            <Megaphone size={16} color="#fbbf24" /> Notify Users
+          </button>
+          <button
+            onClick={() => navigate('/trainer-chat')}
+            style={{
+              background: '#1e293b',
+              color: '#f8fafc',
+              border: '1px solid #334155',
+              padding: '10px 16px',
+              borderRadius: '8px',
+              fontWeight: 600,
+              fontSize: '0.88rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '7px'
+            }}
+          >
+            <MessageSquare size={16} color="#60a5fa" /> Chat
+          </button>
           <button
             onClick={() => navigate('/programs')}
             style={{
@@ -222,8 +268,13 @@ const FitnessTrainerOverview = () => {
           <div style={{ fontSize: '2rem', fontWeight: 800, color: '#f9fafb', marginBottom: '6px' }}>
             {programs.length}
           </div>
-          <div style={{ fontSize: '0.8rem', color: '#34d399', display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <CheckCircle2 size={13} /> {publishedCount} Live for Trainees
+          <div style={{ fontSize: '0.8rem', color: '#34d399', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <CheckCircle2 size={13} /> {publishedCount} Live
+            </span>
+            <span style={{ color: '#60a5fa', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <Eye size={13} /> {totalViews} Views
+            </span>
           </div>
         </div>
 
@@ -279,9 +330,9 @@ const FitnessTrainerOverview = () => {
           </div>
         </div>
 
-        {/* Diet Templates */}
+        {/* Food Library */}
         <div
-          onClick={() => navigate('/diet-library')}
+          onClick={() => navigate('/food-library')}
           style={{
             background: '#111827',
             border: '1px solid #1f2937',
@@ -292,23 +343,23 @@ const FitnessTrainerOverview = () => {
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#9ca3af' }}>Diet &amp; Meal Plans</span>
+            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#9ca3af' }}>Food Library</span>
             <div style={{ width: '38px', height: '38px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#34d399' }}>
               <Utensils size={20} />
             </div>
           </div>
           <div style={{ fontSize: '2rem', fontWeight: 800, color: '#f9fafb', marginBottom: '6px' }}>
-            {dietsCount || 'Templates'}
+            {foodsCount || 'Foods'}
           </div>
-          <div style={{ fontSize: '0.8rem', color: '#9ca3af' }}>
-            Calorie targets &amp; macro food slots
+          <div style={{ fontSize: '0.8rem', color: openReportsCount > 0 ? '#f87171' : '#9ca3af', display: 'flex', alignItems: 'center', gap: '5px' }}>
+            {openReportsCount > 0 ? <><Flag size={13} /> {openReportsCount} Open Program Reports</> : 'Dynamic food & macro library'}
           </div>
         </div>
       </div>
 
       {/* Quick Launch Action Tiles */}
       <h3 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#f3f4f6', marginBottom: '14px' }}>
-        Instructor Core Workspaces
+        Fitness Trainer Workspaces
       </h3>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '16px', marginBottom: '32px' }}>

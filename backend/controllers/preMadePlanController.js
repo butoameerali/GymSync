@@ -237,7 +237,10 @@ export const createPreMadePlan = async (req, res) => {
       gymId,
       gymName,
       isShared,
-      sharedScope
+      sharedScope,
+      eligibilityRules,
+      dietRules,
+      completionQuestions
     } = req.body;
 
     const createdBy = req.user?.name || 'Fitness Instructor';
@@ -333,7 +336,10 @@ export const createPreMadePlan = async (req, res) => {
       gymId: resolvedGymId,
       gymName: resolvedGymName,
       isShared: isShared !== undefined ? Boolean(isShared) : resolvedStatus === 'published',
-      sharedScope: sharedScope || (resolvedStatus === 'published' ? 'public' : 'private')
+      sharedScope: sharedScope || (resolvedStatus === 'published' ? 'public' : 'private'),
+      ...(eligibilityRules !== undefined ? { eligibilityRules } : {}),
+      ...(dietRules !== undefined ? { dietRules } : {}),
+      ...(Array.isArray(completionQuestions) ? { completionQuestions } : {})
     });
 
     apiCache.invalidatePattern('plans:*');
@@ -354,8 +360,9 @@ export const updatePreMadePlan = async (req, res) => {
     const isOwner = plan.createdById && req.user?._id && plan.createdById.toString() === req.user._id.toString();
     const isAuthor = plan.createdBy === req.user?.name;
     const isAdmin = ['Admin', 'SuperAdmin'].includes(req.user?.role);
+    const isTrainer = req.user?.role === 'FitnessInstructor' && (!plan.authorRole || plan.authorRole === 'FitnessInstructor');
 
-    if (!isOwner && !isAuthor && !isAdmin) {
+    if (!isOwner && !isAuthor && !isAdmin && !isTrainer) {
       return res.status(403).json({ error: 'Not authorized to edit this plan' });
     }
 
@@ -1404,6 +1411,231 @@ export const getUserPrograms = async (req, res) => {
   } catch (error) {
     console.error('getUserPrograms Error:', error);
     res.status(500).json({ error: 'Failed to fetch user programs' });
+  }
+};
+
+// PATCH /api/plans/premade/:id/status — Hold/Pause, Hide, Publish, or Draft a program
+export const updatePreMadePlanStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+    const allowed = ['draft', 'pending_review', 'published', 'paused', 'hidden', 'archived'];
+    if (!allowed.includes(status)) {
+      return res.status(400).json({ error: `Invalid status. Allowed: ${allowed.join(', ')}` });
+    }
+
+    const plan = await PreMadePlan.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found' });
+
+    const isOwner = plan.createdById && req.user?._id && plan.createdById.toString() === req.user._id.toString();
+    const isAuthor = plan.createdBy === req.user?.name;
+    const isAdmin = ['Admin', 'SuperAdmin'].includes(req.user?.role);
+    const isTrainer = req.user?.role === 'FitnessInstructor' && (!plan.authorRole || plan.authorRole === 'FitnessInstructor');
+
+    if (!isOwner && !isAuthor && !isAdmin && !isTrainer) {
+      return res.status(403).json({ error: 'Not authorized to change status of this plan' });
+    }
+
+    plan.status = status;
+    plan.isShared = status === 'published';
+    await plan.save();
+    apiCache.invalidatePattern('plans:*');
+
+    res.status(200).json({ message: `Program status updated to ${status}`, plan });
+  } catch (error) {
+    console.error('updatePreMadePlanStatus Error:', error);
+    res.status(500).json({ error: 'Failed to update program status' });
+  }
+};
+
+// POST /api/plans/premade/:id/view — Increment viewCount when a user views/watches a program
+export const trackPreMadePlanView = async (req, res) => {
+  try {
+    const updated = await PreMadePlan.findByIdAndUpdate(
+      req.params.id,
+      { $inc: { viewCount: 1 } },
+      { new: true, select: '_id viewCount' }
+    );
+    if (!updated) return res.status(404).json({ error: 'Plan not found' });
+    res.status(200).json({ viewCount: updated.viewCount });
+  } catch (error) {
+    console.error('trackPreMadePlanView Error:', error);
+    res.status(500).json({ error: 'Failed to track view' });
+  }
+};
+
+// POST /api/plans/premade/:id/report — User reports an issue with a program
+export const reportPreMadePlan = async (req, res) => {
+  try {
+    const { reason, details } = req.body;
+    if (!reason || !String(reason).trim()) {
+      return res.status(400).json({ error: 'Report reason is required' });
+    }
+
+    const plan = await PreMadePlan.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found' });
+
+    plan.reports.push({
+      reporterId: req.user?._id || null,
+      reporterName: req.user?.name || 'Trainee',
+      reason: String(reason).trim(),
+      details: String(details || '').trim(),
+      status: 'open',
+      createdAt: new Date()
+    });
+
+    await plan.save();
+    apiCache.invalidatePattern('plans:*');
+
+    // Notify trainer if available
+    if (plan.createdById) {
+      await Notification.create({
+        userId: String(plan.createdById),
+        recipientId: plan.createdById,
+        senderId: req.user?._id || null,
+        type: 'system',
+        title: `Program Report: ${plan.title}`,
+        message: `${req.user?.name || 'A user'} reported an issue: "${String(reason).trim()}"`,
+        link: '/instructor-tasks'
+      }).catch(() => {});
+    }
+
+    res.status(201).json({ message: 'Report submitted successfully', reportCount: plan.reports.length });
+  } catch (error) {
+    console.error('reportPreMadePlan Error:', error);
+    res.status(500).json({ error: 'Failed to submit report' });
+  }
+};
+
+// PATCH /api/plans/premade/:id/reports/:reportId/resolve — Trainer or Admin resolves a report
+export const resolvePreMadePlanReport = async (req, res) => {
+  try {
+    const { resolutionNote } = req.body || {};
+    const plan = await PreMadePlan.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found' });
+
+    const report = plan.reports.id(req.params.reportId);
+    if (!report) return res.status(404).json({ error: 'Report not found' });
+
+    report.status = 'resolved';
+    report.resolvedAt = new Date();
+    report.resolutionNote = String(resolutionNote || 'Reviewed and resolved by Fitness Trainer').trim();
+
+    await plan.save();
+    apiCache.invalidatePattern('plans:*');
+    res.status(200).json({ message: 'Report marked as resolved', report });
+  } catch (error) {
+    console.error('resolvePreMadePlanReport Error:', error);
+    res.status(500).json({ error: 'Failed to resolve report' });
+  }
+};
+
+// POST /api/plans/premade/:id/completion-feedback — User submits answers to trainer's completionQuestions
+export const submitProgramCompletionFeedback = async (req, res) => {
+  try {
+    const { answers } = req.body;
+    const plan = await PreMadePlan.findById(req.params.id);
+    if (!plan) return res.status(404).json({ error: 'Plan not found' });
+
+    const cleanedAnswers = Array.isArray(answers)
+      ? answers.map(a => ({
+          questionId: String(a.questionId || ''),
+          questionText: String(a.questionText || ''),
+          questionType: String(a.questionType || 'yes_no'),
+          answer: String(a.answer ?? '').trim()
+        }))
+      : [];
+
+    plan.completionResponses.push({
+      userId: req.user?._id || null,
+      userName: req.user?.name || 'Trainee',
+      answers: cleanedAnswers,
+      submittedAt: new Date()
+    });
+
+    await plan.save();
+    res.status(201).json({ message: 'Completion report submitted successfully' });
+  } catch (error) {
+    console.error('submitProgramCompletionFeedback Error:', error);
+    res.status(500).json({ error: 'Failed to submit completion feedback' });
+  }
+};
+
+// GET /api/plans/trainer/analytics — Trainer dashboard analytics: views, enrollments, reports, completion responses
+export const getTrainerAnalytics = async (req, res) => {
+  try {
+    const plans = await PreMadePlan.find({ type: { $in: ['Workout', 'workout', 'Exercise', 'exercise'] } })
+      .select('title status difficulty durationWeeks viewCount reports completionQuestions completionResponses createdBy createdById createdAt')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const planIds = plans.map(p => p._id);
+    const enrollmentAgg = await UserWorkoutProgram.aggregate([
+      { $match: { sourcePlanId: { $in: planIds } } },
+      { $group: { _id: '$sourcePlanId', count: { $sum: 1 } } }
+    ]).catch(() => []);
+
+    const enrollmentMap = new Map(
+      (enrollmentAgg || []).map(item => [String(item._id), item.count])
+    );
+
+    const enrichedPlans = plans.map(p => {
+      const openReports = (p.reports || []).filter(r => r.status !== 'resolved');
+      return {
+        ...p,
+        enrolledCount: enrollmentMap.get(String(p._id)) || 0,
+        openReportsCount: openReports.length,
+        totalReportsCount: (p.reports || []).length,
+        responsesCount: (p.completionResponses || []).length
+      };
+    });
+
+    const totalViews = enrichedPlans.reduce((sum, p) => sum + (p.viewCount || 0), 0);
+    const totalEnrolled = enrichedPlans.reduce((sum, p) => sum + (p.enrolledCount || 0), 0);
+    const openReports = enrichedPlans.flatMap(p =>
+      (p.reports || [])
+        .filter(r => r.status !== 'resolved')
+        .map(r => ({ ...r, programId: p._id, programTitle: p.title }))
+    );
+
+    res.status(200).json({
+      totalPrograms: enrichedPlans.length,
+      totalViews,
+      totalEnrolled,
+      openReportsCount: openReports.length,
+      openReports,
+      programs: enrichedPlans
+    });
+  } catch (error) {
+    console.error('getTrainerAnalytics Error:', error);
+    res.status(500).json({ error: 'Failed to load trainer analytics' });
+  }
+};
+
+// GET /api/plans/trainer/users?q= — Search users by name or email for Trainer Chat (never dumps full user table)
+export const getTrainerUsers = async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    if (q.length < 2) {
+      return res.status(200).json([]);
+    }
+    const regex = safeRegex(q);
+    if (!regex) return res.status(200).json([]);
+
+    const users = await User.find({
+      isSuspended: { $ne: true },
+      $or: [
+        { name: regex },
+        { email: regex }
+      ]
+    })
+      .select('_id name email role')
+      .sort({ name: 1 })
+      .limit(15)
+      .lean();
+    res.status(200).json(users);
+  } catch (error) {
+    console.error('getTrainerUsers Error:', error);
+    res.status(500).json({ error: 'Failed to search users' });
   }
 };
 

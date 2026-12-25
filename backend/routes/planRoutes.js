@@ -16,7 +16,14 @@ import {
   deleteUserProgram,
   reviewUserProgramOutcome,
   getUserProgramReview,
-  getUserPrograms
+  getUserPrograms,
+  updatePreMadePlanStatus,
+  trackPreMadePlanView,
+  reportPreMadePlan,
+  resolvePreMadePlanReport,
+  submitProgramCompletionFeedback,
+  getTrainerAnalytics,
+  getTrainerUsers
 } from '../controllers/preMadePlanController.js';
 import { protect, authorizeRoles, optionalProtect } from '../middleware/authMiddleware.js';
 import { findRelevantPrograms, rankProgramCandidates } from '../services/fitnessContentService.js';
@@ -74,9 +81,16 @@ router.delete('/user-programs/:id', protect, deleteUserProgram);
 router.get('/user-diets/active', protect, getUserActiveDiet);
 router.post('/user-diets/:id/meal-log', protect, logUserDietMeal);
 
+// Trainer Analytics & User Directory for Chat/Notifications
+router.get('/trainer/analytics', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), getTrainerAnalytics);
+router.get('/trainer/users', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), getTrainerUsers);
+
 // Public / Trainee discovery (with optional authentication for staff drafts/reviews)
 router.get('/premade', optionalProtect, getPreMadePlans);
 router.get('/premade/:id', optionalProtect, getPreMadePlanById);
+router.post('/premade/:id/view', optionalProtect, trackPreMadePlanView);
+router.post('/premade/:id/report', protect, reportPreMadePlan);
+router.post('/premade/:id/completion-feedback', protect, submitProgramCompletionFeedback);
 
 // Apply instructor programs and diet templates to user routine
 router.post('/premade/:id/apply', protect, applyProgramToUser);
@@ -86,6 +100,8 @@ router.post('/premade/:id/apply-diet', protect, applyDietToUser);
 // Instructor / GymTrainer / GymOwner / Admin management
 router.post('/premade', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), createPreMadePlan);
 router.put('/premade/:id', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), updatePreMadePlan);
+router.patch('/premade/:id/status', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), updatePreMadePlanStatus);
+router.patch('/premade/:id/reports/:reportId/resolve', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), resolvePreMadePlanReport);
 router.delete('/premade/:id', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), deletePreMadePlan);
 router.post('/premade/:id/clone', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), clonePreMadePlan);
 router.post('/premade/:id/assign-member', protect, authorizeRoles('Admin', 'SuperAdmin', 'FitnessInstructor', 'GymTrainer', 'GymOwner'), assignPreMadePlanToMember);

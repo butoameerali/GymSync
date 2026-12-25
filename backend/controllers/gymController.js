@@ -1,5 +1,6 @@
 import Gym from '../models/Gym.js';
 import User from '../models/User.js';
+import { GymTrainer } from '../models/PanelAccounts.js';
 import GymPlan from '../models/GymPlan.js';
 import Attendance from '../models/Attendance.js';
 import Post from '../models/Post.js';
@@ -75,9 +76,8 @@ export const getGymById = async (req, res) => {
     // Query official trainers assigned to this gym - only expose safe public fields
     let trainers = [];
     try {
-      const rawTrainers = await User.find(
+      const rawTrainers = await GymTrainer.find(
         {
-          role: 'GymTrainer',
           $or: [
             { assignedGymName: gym.name },
             { gymName: gym.name },
@@ -567,5 +567,42 @@ export const getUserTourRequests = async (req, res) => {
   } catch (error) {
     console.error('getUserTourRequests error:', error);
     res.status(500).json({ error: 'Failed to fetch tour requests' });
+  }
+};
+
+// @desc    Submit a member review for a gym
+// @route   POST /api/gyms/:id/reviews
+// @access  Private
+export const addGymReview = async (req, res) => {
+  try {
+    const { rating, comment } = req.body;
+    const numericRating = Math.min(5, Math.max(1, Number(rating) || 5));
+    const trimmedComment = String(comment || '').trim();
+    if (!trimmedComment) {
+      return res.status(400).json({ message: 'Review comment is required' });
+    }
+
+    const gym = await Gym.findById(req.params.id);
+    if (!gym) {
+      return res.status(404).json({ message: 'Gym not found' });
+    }
+
+    gym.reviews = gym.reviews || [];
+    gym.reviews.unshift({
+      user: req.user._id,
+      userName: req.user.name || 'Member',
+      rating: numericRating,
+      comment: trimmedComment,
+      createdAt: new Date()
+    });
+
+    const totalRating = gym.reviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0);
+    gym.rating = Number((totalRating / gym.reviews.length).toFixed(1));
+    await gym.save();
+
+    res.status(201).json({ reviews: gym.reviews, rating: gym.rating });
+  } catch (error) {
+    console.error('addGymReview error:', error);
+    res.status(500).json({ message: 'Failed to submit review' });
   }
 };

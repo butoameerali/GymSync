@@ -15,7 +15,6 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import './YourGym.css';
 
 const YourGym = () => {
   const [gymData, setGymData] = useState(null);

@@ -1,16 +1,19 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus, RefreshCw, Save, Settings2, X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useAdminAuth } from '../../context/AdminAuthContext';
+import SearchFiltersManager from './SearchFiltersManager';
 
 const CONTENT_KEYS = ['feature_flags', 'fitness_rules', 'social_config', 'legal_privacy', 'legal_terms', 'legal_regulations', 'legal_disclaimer', 'certificate_template', 'form_schemas', 'system_contacts'];
 const panelStyle = { background: '#111827', border: '1px solid #1f2937', borderRadius: 12, padding: 20, marginBottom: 16 };
 const inputStyle = { width: '100%', minHeight: 380, boxSizing: 'border-box', background: '#0b1220', color: '#e5e7eb', border: '1px solid #374151', borderRadius: 8, padding: 14, fontFamily: 'monospace', fontSize: 13 };
 
 const AppConfigPage = () => {
-  const { authHeaders } = useAdminAuth();
+  const { authHeaders, role: staffRole } = useAdminAuth();
+  const isSuperAdmin = String(staffRole || '').toLowerCase().replace(/_/g, '') === 'superadmin';
   const [tab, setTab] = useState('master');
   const [masterObj, setMasterObj] = useState({});
+  const [searchFiltersConfig, setSearchFiltersConfig] = useState(null);
   const [master, setMaster] = useState('{}');
   const [rawMasterMode, setRawMasterMode] = useState(false);
   const [draftInputs, setDraftInputs] = useState({});
@@ -23,6 +26,10 @@ const AppConfigPage = () => {
   const [themes, setThemes] = useState('[]');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savedSnapshots, setSavedSnapshots] = useState({ master: '{}', legal: '{}', themes: '[]' });
+  const [filtersDirty, setFiltersDirty] = useState(false);
+  const roleRef = useRef(role);
+  roleRef.current = role;
 
   const request = useCallback(async (url, options = {}) => {
     const res = await fetch(url, { ...options, headers: { ...authHeaders(), ...options.headers } });
@@ -40,22 +47,28 @@ const AppConfigPage = () => {
         request(`/api/app-config/site-content/${legalKey}`).catch(() => null),
         request('/api/app-config/card-themes'),
       ]);
+      const masterStr = JSON.stringify(bootstrap.masterOptions || {}, null, 2);
+      const legalStr = JSON.stringify(content || { key: legalKey, title: '', intro: '', sections: [], metadata: {} }, null, 2);
+      const themesStr = JSON.stringify(themeData || [], null, 2);
       setMasterObj(bootstrap.masterOptions || {});
-      setMaster(JSON.stringify(bootstrap.masterOptions || {}, null, 2));
+      setSearchFiltersConfig(bootstrap.searchFilters || null);
+      setMaster(masterStr);
       setRoles(Array.isArray(roleData) ? roleData : []);
-      const selected = (Array.isArray(roleData) ? roleData : []).find((item) => item.role === role) || roleData?.[0];
+      const selected = (Array.isArray(roleData) ? roleData : []).find((item) => item.role === roleRef.current) || roleData?.[0];
       if (selected) {
         setRole(selected.role);
         setRoleJson(JSON.stringify(selected, null, 2));
       }
-      setLegal(JSON.stringify(content || { key: legalKey, title: '', intro: '', sections: [], metadata: {} }, null, 2));
-      setThemes(JSON.stringify(themeData || [], null, 2));
+      setLegal(legalStr);
+      setThemes(themesStr);
+      setSavedSnapshots({ master: masterStr, legal: legalStr, themes: themesStr });
+      setFiltersDirty(false);
     } catch (error) {
       toast.error(error.message || 'Could not load app configuration');
     } finally {
       setLoading(false);
     }
-  }, [legalKey, request, role]);
+  }, [legalKey, request]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -122,8 +135,30 @@ const AppConfigPage = () => {
     })));
   });
 
-  const tabs = [['master', 'Master options'], ['legal', 'Content & form schemas'], ['roles', 'Role menus & permissions'], ['themes', 'Card themes']];
+  const tabs = [
+    ['master', 'Master options'],
+    ['filters', 'Search Filters'],
+    ['legal', 'Content & form schemas'],
+    ...(isSuperAdmin ? [['roles', 'Role menus & permissions']] : []),
+    ['themes', 'Card themes']
+  ];
   const selectedRole = roles.find((item) => item.role === role);
+  const dirtyTabs = {
+    master: master !== savedSnapshots.master,
+    filters: filtersDirty,
+    legal: legal !== savedSnapshots.legal,
+    roles: Boolean(selectedRole) && roleJson !== JSON.stringify(selectedRole, null, 2),
+    themes: themes !== savedSnapshots.themes,
+  };
+
+  const handleTabSwitch = (nextTab) => {
+    if (nextTab === tab) return;
+    if (dirtyTabs[tab]) {
+      const currentLabel = tabs.find(([id]) => id === tab)?.[1] || tab;
+      toast.warning(`You have unsaved changes in "${currentLabel}". Save before refreshing or leaving.`);
+    }
+    setTab(nextTab);
+  };
 
   return <div style={{ padding: 24, maxWidth: 1200, margin: '0 auto', color: '#f3f4f6' }}>
     <header style={{ marginBottom: 22 }}>
@@ -131,7 +166,30 @@ const AppConfigPage = () => {
       <p style={{ color: '#9ca3af' }}>Edit database-backed options and content. Keep the JSON valid; changes apply to clients after their config refresh.</p>
     </header>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
-      {tabs.map(([id, label]) => <button key={id} onClick={() => setTab(id)} style={{ padding: '9px 14px', borderRadius: 8, border: '1px solid #374151', color: '#f3f4f6', background: tab === id ? '#1d4ed8' : '#111827', cursor: 'pointer' }}>{label}</button>)}
+      {tabs.map(([id, label]) => (
+        <button
+          key={id}
+          onClick={() => handleTabSwitch(id)}
+          style={{
+            padding: '9px 14px',
+            borderRadius: 8,
+            border: `1px solid ${dirtyTabs[id] ? '#f59e0b' : '#374151'}`,
+            color: '#f3f4f6',
+            background: tab === id ? '#1d4ed8' : '#111827',
+            cursor: 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <span>{label}</span>
+          {dirtyTabs[id] && (
+            <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.2)', color: '#fbbf24' }}>
+              Unsaved
+            </span>
+          )}
+        </button>
+      ))}
       <button onClick={load} style={{ marginLeft: 'auto', padding: '9px 14px', borderRadius: 8, border: '1px solid #374151', color: '#d1d5db', background: '#111827', cursor: 'pointer', display: 'flex', gap: 8, alignItems: 'center' }}><RefreshCw size={15} /> Refresh</button>
     </div>
     {loading ? <div style={panelStyle}>Loading configuration…</div> : <>
@@ -157,7 +215,30 @@ const AppConfigPage = () => {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 14 }}>
               {Object.entries(masterObj).map(([key, items]) => {
                 if (!Array.isArray(items)) return null;
-                if (items.some((item) => item && typeof item === 'object')) return null;
+                if (items.some((item) => item && typeof item === 'object')) {
+                  return (
+                    <div key={key} style={{ background: '#0b1220', border: '1px solid #1f2937', borderRadius: 10, padding: 14, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 10 }}>
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                          <span style={{ fontWeight: 700, fontSize: 13, color: '#60a5fa' }}>{key}</span>
+                          <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 7px', borderRadius: 999, background: 'rgba(245, 158, 11, 0.16)', color: '#fbbf24', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                            Object Array · Raw JSON
+                          </span>
+                        </div>
+                        <p style={{ margin: 0, fontSize: 12, color: '#9ca3af', lineHeight: 1.45 }}>
+                          Contains {items.length} structured object{items.length === 1 ? '' : 's'}. Switch to <strong>Raw JSON</strong> mode to edit this group safely.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setRawMasterMode(true)}
+                        style={{ alignSelf: 'flex-start', padding: '5px 10px', borderRadius: 6, border: '1px solid #374151', background: '#111827', color: '#93c5fd', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}
+                      >
+                        Edit in Raw JSON
+                      </button>
+                    </div>
+                  );
+                }
                 return (
                   <div key={key} style={{ background: '#0b1220', border: '1px solid #1f2937', borderRadius: 10, padding: 14 }}>
                     <div style={{ fontWeight: 700, fontSize: 13, color: '#60a5fa', marginBottom: 10 }}>{key}</div>
@@ -209,6 +290,14 @@ const AppConfigPage = () => {
 
           <button disabled={saving} onClick={saveMaster} style={saveButton}>{saving ? 'Saving…' : <><Save size={16} /> Save options</>}</button>
         </section>
+      )}
+      {tab === 'filters' && (
+        <SearchFiltersManager
+          initialConfig={searchFiltersConfig}
+          request={request}
+          onSaved={load}
+          onDirtyChange={setFiltersDirty}
+        />
       )}
       {tab === 'legal' && <section style={panelStyle}><h2>Legal, assistant and form content</h2><select value={legalKey} onChange={(e) => setLegalKey(e.target.value)} style={selectStyle}>{CONTENT_KEYS.map((key) => <option key={key} value={key}>{key}</option>)}</select><textarea aria-label="Selected content JSON" style={{ ...inputStyle, marginTop: 12 }} value={legal} onChange={(e) => setLegal(e.target.value)} /><button disabled={saving} onClick={saveLegal} style={saveButton}>{saving ? 'Saving…' : <><Save size={16} /> Save content</>}</button></section>}
       {tab === 'roles' && <section style={panelStyle}><h2>Role menus and permissions</h2><select value={role} onChange={(e) => { const value = e.target.value; setRole(value); const selected = roles.find((item) => item.role === value); if (selected) setRoleJson(JSON.stringify(selected, null, 2)); }} style={selectStyle}>{roles.map((item) => <option key={item.role} value={item.role}>{item.role}</option>)}</select><p style={{ color: '#fbbf24' }}>These settings control client-side menus and feature visibility. Backend authorization remains authoritative. Keep menu item IDs aligned with the existing dashboard tabs.</p><textarea aria-label="Role configuration JSON" style={inputStyle} value={roleJson} onChange={(e) => setRoleJson(e.target.value)} /><button disabled={saving || !selectedRole} onClick={saveRole} style={saveButton}>{saving ? 'Saving…' : <><Save size={16} /> Save role config</>}</button></section>}

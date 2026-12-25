@@ -1,9 +1,10 @@
-import { Building2, Search, User } from 'lucide-react-native';
-import React, { useCallback, useState } from 'react';
+import { useRouter } from 'expo-router';
+import { Building2, Dumbbell, FileText, Search, User } from 'lucide-react-native';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Pressable,
+  SectionList,
   StyleSheet,
   Text,
   TextInput,
@@ -14,7 +15,7 @@ import { apiRequest } from '../../services/api';
 
 interface SearchResultItem {
   id: string;
-  type: 'user' | 'gym' | 'post';
+  type: 'user' | 'gym' | 'post' | 'program';
   title: string;
   subtitle?: string;
 }
@@ -23,9 +24,19 @@ interface SearchApiResponse {
   users?: Array<{ _id?: string; name: string; role?: string; city?: string }>;
   gyms?: Array<{ _id?: string; name: string; city?: string; location?: string }>;
   posts?: Array<{ _id?: string; authorName?: string; content?: string }>;
+  programs?: Array<{
+    _id?: string;
+    title: string;
+    goal?: string;
+    category?: string;
+    difficulty?: string;
+    durationWeeks?: number;
+    daysPerWeek?: number;
+  }>;
 }
 
 export default function SearchTabScreen() {
+  const router = useRouter();
   const colors = useTheme();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResultItem[]>([]);
@@ -42,17 +53,29 @@ export default function SearchTabScreen() {
     try {
       const data = await apiRequest<SearchApiResponse>(`/search?q=${encodeURIComponent(q)}`);
       const combined: SearchResultItem[] = [
-        ...(data.users || []).map((u, i) => ({
-          id: `u-${u._id || i}`,
-          type: 'user' as const,
-          title: u.name,
-          subtitle: u.city || u.role || 'Athlete',
+        ...(data.programs || []).map((pr, i) => ({
+          id: `pr-${pr._id || i}`,
+          type: 'program' as const,
+          title: pr.title,
+          subtitle: [
+            pr.difficulty || 'Beginner',
+            pr.goal || pr.category || 'Fitness',
+            pr.durationWeeks ? `${pr.durationWeeks}w` : null,
+          ]
+            .filter(Boolean)
+            .join(' · '),
         })),
         ...(data.gyms || []).map((g, i) => ({
           id: `g-${g._id || i}`,
           type: 'gym' as const,
           title: g.name,
           subtitle: g.city || g.location || 'Partner Gym',
+        })),
+        ...(data.users || []).map((u, i) => ({
+          id: `u-${u._id || i}`,
+          type: 'user' as const,
+          title: u.name,
+          subtitle: u.city || u.role || 'Athlete',
         })),
         ...(data.posts || []).map((p, i) => ({
           id: `p-${p._id || i}`,
@@ -69,6 +92,16 @@ export default function SearchTabScreen() {
     }
   }, []);
 
+  const sections = useMemo(() => {
+    const groups: Array<{ title: string; data: SearchResultItem[] }> = [
+      { title: 'Programs', data: results.filter((r) => r.type === 'program') },
+      { title: 'Partner Gyms', data: results.filter((r) => r.type === 'gym') },
+      { title: 'Athletes & Trainers', data: results.filter((r) => r.type === 'user') },
+      { title: 'Posts', data: results.filter((r) => r.type === 'post') },
+    ];
+    return groups.filter((g) => g.data.length > 0);
+  }, [results]);
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={styles.searchBarWrap}>
@@ -82,7 +115,7 @@ export default function SearchTabScreen() {
           <TextInput
             value={query}
             onChangeText={handleSearch}
-            placeholder="Search athletes, gyms, posts..."
+            placeholder="Search athletes, gyms, posts, programs..."
             placeholderTextColor={colors.textSecondary}
             autoCapitalize="none"
             style={[styles.input, { color: colors.text }]}
@@ -91,20 +124,43 @@ export default function SearchTabScreen() {
         </View>
       </View>
 
-      <FlatList
-        data={results}
+      <SectionList
+        sections={sections}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.listContent}
+        stickySectionHeadersEnabled={false}
+        renderSectionHeader={({ section }) => (
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+              {section.title.toUpperCase()} ({section.data.length})
+            </Text>
+          </View>
+        )}
         renderItem={({ item }) => (
           <Pressable
+            onPress={() => {
+              if (item.type === 'program') {
+                router.push('/(tabs)/workout' as any);
+              } else if (item.type === 'gym') {
+                router.push('/gyms' as any);
+              } else if (item.type === 'user') {
+                router.push(`/chat/${encodeURIComponent(item.title)}` as any);
+              } else {
+                router.push('/(tabs)' as any);
+              }
+            }}
             style={[
               styles.resultRow,
               { backgroundColor: colors.backgroundElement, borderColor: colors.border },
             ]}
           >
             <View style={styles.iconWrap}>
-              {item.type === 'gym' ? (
+              {item.type === 'program' ? (
+                <Dumbbell size={18} color="#f59e0b" />
+              ) : item.type === 'gym' ? (
                 <Building2 size={18} color="#10b981" />
+              ) : item.type === 'post' ? (
+                <FileText size={18} color="#a855f7" />
               ) : (
                 <User size={18} color="#3b82f6" />
               )}
@@ -151,6 +207,8 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, fontSize: 15 },
   listContent: { padding: 14, paddingTop: 6, gap: 8 },
+  sectionHeader: { paddingTop: 10, paddingBottom: 2 },
+  sectionTitle: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
   resultRow: {
     flexDirection: 'row',
     alignItems: 'center',

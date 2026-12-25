@@ -11,8 +11,8 @@ import ImageCropper from '../../components/layout/ImageCropper';
 import PostList from '../../features/social/components/PostList';
 import ProfileVerifyEmailModal from './ProfileVerifyEmailModal';
 import { postService } from '../../services/postService';
+import { useOptimisticPostActions } from '../../features/social/hooks/useOptimisticPostActions';
 import { getStoredToken } from '../../services/api';
-import './StoreManagerProfile.css';
 
 const StoreManagerProfile = () => {
   const managerName = localStorage.getItem('gymsync_user_name') || 'Store Manager';
@@ -20,6 +20,7 @@ const StoreManagerProfile = () => {
   const token = localStorage.getItem('gymsync_token') || '';
 
   const [activeTab, setActiveTab] = useState('catalog');
+  const [catalogCategory, setCatalogCategory] = useState('All');
   const [loading, setLoading] = useState(true);
   const [userData, setUserData] = useState(null);
   const [products, setProducts] = useState([]);
@@ -76,7 +77,7 @@ const StoreManagerProfile = () => {
       }
 
       // Products data
-      const prodRes = await fetch('/api/products');
+      const prodRes = await fetch('/api/store/products');
       if (prodRes.ok) {
         const pData = await prodRes.json();
         const prods = Array.isArray(pData) ? pData : (pData.products || []);
@@ -155,50 +156,16 @@ const StoreManagerProfile = () => {
     }
   };
 
-  const handleLikePost = async (postId) => {
-    try {
-      const updated = await postService.likePost(postId);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to like post');
-    }
-  };
-
-  const handleAddComment = async (postId, text) => {
-    try {
-      const updated = await postService.addComment(postId, text);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to add comment');
-    }
-  };
-
-  const handleDeleteComment = async (postId, commentId) => {
-    try {
-      const updated = await postService.deleteComment(postId, commentId);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete comment');
-    }
-  };
-
-  const handleAddReply = async (postId, commentId, text) => {
-    try {
-      const updated = await postService.addReply(postId, commentId, text);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to reply');
-    }
-  };
-
-  const handleDeleteReply = async (postId, commentId, replyId) => {
-    try {
-      const updated = await postService.deleteReply(postId, commentId, replyId);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete reply');
-    }
-  };
+  const {
+    handleLikePost,
+    handleAddComment,
+    handleDeleteComment,
+    handleAddReply,
+    handleDeleteReply,
+  } = useOptimisticPostActions({
+    setPosts: setMyPosts,
+    userName: managerName,
+  });
 
   const handleChangePassword = async (e) => {
     e.preventDefault();
@@ -329,15 +296,6 @@ const StoreManagerProfile = () => {
               </div>
 
               <div className="storemanager-hero-details">
-                <div className="storemanager-badges-row">
-                  <span className="storemanager-badge role">
-                    <ShoppingBag size={13} /> Store Manager
-                  </span>
-                  <span className="storemanager-badge verified">
-                    <ShieldCheck size={13} /> Official Merchandiser
-                  </span>
-                </div>
-
                 <h1>{managerName}</h1>
                 <p className="storemanager-org-name">GymSync Official Retail &amp; Equipment Store</p>
 
@@ -345,7 +303,6 @@ const StoreManagerProfile = () => {
                   {userData?.email && (
                     <span className="contact-chip">
                       {userData.email}
-                      {userData.isEmailVerified && <CheckCircle2 size={12} color="#10b981" title="Verified" />}
                     </span>
                   )}
                 </div>
@@ -436,9 +393,29 @@ const StoreManagerProfile = () => {
               </Link>
             </div>
 
+            {products.length > 0 && (
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                {['All', ...Array.from(new Set(products.map(p => p.category).filter(Boolean)))].map((cat) => {
+                  const count = cat === 'All' ? products.length : products.filter(p => p.category === cat).length;
+                  const active = catalogCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCatalogCategory(cat)}
+                      className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                      style={{ borderRadius: '999px', padding: '5px 12px', fontSize: '0.78rem' }}
+                    >
+                      {cat} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {products.length > 0 ? (
               <div className="storemanager-products-grid">
-                {products.slice(0, 12).map((prod, idx) => (
+                {(catalogCategory === 'All' ? products : products.filter(p => p.category === catalogCategory)).slice(0, 12).map((prod, idx) => (
                   <div key={prod._id || idx} className="storemanager-product-card">
                     {prod.image && (
                       <div className="product-card-img-wrap">

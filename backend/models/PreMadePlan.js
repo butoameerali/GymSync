@@ -159,7 +159,7 @@ const preMadePlanSchema = new mongoose.Schema({
   // Program & Diet Lifecycle & Versioning
   status: {
     type: String,
-    enum: ['draft', 'pending_review', 'published', 'rejected', 'archived'],
+    enum: ['draft', 'pending_review', 'published', 'paused', 'hidden', 'rejected', 'archived'],
     default: 'published',
     index: true
   },
@@ -167,6 +167,37 @@ const preMadePlanSchema = new mongoose.Schema({
     type: Number,
     default: 1
   },
+  viewCount: {
+    type: Number,
+    default: 0
+  },
+  reports: [{
+    reporterId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    reporterName: { type: String, default: 'Trainee' },
+    reason: { type: String, required: true, trim: true },
+    details: { type: String, default: '' },
+    status: { type: String, enum: ['open', 'resolved'], default: 'open' },
+    createdAt: { type: Date, default: Date.now },
+    resolvedAt: { type: Date, default: null },
+    resolutionNote: { type: String, default: '' }
+  }],
+  completionQuestions: [{
+    questionId: { type: String, required: true },
+    questionText: { type: String, required: true, trim: true },
+    questionType: { type: String, enum: ['yes_no', 'text'], default: 'yes_no' },
+    required: { type: Boolean, default: true }
+  }],
+  completionResponses: [{
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    userName: { type: String, default: 'Trainee' },
+    answers: [{
+      questionId: { type: String },
+      questionText: { type: String },
+      questionType: { type: String },
+      answer: { type: String, default: '' }
+    }],
+    submittedAt: { type: Date, default: Date.now }
+  }],
 
   // Connected Diet Plan (Directly linked by trainer/instructor)
   connectedDietPlanId: {

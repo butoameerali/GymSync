@@ -12,15 +12,15 @@ import {
   ArrowUpRight
 } from 'lucide-react';
 import { toast } from 'react-toastify';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
 import aiPlanService from '../../services/aiPlanService';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ExerciseDetailView from './ExerciseDetailView';
 import AITrainerAIMode from './AITrainerAIMode';
 import AITrainerAssignedMode from './AITrainerAssignedMode';
 import { MiniCoachModal } from './MiniCoachModal';
 import { BrowseProgramsTab } from './BrowseProgramsTab';
 import NeatWalkTrackerCard from '../../components/neat/NeatWalkTrackerCard';
-import './AITrainer.css';
 
 // Code-split catalogue & library tabs for optimal initial bundle size and zero static exercise bloat
 const ExerciseLibrary = lazy(() => import('../../components/trainee/ExerciseLibrary'));
@@ -107,12 +107,12 @@ const AITrainer = () => {
   const [currentSet, setCurrentSet] = useState(1);
   const [setLogs, setSetLogs] = useState([]);
 
-  const navigate = useNavigate();
   const location = useLocation();
   const userRole = localStorage.getItem('gymsync_role') || 'guest';
   const isGuest = userRole === 'guest';
   const [isBioFilled, setIsBioFilled] = useState(false);
-  const [isSubscribedState, setIsSubscribedState] = useState(true);
+  const [pendingConfirm, setPendingConfirm] = useState(null);
+  const [confirmLoading, setConfirmLoading] = useState(false);
   const [dbExercises, setDbExercises] = useState([]);
   const [activeUserProgram, setActiveUserProgram] = useState(null);
   const [allUserPrograms, setAllUserPrograms] = useState([]);
@@ -164,7 +164,6 @@ const AITrainer = () => {
     }
 
     localStorage.setItem('gymsync_subscribed', 'true');
-    setIsSubscribedState(true);
 
     fetchActiveProgram();
     loadSavedPlans();
@@ -195,7 +194,9 @@ const AITrainer = () => {
     if (storedMission) {
       try {
         activeExFromStorage = JSON.parse(storedMission);
-      } catch (e) {}
+      } catch {
+        activeExFromStorage = null;
+      }
     }
 
     const targetEx = activeExFromState || activeExFromStorage || (exerciseParam ? { name: exerciseParam, sets: 3, reps: '10-12', restSec: 60 } : null);
@@ -333,9 +334,13 @@ const AITrainer = () => {
     }
   };
 
-  const handleDeleteUserProgram = async (programId, e) => {
+  const handleDeleteUserProgram = (programId, e) => {
     if (e) e.stopPropagation();
-    if (!window.confirm("Are you sure you want to un-enroll from this workout program?")) return;
+    setPendingConfirm({ type: 'unenroll', id: programId });
+  };
+
+  const executeUnenrollProgram = async (programId) => {
+    setConfirmLoading(true);
     try {
       const token = localStorage.getItem('gymsync_token');
       const res = await fetch(`/api/plans/user-programs/${programId}`, {
@@ -356,6 +361,9 @@ const AITrainer = () => {
     } catch (err) {
       console.error(err);
       toast.error('Network error while un-enrolling');
+    } finally {
+      setConfirmLoading(false);
+      setPendingConfirm(null);
     }
   };
 
@@ -473,9 +481,13 @@ const AITrainer = () => {
     toast.success(`Loaded plan: ${savedPlan.title}`);
   };
 
-  const handleDeleteSavedPlan = async (planId, e) => {
+  const handleDeleteSavedPlan = (planId, e) => {
     if (e) e.stopPropagation();
-    if (!window.confirm("Are you sure you want to delete this workout plan?")) return;
+    setPendingConfirm({ type: 'deletePlan', id: planId });
+  };
+
+  const executeDeleteSavedPlan = async (planId) => {
+    setConfirmLoading(true);
     try {
       await aiPlanService.deletePlan(planId);
       const remaining = savedPlans.filter(p => p._id !== planId);
@@ -490,6 +502,9 @@ const AITrainer = () => {
       toast.success('Workout plan deleted successfully.');
     } catch (err) {
       toast.error(`Failed to delete plan: ${err.message}`);
+    } finally {
+      setConfirmLoading(false);
+      setPendingConfirm(null);
     }
   };
 
@@ -822,7 +837,6 @@ const AITrainer = () => {
       );
     }
 
-    const userKey = (localStorage.getItem('gymsync_user_name') || 'Guest User').replace(/\s+/g, '_');
     const dayNum = selectedCalendarDay?.dayNumber || activeWorkoutDay || 1;
 
     // Send Set Completion to MongoDB /api/users/exercise-record
@@ -1447,6 +1461,28 @@ const AITrainer = () => {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingConfirm)}
+        onClose={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          if (pendingConfirm?.type === 'unenroll') {
+            executeUnenrollProgram(pendingConfirm.id);
+          } else if (pendingConfirm?.type === 'deletePlan') {
+            executeDeleteSavedPlan(pendingConfirm.id);
+          }
+        }}
+        title={pendingConfirm?.type === 'unenroll' ? 'Un-enroll from Program?' : 'Delete Workout Plan?'}
+        message={
+          pendingConfirm?.type === 'unenroll'
+            ? 'Are you sure you want to un-enroll from this workout program? Your completed sessions remain in history.'
+            : 'Are you sure you want to delete this saved workout plan? This action cannot be undone.'
+        }
+        confirmText={pendingConfirm?.type === 'unenroll' ? 'Un-enroll' : 'Delete Plan'}
+        cancelText="Cancel"
+        variant="danger"
+        isLoading={confirmLoading}
+      />
     </div>
   );
 };

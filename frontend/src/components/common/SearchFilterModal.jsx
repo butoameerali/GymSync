@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { X, SlidersHorizontal, Check, MapPin } from 'lucide-react';
 import { countActiveFilters } from './filterUtils';
 import useMasterOptions from '../../hooks/useMasterOptions';
-import './SearchFilterModal.css';
 
 const DEFAULT_AREA_SUGGESTIONS = ['Lines Area', 'Clifton', 'Gulshan', 'DHA', 'Saddar', 'Johar'];
 const DEFAULT_TRAINING_TAGS = ['Cardio', 'Strength', 'Weight Loss', 'HIIT', 'Yoga', 'CrossFit', '24 Hours'];
@@ -12,9 +11,10 @@ const SearchFilterDialog = ({
   filters,
   onApply,
   onReset,
-  mode = 'gyms', // 'gyms' | 'search'
+  mode = 'gyms', // 'gyms' | 'search' | 'programs'
   activeTab = 'all',
-  extraAreaTags = []
+  extraAreaTags = [],
+  programOptions = { goals: [], equipment: [], levels: [] }
 }) => {
   const [draft, setDraft] = useState(filters || {});
   const areaSuggestions = useMasterOptions('areaSuggestions', DEFAULT_AREA_SUGGESTIONS);
@@ -30,12 +30,24 @@ const SearchFilterDialog = ({
 
   const update = (key, value) => setDraft(prev => ({ ...prev, [key]: value }));
 
+  const toggleArrayItem = (key, value) => {
+    setDraft(prev => {
+      const current = Array.isArray(prev[key]) ? prev[key] : [];
+      const exists = current.some(item => item.toLowerCase() === value.toLowerCase());
+      const next = exists
+        ? current.filter(item => item.toLowerCase() !== value.toLowerCase())
+        : [...current, value];
+      return { ...prev, [key]: next };
+    });
+  };
+
   const areaOptions = Array.from(new Set([...areaSuggestions, ...extraAreaTags.filter(Boolean)])).slice(0, 8);
 
-  const showGymFilters = mode === 'gyms' || activeTab === 'all' || activeTab === 'gyms';
+  const showGymFilters = mode === 'gyms' || (mode === 'search' && (activeTab === 'all' || activeTab === 'gyms'));
   const showPostFilters = mode === 'search' && (activeTab === 'all' || activeTab === 'posts');
   const showProgramFilters = mode === 'search' && (activeTab === 'all' || activeTab === 'programs');
   const showUserFilters = mode === 'search' && (activeTab === 'all' || activeTab === 'users');
+  const isProgramsMode = mode === 'programs';
 
   const handleApply = () => {
     onApply(draft);
@@ -54,7 +66,7 @@ const SearchFilterDialog = ({
           <div className="sfm-title-wrap">
             <SlidersHorizontal size={18} color="var(--primary-accent, #38bdf8)" />
             <h3 className="sfm-title">
-              {mode === 'gyms' ? 'Filter Gyms' : 'Search Filters'}
+              {mode === 'gyms' ? 'Filter Gyms' : mode === 'programs' ? 'Filter Workout Programs' : 'Search Filters'}
             </h3>
           </div>
           <button type="button" className="sfm-close-btn" onClick={onClose} aria-label="Close filters">
@@ -167,32 +179,34 @@ const SearchFilterDialog = ({
           )}
 
           {/* Location / Nearby Area */}
-          <div className="sfm-section">
-            <span className="sfm-label">Location / Nearby Area</span>
-            <input
-              type="text"
-              className="sfm-input"
-              placeholder="e.g. Lines Area, Clifton, Gulshan, DHA..."
-              value={draft.area ?? ''}
-              onChange={(e) => update('area', e.target.value)}
-            />
-            <div className="sfm-pill-group">
-              {areaOptions.map((area) => {
-                const isSelected = (draft.area || '').toLowerCase() === area.toLowerCase();
-                return (
-                  <button
-                    key={area}
-                    type="button"
-                    className={`sfm-pill ${isSelected ? 'active' : ''}`}
-                    onClick={() => update('area', isSelected ? '' : area)}
-                  >
-                    <MapPin size={12} />
-                    {area}
-                  </button>
-                );
-              })}
+          {!isProgramsMode && (
+            <div className="sfm-section">
+              <span className="sfm-label">Location / Nearby Area</span>
+              <input
+                type="text"
+                className="sfm-input"
+                placeholder="e.g. Lines Area, Clifton, Gulshan, DHA..."
+                value={draft.area ?? ''}
+                onChange={(e) => update('area', e.target.value)}
+              />
+              <div className="sfm-pill-group">
+                {areaOptions.map((area) => {
+                  const isSelected = (draft.area || '').toLowerCase() === area.toLowerCase();
+                  return (
+                    <button
+                      key={area}
+                      type="button"
+                      className={`sfm-pill ${isSelected ? 'active' : ''}`}
+                      onClick={() => update('area', isSelected ? '' : area)}
+                    >
+                      <MapPin size={12} />
+                      {area}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Distance Radius (on ExploreGyms) */}
           {mode === 'gyms' && (
@@ -213,24 +227,111 @@ const SearchFilterDialog = ({
           )}
 
           {/* Training / Tag Filter */}
-          <div className="sfm-section">
-            <span className="sfm-label">Training Type / Tag</span>
-            <div className="sfm-pill-group">
-              {trainingTags.map((tag) => {
-                const isSelected = (draft.tag || '').toLowerCase() === tag.toLowerCase();
-                return (
-                  <button
-                    key={tag}
-                    type="button"
-                    className={`sfm-pill ${isSelected ? 'active' : ''}`}
-                    onClick={() => update('tag', isSelected ? '' : tag)}
-                  >
-                    #{tag}
-                  </button>
-                );
-              })}
+          {!isProgramsMode && (
+            <div className="sfm-section">
+              <span className="sfm-label">Training Type / Tag</span>
+              <div className="sfm-pill-group">
+                {trainingTags.map((tag) => {
+                  const isSelected = (draft.tag || '').toLowerCase() === tag.toLowerCase();
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      className={`sfm-pill ${isSelected ? 'active' : ''}`}
+                      onClick={() => update('tag', isSelected ? '' : tag)}
+                    >
+                      #{tag}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* Programs Mode: Dynamic Multi-Select Tags & Genres */}
+          {isProgramsMode && (
+            <>
+              <div className="sfm-section">
+                <span className="sfm-label">Personalization</span>
+                <div className="sfm-pill-group">
+                  <button
+                    type="button"
+                    className={`sfm-pill ${draft.matchBio ? 'active' : ''}`}
+                    onClick={() => update('matchBio', !draft.matchBio)}
+                  >
+                    {draft.matchBio && <Check size={14} />}
+                    Match My Bio
+                  </button>
+                </div>
+              </div>
+
+              {programOptions.goals?.length > 0 && (
+                <div className="sfm-section">
+                  <span className="sfm-label">Topic / Goal / Genre (Multi-Select)</span>
+                  <div className="sfm-pill-group">
+                    {programOptions.goals.map((goal) => {
+                      const selected = Array.isArray(draft.goals) && draft.goals.some(g => g.toLowerCase() === goal.toLowerCase());
+                      return (
+                        <button
+                          key={goal}
+                          type="button"
+                          className={`sfm-pill ${selected ? 'active' : ''}`}
+                          onClick={() => toggleArrayItem('goals', goal)}
+                        >
+                          {selected && <Check size={14} />}
+                          {goal}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {programOptions.equipment?.length > 0 && (
+                <div className="sfm-section">
+                  <span className="sfm-label">Equipment / Format (Multi-Select)</span>
+                  <div className="sfm-pill-group">
+                    {programOptions.equipment.map((eq) => {
+                      const selected = Array.isArray(draft.equipment) && draft.equipment.some(e => e.toLowerCase() === eq.toLowerCase());
+                      return (
+                        <button
+                          key={eq}
+                          type="button"
+                          className={`sfm-pill ${selected ? 'active' : ''}`}
+                          onClick={() => toggleArrayItem('equipment', eq)}
+                        >
+                          {selected && <Check size={14} />}
+                          {eq}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {programOptions.levels?.length > 0 && (
+                <div className="sfm-section">
+                  <span className="sfm-label">Difficulty Level (Multi-Select)</span>
+                  <div className="sfm-pill-group">
+                    {programOptions.levels.map((lvl) => {
+                      const selected = Array.isArray(draft.levels) && draft.levels.some(l => l.toLowerCase() === lvl.toLowerCase());
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          className={`sfm-pill ${selected ? 'active' : ''}`}
+                          onClick={() => toggleArrayItem('levels', lvl)}
+                        >
+                          {selected && <Check size={14} />}
+                          {lvl}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
 
           {showPostFilters && (
             <div className="sfm-section">

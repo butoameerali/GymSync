@@ -10,7 +10,7 @@ export const useAdminAuth = () => {
   return context;
 };
 
-const PRIVILEGED_ADMIN_ROLES = ['superadmin', 'admin', 'complaintmoderator', 'fitnessinstructor'];
+const PRIVILEGED_ADMIN_ROLES = ['superadmin', 'admin', 'complaintmoderator', 'fitnessinstructor', 'storemanager'];
 
 export const AdminAuthProvider = ({ children }) => {
   const [adminUser, setAdminUser] = useState(() => {
@@ -71,7 +71,7 @@ export const AdminAuthProvider = ({ children }) => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, portal: 'admin' })
     });
     const data = await res.json();
 

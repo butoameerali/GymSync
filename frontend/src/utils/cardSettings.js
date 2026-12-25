@@ -164,7 +164,14 @@ export const CARD_DESIGNS = [
 
 export const DEFAULT_CARD_SETTINGS = {
   color: 'gold',
+  customPrimary: '#1e293b',
+  customSecondary: '#0f172a',
+  customAccent: '#38bdf8',
+  customText: '#f8fafc',
+  gradientAngle: 150,
   design: 'metallic',
+  cardRadius: '18px',
+  fontStyle: 'default',
   motto: 'TRAIN HARD. GROW STRONGER.',
   showPowerRank: true,
   showStreak: true,
@@ -195,7 +202,43 @@ if (typeof window !== 'undefined') {
   loadCardThemesFromServer().catch(() => {});
 }
 
-export function getCardColorTheme(colorId) {
+const isHexDark = (hex = '#0f172a') => {
+  const clean = String(hex).replace('#', '');
+  if (clean.length !== 6) return true;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 < 140;
+};
+
+export function getCardColorTheme(colorId, settings = {}) {
+  if (colorId === 'custom') {
+    const p = settings?.customPrimary || '#1e293b';
+    const s = settings?.customSecondary || '#0f172a';
+    const a = settings?.customAccent || '#38bdf8';
+    const t = settings?.customText || '#f8fafc';
+    const angle = Number(settings?.gradientAngle) || 150;
+    const dark = isHexDark(p);
+    return {
+      id: 'custom',
+      name: 'Custom Theme',
+      swatch: p,
+      accent: a,
+      accentDark: s,
+      text: t,
+      subText: dark ? 'rgba(248, 250, 252, 0.78)' : 'rgba(15, 23, 42, 0.75)',
+      surfaceGradient: `linear-gradient(${angle}deg, ${p} 0%, ${s} 100%)`,
+      borderColor: a,
+      pillBg: `linear-gradient(90deg, ${a} 0%, ${p} 100%)`,
+      pillText: isHexDark(a) ? '#ffffff' : '#0f172a',
+      tileBg: dark ? 'rgba(15, 23, 42, 0.56)' : 'rgba(255, 255, 255, 0.65)',
+      tileBorder: `${a}55`,
+      btnBg: `linear-gradient(135deg, ${a} 0%, ${s} 100%)`,
+      btnText: isHexDark(a) ? '#ffffff' : '#0f172a',
+      photoFrameBg: `linear-gradient(${angle}deg, ${p} 0%, ${s} 100%)`,
+      isDark: dark,
+    };
+  }
   return CARD_COLORS.find((c) => c.id === colorId) || CARD_COLORS[0];
 }
 

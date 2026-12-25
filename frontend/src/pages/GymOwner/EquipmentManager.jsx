@@ -6,7 +6,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import useMasterOptions from '../../hooks/useMasterOptions';
-import './EquipmentManager.css';
 
 // Pre-defined popular equipment catalog grouped by category
 const PRESET_CATEGORIES = [

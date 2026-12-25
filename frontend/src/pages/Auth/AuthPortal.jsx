@@ -8,7 +8,6 @@ import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { toast } from 'react-toastify';
 import LoginOTPStep from './LoginOTPStep';
 import SignupOTPStep from './SignupOTPStep';
-import './AuthPortal.css';
 
 // ------------------------------------------------------------------
 // IMPORTANT: Add your Google Client ID to frontend/.env as
@@ -215,6 +214,12 @@ const AuthPortal = () => {
   // Signup Email Verification OTP State
   const [needsSignupOtp, setNeedsSignupOtp] = useState(false);
   const [signupEmail, setSignupEmail] = useState('');
+  const [signupRole, setSignupRole] = useState(null);
+
+  // Multi-panel selection state (when same email exists in multiple panels)
+  const [availableLoginRoles, setAvailableLoginRoles] = useState([]);
+  const [googlePanelChoice, setGooglePanelChoice] = useState(null);
+  const [lastGoogleCredential, setLastGoogleCredential] = useState('');
 
   // Recycle Bin / Self-Restore State
   const [showRestoreModal, setShowRestoreModal] = useState(false);
@@ -258,7 +263,7 @@ const AuthPortal = () => {
   const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
   const storeAndRedirect = (data) => {
-    const privilegedRoles = ['admin', 'superadmin', 'complaintmoderator', 'fitnessinstructor'];
+    const privilegedRoles = ['admin', 'superadmin', 'complaintmoderator', 'fitnessinstructor', 'storemanager'];
     const normalizedRole = (data.role || '').toLowerCase().replace(/[_\s]/g, '');
     if (privilegedRoles.includes(normalizedRole)) {
       setError('Invalid email or password');
@@ -341,10 +346,17 @@ const AuthPortal = () => {
         return;
       }
 
+      if (data.requiresRoleSelection && Array.isArray(data.availableRoles)) {
+        setAvailableLoginRoles(data.availableRoles);
+        setError('Multiple panel accounts found for this email. Select which panel to log into below.');
+        return;
+      }
+
       if (data.requiresEmailVerification || (data.isEmailVerified === false && !isLogin)) {
         setSignupEmail(data.email || formData.email);
+        setSignupRole(data.role || backendRole);
         setNeedsSignupOtp(true);
-        toast.info(data.message || 'Activation OTP sent to your email.');
+        toast.info(data.message || 'Verification code sent to your email.');
         return;
       }
 
@@ -379,21 +391,56 @@ const AuthPortal = () => {
     } finally { setIsSubmitting(false); }
   };
 
+  const handleRoleLogin = async (selectedRole) => {
+    setError('');
+    setIsSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: formData.email, password: formData.password, role: selectedRole })
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok) throw new Error(data.message || 'Authentication failed');
+      setAvailableLoginRoles([]);
+      if (data.requiresOtp) {
+        setTwoFaData({ email: data.email, tempToken: data.tempToken });
+        setNeeds2FA(true);
+        return;
+      }
+      storeAndRedirect(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleGoogleSuccess = async (credentialResponse) => {
     try {
+      setLastGoogleCredential(credentialResponse.credential);
       const res = await fetch('/api/auth/google', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ credential: credentialResponse.credential })
+        body: JSON.stringify({
+          credential: credentialResponse.credential,
+          mode: isLogin ? 'login' : 'signup',
+          ...(isLogin ? {} : { role: formData.role === 'gym_owner' ? 'GymOwner' : 'User' })
+        })
       });
       const data = await parseJsonSafe(res);
       if (!res.ok) throw new Error(data.message || 'Google login failed');
+      if (data.needsGooglePanelChoice) {
+        setGooglePanelChoice(data);
+        return;
+      }
       if (data.needsRegistration) {
         setGoogleData(data.googleData);
         setFormData(current => ({
           ...current,
           name: data.googleData.suggestedName || current.name,
           email: data.googleData.email || current.email,
+          role: data.googleData.preferredRole === 'GymOwner' ? 'gym_owner' : current.role,
           password: ''
         }));
         setIsLogin(false);
@@ -406,6 +453,37 @@ const AuthPortal = () => {
       toast.error(err.message.includes('Failed to fetch') || err.message.includes('NetworkError')
         ? 'Could not connect to the server. Please start the backend and try again.'
         : err.message || 'Google sign-in failed. Please try again.');
+    }
+  };
+
+  const handleGooglePanelSelect = async (selectedRole, isNewAccount) => {
+    if (isNewAccount && googlePanelChoice?.googleData) {
+      setGoogleData(googlePanelChoice.googleData);
+      setFormData(current => ({
+        ...current,
+        name: googlePanelChoice.googleData.suggestedName || current.name,
+        email: googlePanelChoice.googleData.email || current.email,
+        role: selectedRole === 'GymOwner' ? 'gym_owner' : 'user',
+        password: ''
+      }));
+      setGooglePanelChoice(null);
+      setIsLogin(false);
+      toast.info(`Complete your ${selectedRole} registration with Google.`);
+      return;
+    }
+    try {
+      const res = await fetch('/api/auth/google', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ credential: lastGoogleCredential, role: selectedRole })
+      });
+      const data = await parseJsonSafe(res);
+      if (!res.ok) throw new Error(data.message || 'Google login failed');
+      setGooglePanelChoice(null);
+      toast.success(`Signed in as ${selectedRole}!`);
+      storeAndRedirect(data);
+    } catch (err) {
+      toast.error(err.message || 'Failed to sign in with selected panel.');
     }
   };
 
@@ -465,6 +543,7 @@ const AuthPortal = () => {
           ) : needsSignupOtp ? (
             <SignupOTPStep
               email={signupEmail}
+              role={signupRole}
               onVerify={storeAndRedirect}
               onCancel={() => setNeedsSignupOtp(false)}
             />
@@ -476,6 +555,40 @@ const AuthPortal = () => {
               </div>
 
             {error && <div className="auth-error-banner">{error}</div>}
+
+            {availableLoginRoles.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
+                {availableLoginRoles.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => handleRoleLogin(r)}
+                    disabled={isSubmitting}
+                  >
+                    Log in as {r}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {googlePanelChoice && (
+              <div style={{ background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.25)', borderRadius: '10px', padding: '12px', marginBottom: '14px' }}>
+                <p style={{ fontSize: '0.86rem', margin: '0 0 10px 0' }}>Choose a panel for <strong>{googlePanelChoice.googleData?.email}</strong>:</p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {(googlePanelChoice.existingRoles || []).map((r) => (
+                    <button key={`existing-${r}`} type="button" className="btn btn-primary btn-sm" onClick={() => handleGooglePanelSelect(r, false)}>
+                      Sign in as {r}
+                    </button>
+                  ))}
+                  {(googlePanelChoice.availableNewRoles || []).map((r) => (
+                    <button key={`new-${r}`} type="button" className="btn btn-outline btn-sm" onClick={() => handleGooglePanelSelect(r, true)}>
+                      Create new {r} account
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <form onSubmit={handleAuth} className="auth-form">
               {!isLogin && (

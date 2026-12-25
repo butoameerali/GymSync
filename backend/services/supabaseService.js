@@ -173,14 +173,30 @@ export const insertPost = async ({
   return savedPost;
 };
 
+const mirrorPostFieldsToSupabase = (postId, fields) => {
+  if (!isSupabaseConfigured() || !supabase) return;
+  supabase
+    .from('posts')
+    .update({ ...fields, updated_at: new Date().toISOString() })
+    .or(`id.eq.${postId},mongo_id.eq.${postId}`)
+    .then(({ error }) => {
+      if (error) console.warn(`[Supabase background mirror Error]: ${error.message}`);
+    })
+    .catch((err) => {
+      console.warn(`[Supabase background mirror Error]: ${err.message}`);
+    });
+};
+
 export const updatePostLikes = async (postId, userName) => {
   let updatedLikes = null;
+  let authorName = null;
 
   // MongoDB Atomic Update
   if (isValidObjectId(postId)) {
     try {
-      const existing = await Post.findById(postId).select('likes').lean();
+      const existing = await Post.findById(postId).select('likes authorName').lean();
       if (existing) {
+        authorName = existing.authorName || null;
         const isLiked = (existing.likes || []).includes(userName);
         const updateOp = isLiked
           ? { $pull: { likes: userName } }
@@ -194,16 +210,22 @@ export const updatePostLikes = async (postId, userName) => {
     }
   }
 
-  // Dual-mirror to Supabase
+  // Dual-mirror to Supabase (non-blocking when MongoDB already succeeded)
+  if (updatedLikes !== null) {
+    mirrorPostFieldsToSupabase(postId, { likes: updatedLikes });
+    return { likes: updatedLikes, authorName };
+  }
+
   if (isSupabaseConfigured() && supabase) {
     try {
       const { data: post, error: fetchErr } = await supabase
         .from('posts')
-        .select('likes')
+        .select('likes, author_name')
         .or(`id.eq.${postId},mongo_id.eq.${postId}`)
         .single();
 
       if (!fetchErr && post) {
+        authorName = post.author_name || null;
         let currentLikes = post.likes || [];
         const isLiked = currentLikes.includes(userName);
         const nextLikes = isLiked
@@ -215,14 +237,14 @@ export const updatePostLikes = async (postId, userName) => {
           .update({ likes: nextLikes, updated_at: new Date().toISOString() })
           .or(`id.eq.${postId},mongo_id.eq.${postId}`);
 
-        if (!updateErr && !updatedLikes) updatedLikes = nextLikes;
+        if (!updateErr) updatedLikes = nextLikes;
       }
     } catch (err) {
       console.warn(`[Supabase updatePostLikes Error]: ${err.message}`);
     }
   }
 
-  return { likes: updatedLikes || [] };
+  return { likes: updatedLikes || [], authorName };
 };
 
 export const appendPostComment = async (postId, comment) => {
@@ -242,7 +264,12 @@ export const appendPostComment = async (postId, comment) => {
     }
   }
 
-  // Dual-mirror to Supabase
+  // Dual-mirror to Supabase (non-blocking when MongoDB already succeeded)
+  if (updatedComments !== null) {
+    mirrorPostFieldsToSupabase(postId, { comments: updatedComments });
+    return updatedComments;
+  }
+
   if (isSupabaseConfigured() && supabase) {
     try {
       const { data: post, error: fetchErr } = await supabase
@@ -258,7 +285,7 @@ export const appendPostComment = async (postId, comment) => {
           .update({ comments, updated_at: new Date().toISOString() })
           .or(`id.eq.${postId},mongo_id.eq.${postId}`);
 
-        if (!updateErr && !updatedComments) updatedComments = comments;
+        if (!updateErr) updatedComments = comments;
       }
     } catch (err) {
       console.warn(`[Supabase appendPostComment Error]: ${err.message}`);
@@ -408,6 +435,18 @@ export const updatePostById = async (postId, updates, userName, isModerator) => 
 };
 
 export const addPostReply = async (postId, commentId, reply) => {
+  if (isValidObjectId(postId)) {
+    const mongoPost = await Post.findById(postId);
+    if (mongoPost) {
+      const comment = mongoPost.comments.id(commentId) || mongoPost.comments.find(c => String(c._id) === String(commentId));
+      if (!comment) return null;
+      comment.replies.push(reply);
+      await mongoPost.save();
+      mirrorPostFieldsToSupabase(postId, { comments: mongoPost.comments });
+      return mongoPost.comments;
+    }
+  }
+
   if (isSupabaseConfigured() && supabase) {
     try {
       const { data: post, error: fetchErr } = await supabase
@@ -438,19 +477,11 @@ export const addPostReply = async (postId, commentId, reply) => {
         }
       }
     } catch (err) {
-      console.warn(`[Supabase addPostReply Error]: ${err.message}. Falling back to MongoDB.`);
+      console.warn(`[Supabase addPostReply Error]: ${err.message}`);
     }
   }
 
-  // MongoDB Fallback
-  if (!isValidObjectId(postId)) return null;
-  const mongoPost = await Post.findById(postId);
-  if (!mongoPost) return null;
-  const comment = mongoPost.comments.id(commentId) || mongoPost.comments.find(c => String(c._id) === String(commentId));
-  if (!comment) return null;
-  comment.replies.push(reply);
-  await mongoPost.save();
-  return mongoPost.comments;
+  return null;
 };
 
 export const editPostReply = async (postId, commentId, replyId, newText, userName, isModerator) => {

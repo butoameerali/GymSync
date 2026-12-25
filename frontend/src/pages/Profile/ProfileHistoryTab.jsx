@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Calendar, Clock, CheckCircle, Flame, Footprints, Dumbbell, Trash2, FileDown, Database, Activity, Lock, Award } from 'lucide-react';
 import { toast } from 'react-toastify';
 import WorkoutCalendar from '../../components/common/WorkoutCalendar';
-import './ProfileHistoryTab.css';
 
 const ProfileHistoryTab = ({
   isOwnProfile = true,

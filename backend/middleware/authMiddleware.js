@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import User from '../models/User.js';
+import { findAccountById } from '../utils/accountResolver.js';
 import { isSessionRevoked } from '../utils/sessionManager.js';
 
 // Protect routes - Strict JWT-based Authentication
@@ -21,7 +21,11 @@ export const protect = async (req, res, next) => {
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-      const user = await User.findById(decoded.id).select('-password');
+      const user = await findAccountById(decoded.id, {
+        select: '-password',
+        includeAdmin: true,
+        roleHint: decoded.role || null,
+      });
       if (!user) {
         return res.status(401).json({ message: 'Not authorized, user not found' });
       }
@@ -80,7 +84,11 @@ export const optionalProtect = async (req, res, next) => {
       }
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id).select('-password');
+      const user = await findAccountById(decoded.id, {
+        select: '-password',
+        includeAdmin: true,
+        roleHint: decoded.role || null,
+      });
       if (!user) {
         return res.status(401).json({ message: 'Not authorized, user not found' });
       }

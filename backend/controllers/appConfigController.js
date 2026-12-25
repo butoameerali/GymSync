@@ -2,6 +2,8 @@ import CardTheme from '../models/CardTheme.js';
 import SiteContent from '../models/SiteContent.js';
 import RoleConfig from '../models/RoleConfig.js';
 import { logAuditTrail } from '../middleware/securityMiddleware.js';
+import { getDefaultSearchFiltersConfig } from '../services/ai/searchFilterAI.js';
+import { invalidateSearchOptionCache } from './searchController.js';
 import {
   INITIAL_CARD_THEMES,
   INITIAL_SITE_CONTENT,
@@ -108,6 +110,7 @@ export const getBootstrapConfig = async (req, res) => {
             'certificate_template',
             'form_schemas',
             'system_contacts',
+            'search_filters',
           ],
         },
       }).lean(),
@@ -136,10 +139,12 @@ export const getBootstrapConfig = async (req, res) => {
       formSchemas: siteMap.form_schemas?.metadata || {},
       systemContacts: siteMap.system_contacts?.metadata?.contacts || [],
       certificateTemplate: siteMap.certificate_template?.metadata || {},
+      searchFilters: siteMap.search_filters?.metadata || getDefaultSearchFiltersConfig(),
       roleConfigs,
     });
   } catch (err) {
-    res.status(500).json({ message: 'Failed to load app config', error: err.message });
+    console.error('getBootstrapConfig error:', err);
+    res.status(500).json({ message: 'Failed to load app config' });
   }
 };
 
@@ -149,7 +154,8 @@ export const getCardThemes = async (req, res) => {
     const themes = await CardTheme.find({ isActive: true }).sort({ order: 1, name: 1 }).lean();
     res.json(themes);
   } catch (err) {
-    res.status(500).json({ message: 'Failed to load card themes', error: err.message });
+    console.error('getCardThemes error:', err);
+    res.status(500).json({ message: 'Failed to load card themes' });
   }
 };
 
@@ -183,7 +189,8 @@ export const upsertCardTheme = async (req, res) => {
 
     res.json(theme);
   } catch (err) {
-    res.status(500).json({ message: 'Failed to save card theme', error: err.message });
+    console.error('upsertCardTheme error:', err);
+    res.status(500).json({ message: 'Failed to save card theme' });
   }
 };
 
@@ -208,7 +215,8 @@ export const deleteCardTheme = async (req, res) => {
 
     res.json({ message: 'Theme deleted', id });
   } catch (err) {
-    res.status(500).json({ message: 'Failed to delete card theme', error: err.message });
+    console.error('deleteCardTheme error:', err);
+    res.status(500).json({ message: 'Failed to delete card theme' });
   }
 };
 
@@ -223,7 +231,8 @@ export const getSiteContent = async (req, res) => {
     if (!doc) return res.status(404).json({ message: 'Content not found' });
     res.json(doc);
   } catch (err) {
-    res.status(500).json({ message: 'Failed to load site content', error: err.message });
+    console.error('getSiteContent error:', err);
+    res.status(500).json({ message: 'Failed to load site content' });
   }
 };
 
@@ -275,9 +284,14 @@ export const upsertSiteContent = async (req, res) => {
       req
     );
 
+    if (key === 'master_options' || key === 'search_filters') {
+      invalidateSearchOptionCache();
+    }
+
     res.json(doc);
   } catch (err) {
-    res.status(500).json({ message: 'Failed to save site content', error: err.message });
+    console.error('upsertSiteContent error:', err);
+    res.status(500).json({ message: 'Failed to save site content' });
   }
 };
 
@@ -287,7 +301,8 @@ export const getRoleConfigs = async (req, res) => {
     const docs = await RoleConfig.find({ isActive: true }).lean();
     res.json(docs);
   } catch (err) {
-    res.status(500).json({ message: 'Failed to load role configs', error: err.message });
+    console.error('getRoleConfigs error:', err);
+    res.status(500).json({ message: 'Failed to load role configs' });
   }
 };
 
@@ -340,6 +355,7 @@ export const upsertRoleConfig = async (req, res) => {
 
     res.json(doc);
   } catch (err) {
-    res.status(500).json({ message: 'Failed to save role config', error: err.message });
+    console.error('upsertRoleConfig error:', err);
+    res.status(500).json({ message: 'Failed to save role config' });
   }
 };

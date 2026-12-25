@@ -103,7 +103,7 @@ async function runPhase5SecurityAuditTests() {
         role: 'User'
       })
     });
-    assert(regUserRes.status === 201, `Legitimate self-registration as 'User' succeeds with HTTP 201 Created`);
+    assert(regUserRes.status === 200, `Legitimate self-registration as 'User' succeeds with HTTP 200 (PendingSignup)`);
 
     const regOwnerRes = await fetch(`${BASE_URL}/api/auth/register`, {
       method: 'POST',
@@ -115,7 +115,7 @@ async function runPhase5SecurityAuditTests() {
         role: 'GymOwner'
       })
     });
-    assert(regOwnerRes.status === 201, `Legitimate self-registration as 'GymOwner' succeeds with HTTP 201 Created`);
+    assert(regOwnerRes.status === 200, `Legitimate self-registration as 'GymOwner' succeeds with HTTP 200 (PendingSignup)`);
     const ownerData = await regOwnerRes.json();
     assert(ownerData.role === 'GymOwner', `Registered account has role 'GymOwner'`);
 

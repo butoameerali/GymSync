@@ -34,16 +34,16 @@ const pkFoodSchema = new mongoose.Schema({
   },
   category: {
     type: String,
-    required: true,
+    default: 'General',
     index: true
   },
   typicalServing: {
-    unit: { type: String, required: true },
+    unit: { type: String, default: 'serving' },
     grams: { type: Number, default: 100 }
   },
   calories: {
     type: Number,
-    required: true
+    default: 0
   },
   minCalories: {
     type: Number
@@ -135,6 +135,18 @@ const pkFoodSchema = new mongoose.Schema({
   medicalDisclaimer: {
     type: String,
     default: 'General nutritional estimates only. Not medical or clinical dietetic advice.'
+  },
+  customFields: [{
+    label: { type: String, required: true, trim: true },
+    value: { type: String, default: '' }
+  }],
+  createdBy: {
+    type: String,
+    default: ''
+  },
+  createdByRole: {
+    type: String,
+    default: ''
   }
 }, {
   timestamps: true

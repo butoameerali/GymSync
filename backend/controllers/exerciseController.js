@@ -24,7 +24,7 @@ const buildExerciseSearchRegex = (term) => {
 };
 
 // All 21-point specification fields for comprehensive card and detail views
-const FULL_EXERCISE_PROJECTION = '_id exerciseId name aliases category movementPattern movementPatterns forceType equipmentRequired difficulty primaryMuscle targetMuscles secondaryMuscles jointsInvolved setup executionSteps breathing breathingPattern coachingCues formCues commonMistakes safetyNotes precautions regressions easierVariation progressions harderVariation alternatives alternativeExercise mediaUrl gifUrl videoUrl status isAiTrackable aiDetection calorieEstimation targetGender isHomeWorkout primaryBenefits description';
+const FULL_EXERCISE_PROJECTION = '_id exerciseId name aliases category movementPattern movementPatterns forceType equipmentRequired difficulty primaryMuscle targetMuscles secondaryMuscles jointsInvolved setup executionSteps breathing breathingPattern coachingCues formCues commonMistakes safetyNotes precautions regressions easierVariation progressions harderVariation alternatives alternativeExercise mediaUrl gifUrl videoUrl status isAiTrackable aiDetection calorieEstimation targetGender isHomeWorkout primaryBenefits description customFields';
 
 // GET /api/exercises - Public / User fetch with search, filters and optional cursor pagination
 export const getAllExercises = async (req, res) => {
@@ -332,7 +332,8 @@ export const createExercise = async (req, res) => {
       calorieEstimation,
       aiGeneratedMetadata,
       instructorApproved,
-      reviewStatus
+      reviewStatus,
+      customFields
     } = req.body;
 
     if (!name) return res.status(400).json({ error: 'Exercise name is required' });
@@ -405,6 +406,11 @@ export const createExercise = async (req, res) => {
       createdBy: userIdentifier,
       createdById: req.user?._id || null,
       authorRole: req.user?.role || 'FitnessInstructor',
+      customFields: Array.isArray(customFields)
+        ? customFields
+            .map(f => ({ label: String(f?.label || '').trim(), value: String(f?.value ?? '').trim() }))
+            .filter(f => f.label.length > 0)
+        : [],
       updatedBy: userIdentifier
     };
 
@@ -481,7 +487,8 @@ export const updateExercise = async (req, res) => {
       calorieEstimation,
       aiGeneratedMetadata,
       instructorApproved,
-      reviewStatus
+      reviewStatus,
+      customFields
     } = req.body;
 
     const updateData = {};
@@ -534,6 +541,11 @@ export const updateExercise = async (req, res) => {
     if (aiGeneratedMetadata !== undefined) updateData.aiGeneratedMetadata = Boolean(aiGeneratedMetadata);
     if (instructorApproved !== undefined) updateData.instructorApproved = Boolean(instructorApproved);
     if (reviewStatus !== undefined) updateData.reviewStatus = reviewStatus;
+    if (Array.isArray(customFields)) {
+      updateData.customFields = customFields
+        .map(f => ({ label: String(f?.label || '').trim(), value: String(f?.value ?? '').trim() }))
+        .filter(f => f.label.length > 0);
+    }
 
     if (aiDetection !== undefined) {
       if (aiDetection && aiDetection.enabled) {

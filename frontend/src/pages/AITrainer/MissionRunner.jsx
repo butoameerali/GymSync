@@ -5,7 +5,6 @@ import {
   RotateCcw, Plus, SkipForward, ArrowRight, Video, Sparkles, 
   ChevronRight, Dumbbell, Clock, ThumbsUp, Flame, Award, X, RefreshCw
 } from 'lucide-react';
-import './MissionRunner.css';
 import AIDetectorContainer from '../../ai-detectors/AIDetectorContainer';
 
 const exerciseMediaCache = new Map();
@@ -34,7 +33,7 @@ const parseSafeSets = (val, fallback = 3) => {
   return fallback;
 };
 
-export const getGuaranteedMedia = (ex) => {
+const getGuaranteedMedia = (ex) => {
   if (!ex) return '';
   const direct = ex.gifUrl || ex.mediaUrl || ex.videoUrl;
   if (typeof direct !== 'string' || !direct.trim()) return '';
@@ -92,11 +91,10 @@ export const MissionRunner = ({
   const restTimerRef = useRef(null);
 
   // Time & Gamification State
-  const [startTime, setStartTime] = useState(null);
+  const [, setStartTime] = useState(null);
   const [elapsedSecs, setElapsedSecs] = useState(0);
   const [earnedXP, setEarnedXP] = useState(0);
   const [burnedKcal, setBurnedKcal] = useState(0);
-  const [completedSetsCount, setCompletedSetsCount] = useState(0);
 
   // Feedback State
   const [workoutFeeling, setWorkoutFeeling] = useState('good'); // 'easy' | 'good' | 'hard'
@@ -346,9 +344,7 @@ export const MissionRunner = ({
   };
 
   // Complete a Set (Manual or AI)
-  const handleCompleteSet = (mode = 'manual', detectedReps = null) => {
-    const loggedReps = typeof detectedReps === 'number' ? detectedReps : repsDone;
-    setCompletedSetsCount(prev => prev + 1);
+  const handleCompleteSet = () => {
 
     const hasMoreSets = currentSet < totalSetsForCurrent;
     const hasMoreExercises = currentExIndex < totalExercises - 1;
@@ -678,6 +674,27 @@ export const MissionRunner = ({
                     </div>
                   )}
                 </div>
+                <button
+                  type="button"
+                  onClick={handleOpenSwapModal}
+                  style={{
+                    alignSelf: 'flex-start',
+                    marginTop: '2px',
+                    background: 'rgba(59, 130, 246, 0.14)',
+                    border: '1px solid rgba(59, 130, 246, 0.35)',
+                    color: '#60a5fa',
+                    borderRadius: '8px',
+                    padding: '4px 10px',
+                    fontSize: '0.78rem',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px'
+                  }}
+                >
+                  <RefreshCw size={12} /> Swap Exercise
+                </button>
               </div>
             )}
           </div>
@@ -736,7 +753,7 @@ export const MissionRunner = ({
               </div>
 
               <AIDetectorContainer
-                detectorId="pushup_v1"
+                detectorId={currentEx.aiDetection?.detectorId || 'pushup_v1'}
                 exerciseName={currentEx.name || 'Pushup'}
                 onCompleteSession={(result) => {
                   const detectedCount = typeof result?.count === 'number' 
@@ -1211,16 +1228,42 @@ export const MissionRunner = ({
                 <button 
                   className="btn btn-sm btn-secondary" 
                   style={{ marginTop: '8px' }}
-                  onClick={() => {
-                    setShowReportForm(false);
-                    setReportMsg('Thank you for your report.');
+                  onClick={async () => {
+                    if (!reportType) {
+                      setReportMsg('Please select a reason first.');
+                      return;
+                    }
+                    try {
+                      const token = localStorage.getItem('gymsync_token');
+                      const res = await fetch('/api/complaints', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          ...(token ? { Authorization: `Bearer ${token}` } : {})
+                        },
+                        body: JSON.stringify({
+                          reportedEntityType: 'WorkoutSession',
+                          reportedEntityTitle: dayTitle || 'Workout Session',
+                          reason: reportType,
+                          description: reportDesc || 'Submitted from MissionRunner completion screen'
+                        })
+                      });
+                      if (res.ok) {
+                        setShowReportForm(false);
+                        setReportMsg('Report submitted to support.');
+                      } else {
+                        setReportMsg('Failed to submit report.');
+                      }
+                    } catch {
+                      setReportMsg('Network error submitting report.');
+                    }
                   }}
                 >
                   Submit Feedback
                 </button>
-                {reportMsg && <p style={{ color: '#10b981', fontSize: '0.8rem', marginTop: '6px' }}>{reportMsg}</p>}
               </div>
             )}
+            {reportMsg && <p style={{ color: '#10b981', fontSize: '0.8rem', marginTop: '8px' }}>{reportMsg}</p>}
           </div>
 
         </div>

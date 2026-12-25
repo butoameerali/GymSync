@@ -19,7 +19,6 @@ import {
   getPersonalizedRecommendationsList,
   getUserInterestProfile
 } from '../../features/recommendations/userInterestTracker';
-import './RightSuggestions.css';
 
 const RightSuggestions = () => {
   const location = useLocation();

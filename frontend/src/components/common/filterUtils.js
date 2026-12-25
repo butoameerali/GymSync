@@ -11,5 +11,9 @@ export const countActiveFilters = (filters = {}) => {
   if (filters.postType) count += 1;
   if (filters.difficulty) count += 1;
   if (filters.role) count += 1;
+  if (Array.isArray(filters.goals) && filters.goals.length > 0) count += filters.goals.length;
+  if (Array.isArray(filters.equipment) && filters.equipment.length > 0) count += filters.equipment.length;
+  if (Array.isArray(filters.levels) && filters.levels.length > 0) count += filters.levels.length;
+  if (filters.matchBio) count += 1;
   return count;
 };

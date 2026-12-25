@@ -12,8 +12,8 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import WorkoutProgramBuilderModal from '../../components/instructor/WorkoutProgramBuilderModal';
 import DietTemplateBuilderModal from '../../components/instructor/DietTemplateBuilderModal';
 import ArticleBuilderModal from '../../components/instructor/ArticleBuilderModal';
+import FoodLibraryManagerPanel from '../../components/instructor/FoodLibraryManagerPanel';
 import { REGISTERED_DETECTORS } from '../../ai-detectors/registry';
-import './FitnessInstructorDashboard.css';
 
 const FitnessInstructorDashboard = () => {
   const instructorName = localStorage.getItem('gymsync_user_name') || 'Fitness Instructor';
@@ -125,12 +125,13 @@ const FitnessInstructorDashboard = () => {
     setLoading(true);
     setError(null);
     try {
+      const headers = getHeaders();
       const [exRes, progRes, dietRes, artRes, reqRes] = await Promise.all([
-        fetch('/api/exercises?includeArchived=true'),
-        fetch('/api/plans/premade?type=Workout'),
-        fetch('/api/plans/premade?type=Diet'),
-        fetch('/api/articles'),
-        fetch('/api/instructor-requests', { headers: getHeaders() })
+        fetch('/api/exercises?includeArchived=true', { headers }),
+        fetch('/api/plans/premade?type=Workout&status=all', { headers }),
+        fetch('/api/plans/premade?type=Diet&status=all', { headers }),
+        fetch('/api/articles', { headers }),
+        fetch('/api/instructor-requests', { headers })
       ]);
 
       const toList = (d, key) => (Array.isArray(d) ? d : (Array.isArray(d?.[key]) ? d[key] : (Array.isArray(d?.items) ? d.items : [])));
@@ -163,7 +164,7 @@ const FitnessInstructorDashboard = () => {
         category: ex.category || (Array.isArray(ex.targetMuscles) ? ex.targetMuscles[0] : 'Chest'),
         targetMuscles: Array.isArray(ex.targetMuscles) ? ex.targetMuscles.join(', ') : (ex.targetMuscles || ''),
         secondaryMuscles: Array.isArray(ex.secondaryMuscles) ? ex.secondaryMuscles.join(', ') : (ex.secondaryMuscles || ''),
-        movementPatterns: Array.isArray(ex.movementPatterns) ? ex.movementPatterns.join(', ') : (ex.movementPattern || 'horizontal push'),
+        movementPatterns: (Array.isArray(ex.movementPatterns) ? (ex.movementPatterns[0] || 'horizontal push') : (ex.movementPattern || 'horizontal push')).toLowerCase().trim(),
         tags: Array.isArray(ex.tags) ? ex.tags.join(', ') : (ex.tags || ''),
         sportTags: Array.isArray(ex.sportTags) ? ex.sportTags.join(', ') : (ex.sportTags || ''),
         equipmentRequired: ex.equipmentRequired || 'Bodyweight',
@@ -409,8 +410,9 @@ const FitnessInstructorDashboard = () => {
 
   const handleSaveProgram = async (payload) => {
     try {
-      const url = editingProg ? `/api/plans/premade/${editingProg._id}` : '/api/plans/premade';
-      const method = editingProg ? 'PUT' : 'POST';
+      const isEditing = Boolean(editingProg?._id);
+      const url = isEditing ? `/api/plans/premade/${editingProg._id}` : '/api/plans/premade';
+      const method = isEditing ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
         method,
@@ -981,6 +983,11 @@ const FitnessInstructorDashboard = () => {
               </div>
             )}
 
+            {/* TAB: FOOD LIBRARY */}
+            {activeTab === 'food_library' && (
+              <FoodLibraryManagerPanel />
+            )}
+
             {/* TAB 6: ADMIN REQUESTS */}
             {activeTab === 'requests' && (
               <div className="glass-panel" style={{ padding: '25px', borderRadius: '20px' }}>
@@ -1053,12 +1060,10 @@ const FitnessInstructorDashboard = () => {
                               className="btn btn-outline btn-sm"
                               onClick={() => {
                                 const suggestedTitle = r.title || String(r.topic || '').replace(/^User Program Suggestion:\s*/i, '').trim();
-                                setEditingProg(null);
-                                setProgForm(prev => ({
-                                  ...prev,
+                                setEditingProg({
                                   title: suggestedTitle,
                                   description: r.description || ''
-                                }));
+                                });
                                 setShowProgModal(true);
                               }}
                             >

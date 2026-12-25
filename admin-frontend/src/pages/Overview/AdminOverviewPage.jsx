@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAdminAuth } from '../../context/AdminAuthContext';
 import AdminOverview from '../../components/admin/AdminOverview';
 import FitnessTrainerOverview from '../../components/admin/FitnessTrainerOverview';
+import StoreManagerPage from '../StoreManager/StoreManagerPage';
 import { toast } from 'react-toastify';
 
 const AdminOverviewPage = () => {
@@ -30,14 +31,15 @@ const AdminOverviewPage = () => {
 
   const roleNormalized = (role || '').toLowerCase().replace(/_/g, '');
   const isInstructor = roleNormalized === 'fitnessinstructor';
+  const isStoreManager = roleNormalized === 'storemanager';
 
   useEffect(() => {
-    if (!isInstructor) {
+    if (!isInstructor && !isStoreManager) {
       fetchStats();
     } else {
       setLoading(false);
     }
-  }, [isInstructor]);
+  }, [isInstructor, isStoreManager]);
 
   const handleNavigateTab = (tab) => {
     const routeMap = {
@@ -47,6 +49,7 @@ const AdminOverviewPage = () => {
       moderation: '/moderation',
       payments: '/payments',
       store: '/store-oversight',
+      store_oversight: '/store-oversight',
       broadcast: '/broadcast'
     };
     if (routeMap[tab]) {
@@ -56,6 +59,10 @@ const AdminOverviewPage = () => {
 
   if (isInstructor) {
     return <FitnessTrainerOverview />;
+  }
+
+  if (isStoreManager) {
+    return <StoreManagerPage view="overview" />;
   }
 
   return (

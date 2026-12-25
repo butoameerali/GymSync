@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import useMasterOptions from '../../hooks/useMasterOptions';
-import './Modal.css';
 
 const DEFAULT_CATEGORIES = [
   { value: 'General', label: 'General Inquiry & Feedback' },

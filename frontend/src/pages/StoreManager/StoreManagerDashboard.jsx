@@ -8,7 +8,6 @@ import DashboardShell from '../../components/layout/DashboardShell';
 import SkeletonLoader from '../../components/common/SkeletonLoader';
 import Modal from '../../components/common/Modal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
-import './StoreManagerDashboard.css';
 
 const StoreManagerDashboard = () => {
   const managerName = localStorage.getItem('gymsync_user_name') || 'Store Manager';
@@ -323,7 +322,7 @@ const StoreManagerDashboard = () => {
                           <div key={o._id} style={{ background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)', padding: '12px', borderRadius: '10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <div>
                               <strong>{o.orderId}</strong> • ${o.totalAmount}
-                              <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{o.userName} ({o.items?.length || 1} items)</div>
+                              <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{o.userName} ({o.items?.length || 1} item{(o.items?.length || 1) === 1 ? '' : 's'})</div>
                             </div>
                             <button className="btn btn-sm btn-primary" onClick={() => handleOpenFulfillmentModal(o)}>
                               Fulfill
@@ -357,34 +356,39 @@ const StoreManagerDashboard = () => {
             {/* TAB 2: PRODUCT INVENTORY */}
             {activeTab === 'products' && (
               <div className="glass-panel" style={{ padding: '25px', borderRadius: '20px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '15px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
                   <div>
-                    <h3 style={{ margin: 0 }}>Product Inventory & Stock Management</h3>
-                    <p style={{ margin: '4px 0 0 0', color: 'var(--text-secondary)' }}>Control pricing, stock quantities, and availability for store merchandise</p>
+                    <h3 style={{ margin: 0, fontSize: '1.15rem' }}>Product Inventory &amp; Stock</h3>
+                    <p style={{ margin: '4px 0 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>Control pricing, stock quantities, and availability</p>
                   </div>
-                  <button className="btn btn-primary" onClick={() => handleOpenProductModal()}>
-                    <Plus size={18} /> Add Product
+                  <button className="btn btn-primary btn-sm" onClick={() => handleOpenProductModal()} style={{ whiteSpace: 'nowrap' }}>
+                    <Plus size={15} /> Add Product
                   </button>
                 </div>
 
-                <div style={{ display: 'flex', gap: '15px', marginBottom: '20px', flexWrap: 'wrap' }}>
-                  <div className="search-bar" style={{ flex: 1, minWidth: '220px' }}>
-                    <Search size={18} color="var(--text-secondary)" />
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
+                  {['All', 'Proteins', 'Supplements', 'Gym Wear', 'Accessories', 'Equipment'].map((cat) => {
+                    const count = cat === 'All' ? products.length : products.filter((p) => p.category === cat).length;
+                    const active = categoryFilter === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategoryFilter(cat)}
+                        className={`btn btn-sm ${active ? 'btn-primary' : 'btn-outline'}`}
+                        style={{ borderRadius: '999px', padding: '5px 12px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}
+                      >
+                        {cat} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ marginBottom: '18px' }}>
+                  <div className="store-search-box">
+                    <Search size={16} color="var(--text-secondary)" style={{ flexShrink: 0 }} />
                     <input type="text" placeholder="Search catalog by name..." value={search} onChange={e => setSearch(e.target.value)} />
                   </div>
-                  <select 
-                    className="search-input" 
-                    style={{ width: 'auto', minWidth: '160px' }}
-                    value={categoryFilter} 
-                    onChange={e => setCategoryFilter(e.target.value)}
-                  >
-                    <option value="All">All Categories</option>
-                    <option value="Proteins">Proteins</option>
-                    <option value="Supplements">Supplements</option>
-                    <option value="Gym Wear">Gym Wear</option>
-                    <option value="Accessories">Accessories</option>
-                    <option value="Equipment">Equipment</option>
-                  </select>
                 </div>
 
                 {filteredProducts.length === 0 ? (
@@ -428,24 +432,24 @@ const StoreManagerDashboard = () => {
                               </span>
                             </td>
                             <td>
-                              <div style={{ display: 'flex', gap: '6px' }}>
+                              <div className="stock-action-group">
                                 <button className="btn btn-outline btn-sm" onClick={() => handleQuickStockUpdate(p._id || p.id, -5)} title="Deduct 5 units">-5</button>
                                 <button className="btn btn-outline btn-sm" onClick={() => handleQuickStockUpdate(p._id || p.id, 10)} title="Add 10 units">+10</button>
                                 <button className="btn btn-outline btn-sm" onClick={() => handleQuickStockUpdate(p._id || p.id, 50)} title="Add 50 units">+50</button>
                               </div>
                             </td>
                             <td>
-                              <div style={{ display: 'flex', gap: '6px' }}>
-                                <button className="btn btn-outline btn-sm" onClick={() => handleOpenProductModal(p)} title="Edit details">
-                                  <Edit2 size={14} /> Edit
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'nowrap' }}>
+                                <button className="btn btn-outline btn-sm" onClick={() => handleOpenProductModal(p)} title="Edit details" style={{ whiteSpace: 'nowrap', padding: '5px 10px', fontSize: '0.76rem' }}>
+                                  <Edit2 size={13} /> Edit
                                 </button>
                                 <button 
                                   className="btn btn-outline btn-sm" 
-                                  style={{ color: '#ef4444', borderColor: '#ef4444' }} 
+                                  style={{ color: '#ef4444', borderColor: '#ef4444', padding: '5px 8px' }} 
                                   onClick={() => setDeletingProduct(p)} 
                                   title="Delete product"
                                 >
-                                  <Trash2 size={14} />
+                                  <Trash2 size={13} />
                                 </button>
                               </div>
                             </td>
@@ -503,7 +507,7 @@ const StoreManagerDashboard = () => {
                       <tbody>
                         {filteredOrders.map(o => (
                           <tr key={o._id}>
-                            <td><strong>{o.orderId}</strong></td>
+                            <td style={{ whiteSpace: 'nowrap' }}><strong>{o.orderId}</strong></td>
                             <td>
                               <strong>{o.userName}</strong>
                               <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>{o.shippingAddress}</div>
@@ -533,8 +537,9 @@ const StoreManagerDashboard = () => {
                               <button 
                                 className="btn btn-sm btn-primary" 
                                 onClick={() => handleOpenFulfillmentModal(o)}
+                                style={{ whiteSpace: 'nowrap', padding: '6px 12px', fontSize: '0.78rem' }}
                               >
-                                Manage Order
+                                Manage
                               </button>
                             </td>
                           </tr>

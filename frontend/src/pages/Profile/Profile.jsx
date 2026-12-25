@@ -4,8 +4,8 @@ import { ChevronRight, ChevronLeft } from 'lucide-react';
 import ImageCropper from '../../components/layout/ImageCropper';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { toast } from 'react-toastify';
-import './Profile.css';
 import { postService } from '../../services/postService';
+import { useOptimisticPostActions } from '../../features/social/hooks/useOptimisticPostActions';
 import { getStoredToken } from '../../services/api';
 
 import ProfileHeader from './ProfileHeader';
@@ -61,7 +61,21 @@ const Profile = () => {
 };
 
 const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, loggedInRole }) => {
-  const [userData, setUserData] = useState(null);
+  const [userData, setUserData] = useState(() => {
+    if (!isOwnProfile) return null;
+    try {
+      const raw = localStorage.getItem('userInfo');
+      if (raw && raw !== 'undefined' && raw !== 'null') {
+        const parsed = JSON.parse(raw);
+        if (parsed && (!parsed.name || parsed.name.toLowerCase() === activeUserName.toLowerCase())) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  });
   const profileRole = isOwnProfile ? loggedInRole : (userData?.role || 'User');
   const isTrainee = ['user', 'guest', 'member'].includes(String(profileRole || '').toLowerCase());
 
@@ -182,12 +196,16 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
 
   // ─── Handlers ────────────────────────────────────────────────────────────────
 
-  const handleDeactivateAccount = async () => {
+  const handleDeactivateAccount = async (password) => {
     setIsDeactivatingAccount(true);
     try {
       const response = await fetch('/api/users/deactivate', {
         method: 'PUT',
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {}
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({ password }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || 'Unable to deactivate account.');
@@ -204,15 +222,22 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
     }
   };
 
-  const handleDeleteAccount = async () => {
+  const handleDeleteAccount = async (password) => {
     setIsDeletingAccount(true);
     try {
-      const response = await fetch('/api/users/me', { method: 'DELETE', headers: authToken ? { Authorization: `Bearer ${authToken}` } : {} });
+      const response = await fetch('/api/users/me', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({ password }),
+      });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || 'Unable to delete account.');
       ['userInfo', 'gymsync_token', 'gymsync_role', 'gymsync_user_name'].forEach(k => localStorage.removeItem(k));
       setShowDeleteAccountModal(false);
-      toast.warning('Your account has been moved to the Recycle Bin. You have 15 days to log in and restore it.');
+      toast.warning('Your account has been deleted.');
       setTimeout(() => {
         window.location.href = '/';
       }, 1500);
@@ -279,40 +304,17 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
     finally { setIsPublishingPost(false); }
   };
 
-  const handleLikePost = async (postId) => {
-    try {
-      const updated = await postService.likePost(postId);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) { toast.error(err.message || 'Failed to like post'); }
-  };
-
-  const handleAddComment = async (postId, text) => {
-    try {
-      const updated = await postService.addComment(postId, text);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) { toast.error(err.message || 'Failed to add comment'); }
-  };
-
-  const handleDeleteComment = async (postId, commentId) => {
-    try {
-      const updated = await postService.deleteComment(postId, commentId);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) { toast.error(err.message || 'Failed to delete comment'); }
-  };
-
-  const handleAddReply = async (postId, commentId, text) => {
-    try {
-      const updated = await postService.addReply(postId, commentId, text);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) { toast.error(err.message || 'Failed to add reply'); }
-  };
-
-  const handleDeleteReply = async (postId, commentId, replyId) => {
-    try {
-      const updated = await postService.deleteReply(postId, commentId, replyId);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) { toast.error(err.message || 'Failed to delete reply'); }
-  };
+  const {
+    handleLikePost,
+    handleAddComment,
+    handleDeleteComment,
+    handleAddReply,
+    handleDeleteReply,
+  } = useOptimisticPostActions({
+    setPosts: setMyPosts,
+    userName: loggedInUserName,
+    isGuest: loggedInUserName === 'Guest User',
+  });
 
   const handlePicUpload = (e) => {
     if (!isOwnProfile) return;
@@ -506,7 +508,10 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
               setUserData(user);
               if (user.profilePic) {
                 setProfilePic(user.profilePic);
-                if (isOwnProfile) localStorage.setItem(`gymsync_${userKey}_pic`, user.profilePic);
+                if (isOwnProfile) {
+                  localStorage.setItem(`gymsync_${userKey}_pic`, user.profilePic);
+                  localStorage.setItem(`gymsync_profile_pic_${loggedInUserName}`, user.profilePic);
+                }
               }
               setStats({
                 points: Number(user.stats?.points ?? user.points) || 0,
@@ -747,6 +752,7 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
             setShowDeactivateAccountModal={setShowDeactivateAccountModal}
             setVerifyEmailInput={setVerifyEmailInput}
             setIsVerifyModalOpen={setIsVerifyModalOpen}
+            setOtpStep={setOtpStep}
             onProfileUpdate={(updatedUser) => {
               setUserData(prev => ({ ...prev, ...updatedUser }));
               if (updatedUser?.name && updatedUser.name !== activeUserName) {
@@ -791,11 +797,11 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
 
       <ConfirmDialog
         isOpen={showDeleteAccountModal}
-        title="Schedule Account Deletion (15-Day Grace Period)"
-        message="Your account will be moved to the Recycle Bin and scheduled for permanent deletion in 15 days. You can log in at any time within the next 15 days to cancel deletion and restore your account. After 15 days, your data will be permanently wiped."
-        confirmText="Move to Recycle Bin"
+        title="Delete Account"
+        message="Your profile will be unlisted immediately and your account will be deleted. If needed, you can restore it within 15 days by logging back in."
+        confirmText="Delete Account"
         isDanger={true}
-        typedConfirmation="DELETE"
+        requirePassword={true}
         loading={isDeletingAccount}
         onConfirm={handleDeleteAccount}
         onClose={() => setShowDeleteAccountModal(false)}
@@ -804,9 +810,10 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
       <ConfirmDialog
         isOpen={showDeactivateAccountModal}
         title="Deactivate Account"
-        message="Are you sure you want to deactivate your account? Your profile and posts will be hidden from other members. You can reactivate your account at any time simply by logging back in."
+        message="Your profile and posts will be hidden from other members, while your workout history and data remain intact. You can reactivate anytime by logging back in."
         confirmText="Deactivate Account"
         isDanger={false}
+        requirePassword={true}
         loading={isDeactivatingAccount}
         onConfirm={handleDeactivateAccount}
         onClose={() => setShowDeactivateAccountModal(false)}

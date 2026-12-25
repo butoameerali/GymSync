@@ -24,8 +24,6 @@ import NotificationSettingsCard from '../../features/notifications/components/No
 import NeatSettingsCard from '../../components/neat/NeatSettingsCard';
 import GuestProfileSettingsCard from './GuestProfileSettingsCard';
 import { isNeatEnabled } from '../../utils/neatStorage';
-import '../Profile/Profile.css';
-import './SettingsPage.css';
 
 const mapMainTab = (sec) => {
   if (!sec) return 'profile';
@@ -60,7 +58,9 @@ const SettingsPage = () => {
   const userName = localStorage.getItem('gymsync_user_name') || 'Member';
   const userRole = localStorage.getItem('gymsync_role') || 'User';
   const authToken = localStorage.getItem('gymsync_token') || '';
-  const isGuest = userRole.toLowerCase() === 'guest' || !authToken;
+  const normalizedRole = (userRole || '').toLowerCase().replace(/[_\s]/g, '');
+  const isGuest = normalizedRole === 'guest' || !authToken;
+  const isStaff = ['admin', 'superadmin', 'complaintmoderator', 'gymowner', 'fitnessinstructor', 'gymtrainer', 'storemanager'].includes(normalizedRole);
 
   // Password change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -103,33 +103,48 @@ const SettingsPage = () => {
 
   const handleSelectTab = (tab) => {
     setActiveTab(tab);
-    navigate(`/settings/${tab}`);
+    window.history.replaceState(null, '', `/settings/${tab}`);
   };
 
   // Fetch current user settings & profile (for logged-in users)
   useEffect(() => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
     const fetchUserData = async () => {
       try {
         setLoading(true);
-        const res = await fetch(`/api/users/${userName}`, {
-          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
+        let res = await fetch(`/api/users/${encodeURIComponent(userName)}`, {
+          headers,
+          signal: controller.signal,
         });
+        if (!res.ok && authToken) {
+          res = await fetch('/api/auth/me', { headers, signal: controller.signal });
+        }
         if (res.ok) {
           const data = await res.json();
           setUserData(data);
           if (data.email) setVerifyEmailInput(data.email);
         }
       } catch (err) {
-        console.error('Error loading settings:', err);
+        if (err.name !== 'AbortError') {
+          console.error('Error loading settings:', err);
+        }
       } finally {
+        clearTimeout(timeoutId);
         setLoading(false);
       }
     };
     if (!isGuest && userName) {
       fetchUserData();
     } else {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
+    return () => {
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [userName, authToken, isGuest]);
 
   const handleChangePassword = async (e) => {
@@ -170,12 +185,16 @@ const SettingsPage = () => {
     }
   };
 
-  const handleDeactivateAccount = async () => {
+  const handleDeactivateAccount = async (password) => {
     setIsDeactivatingAccount(true);
     try {
       const response = await fetch('/api/users/deactivate', {
         method: 'PUT',
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({ password }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || 'Unable to deactivate account.');
@@ -194,12 +213,16 @@ const SettingsPage = () => {
     }
   };
 
-  const handleDeleteAccount = async () => {
+  const handleDeleteAccount = async (password) => {
     setIsDeletingAccount(true);
     try {
       const response = await fetch('/api/users/me', {
         method: 'DELETE',
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        headers: {
+          'Content-Type': 'application/json',
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({ password }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.message || 'Unable to delete account.');
@@ -207,9 +230,7 @@ const SettingsPage = () => {
         localStorage.removeItem(k)
       );
       setShowDeleteAccountModal(false);
-      toast.warning(
-        'Your account has been moved to the Recycle Bin. You have 15 days to log in and restore it.'
-      );
+      toast.warning('Your account has been deleted.');
       setTimeout(() => {
         window.location.href = '/';
       }, 1500);
@@ -293,11 +314,17 @@ const SettingsPage = () => {
 
   const navItems = [
     { id: 'profile', label: 'Profile', icon: User },
-    { id: 'card', label: 'Card Design', icon: Palette },
-    { id: 'neat', label: 'NEAT Tracker', icon: Footprints, badge: neatOn ? 'ON' : 'OFF' },
+    ...(!isStaff
+      ? [
+          { id: 'card', label: 'Card Design', icon: Palette },
+          { id: 'neat', label: 'NEAT Tracker', icon: Footprints, badge: neatOn ? 'ON' : 'OFF' },
+        ]
+      : []),
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'security', label: 'Security', icon: Lock, badge: isGuest ? 'Locked' : null },
   ];
+
+  const effectiveTab = isStaff && (activeTab === 'card' || activeTab === 'neat') ? 'profile' : activeTab;
 
   return (
     <div className="settings-page">
@@ -317,7 +344,11 @@ const SettingsPage = () => {
               <Settings size={20} color="var(--primary-accent)" /> Settings
             </h2>
             <span className="settings-subtitle">
-              {isGuest ? 'Guest Mode • Local Device Settings' : 'Profile, NEAT Tracker, Notifications & Security'}
+              {isGuest
+                ? 'Guest Mode • Local Device Settings'
+                : isStaff
+                ? 'Profile, Notifications & Security'
+                : 'Profile, Card Design, NEAT Tracker, Notifications & Security'}
             </span>
           </div>
         </div>
@@ -333,7 +364,7 @@ const SettingsPage = () => {
         <nav className="settings-nav" aria-label="Settings Sections">
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active = activeTab === item.id;
+            const active = effectiveTab === item.id;
             return (
               <button
                 key={item.id}
@@ -352,8 +383,8 @@ const SettingsPage = () => {
         </nav>
 
         {/* Active Section Content */}
-        <main className="settings-content">
-          {activeTab === 'card' && (
+        <section className="settings-content" aria-label="Settings Content">
+          {effectiveTab === 'card' && !isStaff && (
             <div className="glass-panel" style={{ padding: '20px', borderRadius: '16px' }}>
               <CardDesignSettings
                 userName={userName}
@@ -368,7 +399,7 @@ const SettingsPage = () => {
             </div>
           )}
 
-          {activeTab === 'profile' && (
+          {effectiveTab === 'profile' && (
             isGuest ? (
               <GuestProfileSettingsCard />
             ) : (
@@ -399,17 +430,18 @@ const SettingsPage = () => {
                 setShowDeactivateAccountModal={setShowDeactivateAccountModal}
                 setVerifyEmailInput={setVerifyEmailInput}
                 setIsVerifyModalOpen={setIsVerifyModalOpen}
+                setOtpStep={setOtpStep}
                 onProfileUpdate={(updatedUser) => setUserData((prev) => ({ ...(prev || {}), ...updatedUser }))}
                 toast={toast}
               />
             )
           )}
 
-          {activeTab === 'neat' && <NeatSettingsCard />}
+          {effectiveTab === 'neat' && !isStaff && <NeatSettingsCard />}
 
-          {activeTab === 'notifications' && <NotificationSettingsCard />}
+          {effectiveTab === 'notifications' && <NotificationSettingsCard />}
 
-          {activeTab === 'security' && (
+          {effectiveTab === 'security' && (
             isGuest ? (
               <div className="settings-locked-box">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -462,13 +494,13 @@ const SettingsPage = () => {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 <div
                   className="settings-card"
-                  style={{ padding: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}
+                  style={{ padding: '10px', display: 'flex', gap: '8px', flexWrap: 'nowrap', overflowX: 'auto' }}
                 >
                   <button
                     type="button"
                     onClick={() => setSecuritySubTab('security')}
                     className={`btn btn-sm ${securitySubTab === 'security' ? 'btn-primary' : 'btn-outline'}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}
                   >
                     <ShieldCheck size={14} /> 2FA &amp; Password
                   </button>
@@ -476,15 +508,15 @@ const SettingsPage = () => {
                     type="button"
                     onClick={() => setSecuritySubTab('privacy')}
                     className={`btn btn-sm ${securitySubTab === 'privacy' ? 'btn-primary' : 'btn-outline'}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}
                   >
-                    <Shield size={14} /> Privacy &amp; GDPR
+                    <Shield size={14} /> Privacy Controls
                   </button>
                   <button
                     type="button"
                     onClick={() => setSecuritySubTab('delete')}
                     className={`btn btn-sm ${securitySubTab === 'delete' ? 'btn-primary' : 'btn-outline'}`}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap', flexShrink: 0 }}
                   >
                     <UserX size={14} /> Deactivate / Delete
                   </button>
@@ -517,13 +549,14 @@ const SettingsPage = () => {
                   setShowDeactivateAccountModal={setShowDeactivateAccountModal}
                   setVerifyEmailInput={setVerifyEmailInput}
                   setIsVerifyModalOpen={setIsVerifyModalOpen}
+                setOtpStep={setOtpStep}
                   onProfileUpdate={(updatedUser) => setUserData((prev) => ({ ...(prev || {}), ...updatedUser }))}
                   toast={toast}
                 />
               </div>
             )
           )}
-        </main>
+        </section>
       </div>
 
       {/* Email Verification & OTP Modal */}
@@ -552,20 +585,23 @@ const SettingsPage = () => {
         onClose={() => setShowDeactivateAccountModal(false)}
         onConfirm={handleDeactivateAccount}
         title="Deactivate Account"
-        message="Are you sure you want to temporarily deactivate your account? Your profile and posts will be hidden, and you can reactivate anytime simply by logging back in."
+        message="Your profile and posts will be hidden from other members, while your workout history and data remain intact. You can reactivate anytime by logging back in."
         confirmText={isDeactivatingAccount ? 'Deactivating...' : 'Deactivate Account'}
-        type="warning"
+        requirePassword={true}
+        loading={isDeactivatingAccount}
       />
 
-      {/* Delete Account 15-Day Grace Period Modal */}
+      {/* Delete Account Modal */}
       <ConfirmDialog
         isOpen={showDeleteAccountModal}
         onClose={() => setShowDeleteAccountModal(false)}
         onConfirm={handleDeleteAccount}
-        title="Move Account to Recycle Bin (15 Days)"
-        message="Your account will be scheduled for permanent deletion in 15 days. During this grace period, you can log in at any time to instantly restore your account and cancel deletion. Proceed?"
-        confirmText={isDeletingAccount ? 'Moving to Recycle Bin...' : 'Confirm Account Deletion'}
-        type="danger"
+        title="Delete Account"
+        message="Your profile will be unlisted immediately and your account will be deleted. If needed, you can restore it within 15 days by logging back in."
+        confirmText={isDeletingAccount ? 'Deleting...' : 'Delete Account'}
+        isDanger={true}
+        requirePassword={true}
+        loading={isDeletingAccount}
       />
     </div>
   );

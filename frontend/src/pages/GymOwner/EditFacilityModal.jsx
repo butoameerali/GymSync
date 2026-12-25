@@ -5,7 +5,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import useMasterOptions from '../../hooks/useMasterOptions';
-import './EditFacilityModal.css';
 
 const DEFAULT_AMENITIES = [
   'Air Conditioned',

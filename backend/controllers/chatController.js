@@ -1,5 +1,6 @@
 import Message from '../models/Message.js';
 import User from '../models/User.js';
+import { findAccountById, findAccountByName } from '../utils/accountResolver.js';
 import Complaint from '../models/Complaint.js';
 import { executeCoachPipeline } from './aiController.js';
 import { isValidObjectId } from '../utils/validation.js';
@@ -52,13 +53,10 @@ const resolveParticipant = async (identifier) => {
     return { name: normalized, id: null, isSystem: true };
   }
   if (isValidObjectId(normalized)) {
-    const u = await User.findById(normalized).select('name').lean();
+    const u = await findAccountById(normalized, { select: 'name', includeAdmin: true });
     if (u) return { name: u.name, id: u._id, isSystem: false };
   }
-  const u = await User.findOne({ name: normalized })
-    .collation({ locale: 'en', strength: 2 })
-    .select('name')
-    .lean();
+  const u = await findAccountByName(normalized, { select: 'name', includeAdmin: true, lean: true });
   return { name: u ? u.name : normalized, id: u ? u._id : null, isSystem: false };
 };
 
@@ -255,7 +253,7 @@ export const getConversations = async (req, res) => {
   // Determine whether target participant is a consumer trainee / member
   let targetRole = currentUserRole;
   if (!isSelf && target.id) {
-    const targetDoc = await User.findById(target.id).select('role').lean();
+    const targetDoc = await findAccountById(target.id, { select: 'role', includeAdmin: true });
     if (targetDoc?.role) targetRole = targetDoc.role;
   }
   const isConsumer = String(targetRole || '').trim().toLowerCase() === 'user' || String(targetRole || '').trim().toLowerCase() === 'member';
@@ -537,9 +535,7 @@ export const sendMessage = async (req, res) => {
 
     // Standard peer-to-peer message — resolve the recipient's ObjectId so the
     // conversation stays intact even if either party is renamed later.
-    const recipientUser = await User.findOne({ name: normalizedReceiver })
-      .collation({ locale: 'en', strength: 2 })
-      .select('_id');
+    const recipientUser = await findAccountByName(normalizedReceiver, { select: '_id', includeAdmin: true, lean: true });
 
     if (!recipientUser) {
       return res.status(404).json({ message: 'Recipient not found' });

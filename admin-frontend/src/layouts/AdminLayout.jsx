@@ -1,5 +1,5 @@
-import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import {
   Shield,
@@ -18,18 +18,27 @@ import {
   Utensils,
   Activity,
   ShieldCheck,
-  Settings2
+  Settings2,
+  Menu,
+  X
 } from 'lucide-react';
 
 const AdminLayout = ({ children }) => {
   const { user, role, logout } = useAdminAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname]);
 
   const roleNormalized = (role || '').toLowerCase().replace(/_/g, '');
   const isSuperAdmin = roleNormalized === 'superadmin';
   const isAdmin = roleNormalized === 'admin' || isSuperAdmin;
   const isModerator = roleNormalized === 'complaintmoderator';
   const isInstructor = roleNormalized === 'fitnessinstructor';
+  const isStoreManager = roleNormalized === 'storemanager';
 
   const handleSignOut = () => {
     logout();
@@ -38,14 +47,30 @@ const AdminLayout = ({ children }) => {
 
   return (
     <div className="admin-layout-container">
+      {/* Mobile Sidebar Backdrop */}
+      <div
+        className={`admin-sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
+        onClick={() => setSidebarOpen(false)}
+      />
+
       {/* Isolated Admin Sidebar */}
-      <aside className="admin-sidebar">
+      <aside className={`admin-sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="admin-sidebar-header">
           <div className="admin-brand-logo">
             <Shield size={24} color="#3b82f6" />
             <span>GymSync Ops</span>
           </div>
-          <span className="admin-badge">{role || 'Staff'}</span>
+          <span className="admin-badge">
+            {isInstructor ? 'Fitness Trainer' : isModerator ? 'Moderator' : isStoreManager ? 'Store Manager' : (role || 'Staff')}
+          </span>
+          <button
+            type="button"
+            className="admin-sidebar-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Close navigation"
+          >
+            <X size={18} />
+          </button>
         </div>
 
         <div className="admin-user-badge-container">
@@ -81,8 +106,27 @@ const AdminLayout = ({ children }) => {
             className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
           >
             <BarChart2 size={18} />
-            <span>Operational Metrics</span>
+            <span>{isStoreManager ? 'Store Overview' : 'Operational Metrics'}</span>
           </NavLink>
+
+          {isStoreManager && (
+            <>
+              <NavLink
+                to="/store-inventory"
+                className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
+              >
+                <ShoppingBag size={18} />
+                <span>Product Inventory</span>
+              </NavLink>
+              <NavLink
+                to="/store-orders"
+                className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
+              >
+                <FileText size={18} />
+                <span>Order Processing</span>
+              </NavLink>
+            </>
+          )}
 
           {/* Privileged Gym Verification & Multi-Branch Review */}
           {isAdmin && (
@@ -152,13 +196,23 @@ const AdminLayout = ({ children }) => {
             </NavLink>
           )}
 
-          {isAdmin && (
+          {(isAdmin || isInstructor) && (
             <NavLink
               to="/broadcast"
               className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
             >
               <Megaphone size={18} />
-              <span>Subscriber Broadcast</span>
+              <span>{isInstructor ? 'Send Notifications' : 'Subscriber Broadcast'}</span>
+            </NavLink>
+          )}
+
+          {(isAdmin || isInstructor) && (
+            <NavLink
+              to="/trainer-chat"
+              className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
+            >
+              <MessageSquare size={18} />
+              <span>Messages &amp; Chat</span>
             </NavLink>
           )}
 
@@ -184,11 +238,11 @@ const AdminLayout = ({ children }) => {
 
           {(isAdmin || isInstructor) && (
             <NavLink
-              to="/diet-library"
+              to="/food-library"
               className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
             >
               <Utensils size={18} />
-              <span>Diet Library</span>
+              <span>Food Library</span>
             </NavLink>
           )}
 
@@ -198,7 +252,7 @@ const AdminLayout = ({ children }) => {
               className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
             >
               <CheckSquare size={18} />
-              <span>Instructor Tasks</span>
+              <span>{isInstructor ? 'Tasks & Reports' : 'Trainer Tasks'}</span>
             </NavLink>
           )}
 
@@ -226,7 +280,15 @@ const AdminLayout = ({ children }) => {
       {/* Main Administrative Viewport */}
       <div className="admin-main-viewport">
         <header className="admin-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <button
+              type="button"
+              className="admin-mobile-menu-btn"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Open navigation"
+            >
+              <Menu size={20} />
+            </button>
             <span style={{ fontSize: '0.95rem', fontWeight: 700, color: '#f3f4f6' }}>
               GymSync Operations Control
             </span>

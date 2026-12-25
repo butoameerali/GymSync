@@ -11,23 +11,29 @@ const ConfirmDialog = ({
   cancelText = 'Cancel',
   isDanger = false,
   typedConfirmation = null, // e.g. 'DELETE'
+  requirePassword = false,
   loading = false
 }) => {
   const [typedInput, setTypedInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
 
   useEffect(() => {
     if (isOpen) {
       setTypedInput('');
+      setPasswordInput('');
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const isConfirmDisabled = loading || (typedConfirmation && typedInput.trim() !== typedConfirmation);
+  const isConfirmDisabled =
+    loading ||
+    (typedConfirmation && typedInput.trim() !== typedConfirmation) ||
+    (requirePassword && passwordInput.trim().length === 0);
 
   const handleConfirm = async () => {
     if (isConfirmDisabled) return;
-    await onConfirm();
+    await onConfirm(requirePassword ? passwordInput : undefined);
   };
 
   return (
@@ -50,6 +56,29 @@ const ConfirmDialog = ({
               placeholder={`Type ${typedConfirmation}`}
               value={typedInput}
               onChange={(e) => setTypedInput(e.target.value)}
+            />
+          </div>
+        )}
+
+        {requirePassword && (
+          <div style={{ marginBottom: '20px' }}>
+            <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '6px', fontWeight: 600 }}>
+              Enter your password to confirm:
+            </label>
+            <input
+              type="password"
+              disabled={loading}
+              className="search-input"
+              style={{ width: '100%', borderColor: isDanger ? '#ef4444' : undefined }}
+              placeholder="Current password"
+              value={passwordInput}
+              onChange={(e) => setPasswordInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !isConfirmDisabled) {
+                  e.preventDefault();
+                  handleConfirm();
+                }
+              }}
             />
           </div>
         )}

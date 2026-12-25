@@ -1,4 +1,22 @@
 import User from '../models/User.js';
+import {
+  GymOwner,
+  GymTrainer,
+  FitnessInstructor,
+  StoreManager,
+  ComplaintModerator,
+  Admin,
+  SuperAdmin,
+} from '../models/PanelAccounts.js';
+import {
+  findAccountById,
+  findAccountByName,
+  findAccountsByEmail,
+  findAllAccounts,
+  countAccounts,
+  getModelByRole,
+  normalizeRole,
+} from '../utils/accountResolver.js';
 import Gym from '../models/Gym.js';
 import Complaint from '../models/Complaint.js';
 import Post from '../models/Post.js';
@@ -29,7 +47,10 @@ const verifyAdminRole = (req, res, allowedRoles = ['SuperAdmin', 'Admin', 'Compl
 // Helper to verify admin password for sensitive operations (Sudo Mode)
 const verifyAdminPassword = async (adminUser, password) => {
   if (!password || typeof password !== 'string') return false;
-  const adminDoc = await User.findById(adminUser._id);
+  const adminDoc = await findAccountById(adminUser._id, {
+    includeAdmin: true,
+    roleHint: adminUser.role,
+  });
   if (!adminDoc) return false;
   return await adminDoc.matchPassword(password);
 };
@@ -57,7 +78,7 @@ export const getAdminStats = async (req, res) => {
       totalComplaints = await Complaint.countDocuments();
       reportedPosts = await Post.countDocuments({ reportCount: { $gt: 0 } });
       totalPosts = await Post.countDocuments();
-      bannedUsers = await User.countDocuments({ isBanned: true });
+      bannedUsers = await countAccounts({ isBanned: true }, { includeAdmin: false });
     } catch (e) {}
 
     if (isModerator) {
@@ -80,8 +101,8 @@ export const getAdminStats = async (req, res) => {
     let totalRevenue = 0;
 
     try {
-      totalUsers = await User.countDocuments({ role: 'User' });
-      totalGymOwners = await User.countDocuments({ role: { $in: ['GymOwner', 'gym_owner'] } });
+      totalUsers = await User.countDocuments({});
+      totalGymOwners = await GymOwner.countDocuments({});
       totalGyms = await Gym.countDocuments({ approvalStatus: 'Approved' });
       pendingGymApprovals = await Gym.countDocuments({ approvalStatus: 'Pending' });
 
@@ -127,7 +148,11 @@ export const getAllUsers = async (req, res) => {
       query.isDeleted = { $ne: true };
     }
 
-    const users = await User.find(query).select('-password').sort({ createdAt: -1 });
+    const users = await findAllAccounts(query, {
+      includeAdmin: false,
+      select: '-password',
+      sort: { createdAt: -1 },
+    });
     res.json(users || []);
   } catch (error) {
     console.error('Admin controller error:', error);
@@ -163,7 +188,7 @@ export const updateUserRole = async (req, res) => {
       return res.status(400).json({ message: 'Invalid role specified' });
     }
 
-    const user = await User.findById(id);
+    const user = await findAccountById(id, { includeAdmin: true });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -204,19 +229,20 @@ export const updateUserDetails = async (req, res) => {
     if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin'])) return;
     const { name, email } = req.body;
     if (!name?.trim() || !email?.trim()) return res.status(400).json({ message: 'Name and email are required' });
-    const user = await User.findById(req.params.id);
+    const user = await findAccountById(req.params.id, { includeAdmin: true });
     if (!user) return res.status(404).json({ message: 'User not found' });
-    const duplicate = await User.findOne({ email: email.trim().toLowerCase(), _id: { $ne: user._id } });
-    if (duplicate) return res.status(400).json({ message: 'This email is already used by another account' });
+    const TargetModel = getModelByRole(user.role);
+    const duplicate = await TargetModel.findOne({ email: email.trim().toLowerCase(), _id: { $ne: user._id } });
+    if (duplicate) return res.status(400).json({ message: 'This email is already used by another account in this panel' });
 
     const oldName = user.name;
     const newName = name.trim();
     const isRename = oldName !== newName;
 
     if (isRename) {
-      const nameTaken = await User.findOne({ name: newName, _id: { $ne: user._id } })
+      const nameTaken = await TargetModel.findOne({ name: newName, _id: { $ne: user._id } })
         .collation({ locale: 'en', strength: 2 });
-      if (nameTaken) return res.status(400).json({ message: 'This name is already taken by another account' });
+      if (nameTaken) return res.status(400).json({ message: 'This name is already taken by another account in this panel' });
     }
 
     user.name = newName;
@@ -282,7 +308,7 @@ export const deleteUserByAdmin = async (req, res) => {
       return res.status(401).json({ message: 'Incorrect admin password. Action aborted.' });
     }
 
-    const user = await User.findById(id);
+    const user = await findAccountById(id, { includeAdmin: true });
     if (!user) return res.status(404).json({ message: 'User not found' });
     if (req.user._id.toString() === user._id.toString()) {
       return res.status(400).json({ message: 'You cannot delete your own admin account' });
@@ -328,7 +354,7 @@ export const restoreUserByAdmin = async (req, res) => {
       return res.status(401).json({ message: 'Incorrect admin password. Action aborted.' });
     }
 
-    const user = await User.findById(id);
+    const user = await findAccountById(id, { includeAdmin: true });
     if (!user) return res.status(404).json({ message: 'User not found' });
 
     user.isDeleted = false;
@@ -368,7 +394,7 @@ export const permanentlyPurgeUserByAdmin = async (req, res) => {
       return res.status(401).json({ message: 'Incorrect SuperAdmin password. Action aborted.' });
     }
 
-    const user = await User.findById(id);
+    const user = await findAccountById(id, { includeAdmin: true });
     if (!user) return res.status(404).json({ message: 'User not found' });
     if (req.user._id.toString() === user._id.toString()) {
       return res.status(400).json({ message: 'You cannot permanently delete your own account' });
@@ -409,7 +435,7 @@ export const toggleUserBan = async (req, res) => {
       return res.status(401).json({ message: 'Incorrect admin password. Action aborted.' });
     }
 
-    const user = await User.findById(id);
+    const user = await findAccountById(id, { includeAdmin: true });
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -523,7 +549,14 @@ export const updateGymApprovalStatus = async (req, res) => {
 
     let ownerId = gym.ownerName || 'Gym Owner';
     try {
-      const ownerDoc = await User.findOne({ $or: [{ email: gym.ownerEmail }, { name: gym.ownerName }] });
+      let ownerDoc = gym.owner ? await findAccountById(gym.owner, { includeAdmin: false, roleHint: 'GymOwner' }) : null;
+      if (!ownerDoc && gym.ownerEmail) {
+        const matches = await findAccountsByEmail(gym.ownerEmail, { includeAdmin: false, roles: ['GymOwner'] });
+        ownerDoc = matches[0] || null;
+      }
+      if (!ownerDoc && gym.ownerName) {
+        ownerDoc = await findAccountByName(gym.ownerName, { includeAdmin: false, lean: false });
+      }
       if (ownerDoc) {
         ownerId = ownerDoc._id.toString();
       }
@@ -592,7 +625,8 @@ export const moderateReportedPost = async (req, res) => {
     const authorName = post.authorName || 'User';
     let authorId = authorName;
     try {
-      const authorDoc = await User.findOne({ $or: [{ _id: post.author }, { name: authorName }] });
+      const authorDoc = (post.author ? await findAccountById(post.author, { includeAdmin: true }) : null)
+        || (authorName ? await findAccountByName(authorName, { includeAdmin: true, lean: false }) : null);
       if (authorDoc) authorId = authorDoc._id.toString();
     } catch (e) {}
 
@@ -604,7 +638,7 @@ export const moderateReportedPost = async (req, res) => {
         let repId = reporter.userId?.toString() || reporter.userName || 'Member';
         try {
           if (!reporter.userId && reporter.userName) {
-            const repDoc = await User.findOne({ name: reporter.userName });
+            const repDoc = await findAccountByName(reporter.userName, { includeAdmin: true, lean: false });
             if (repDoc) repId = repDoc._id.toString();
           }
         } catch (e) {}
@@ -660,7 +694,7 @@ export const moderateReportedPost = async (req, res) => {
         let repId = reporter.userId?.toString() || reporter.userName || 'Member';
         try {
           if (!reporter.userId && reporter.userName) {
-            const repDoc = await User.findOne({ name: reporter.userName });
+            const repDoc = await findAccountByName(reporter.userName, { includeAdmin: true, lean: false });
             if (repDoc) repId = repDoc._id.toString();
           }
         } catch (e) {}
@@ -860,7 +894,7 @@ export const removePostWithReason = async (req, res) => {
 
       let authorId = authorName;
       try {
-        const u = await User.findOne({ name: authorName });
+        const u = await findAccountByName(authorName, { includeAdmin: true, lean: false });
         if (u) authorId = u._id.toString();
       } catch (e) {}
 
@@ -920,7 +954,7 @@ export const resolvePostAppeal = async (req, res) => {
     const authorName = post.authorName || 'User';
     let authorId = authorName;
     try {
-      const u = await User.findOne({ name: authorName });
+      const u = await findAccountByName(authorName, { includeAdmin: true, lean: false });
       if (u) authorId = u._id.toString();
     } catch (e) {}
 
@@ -1053,31 +1087,33 @@ export const approveRefundCashback = async (req, res) => {
 // @access  Private / SuperAdmin, Admin
 export const sendSubscriberBroadcast = async (req, res) => {
   try {
-    if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin'])) return;
+    if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin', 'FitnessInstructor'])) return;
 
-    const { title, message, eventType, targetAudience } = req.body;
+    const { title, message, eventType, targetAudience, link } = req.body;
     const sentBy = req.user?.name || 'Admin';
 
     if (!title || !message) {
       return res.status(400).json({ message: 'Title and message content are required' });
     }
 
-    // Determine target users
-    let query = {};
+    // Determine target roles across isolated panel collections
+    let targetRoles = null;
     if (targetAudience === 'Gym Owners Only') {
-      query = { role: { $regex: /^gymowner$/i } };
+      targetRoles = ['GymOwner'];
     } else if (targetAudience === 'Trainers Only') {
-      query = { role: { $regex: /^trainer$/i } };
+      targetRoles = ['GymTrainer', 'FitnessInstructor'];
     } else if (targetAudience === 'All Users') {
-      query = { role: { $regex: /^user$/i } };
-    } else {
-      // Entire Platform or default
-      query = {};
+      targetRoles = ['User'];
     }
 
     let recipientCount = 0;
     try {
-      const recipients = await User.find(query).select('_id');
+      const recipients = await findAllAccounts({}, {
+        includeAdmin: false,
+        roles: targetRoles,
+        select: '_id',
+        lean: true,
+      });
       recipientCount = recipients.length;
 
       if (recipients.length > 0) {
@@ -1088,6 +1124,7 @@ export const sendSubscriberBroadcast = async (req, res) => {
           type: 'system',
           title: `[${eventType || 'Announcement'}] ${title}`,
           message,
+          ...(link ? { link: String(link).trim() } : {}),
           sender: sentBy,
           isRead: false
         }));
@@ -1123,7 +1160,7 @@ export const sendSubscriberBroadcast = async (req, res) => {
 // @access  Private / SuperAdmin, Admin
 export const getBroadcastHistory = async (req, res) => {
   try {
-    if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin'])) return;
+    if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin', 'FitnessInstructor'])) return;
     const broadcasts = await Broadcast.find().sort({ createdAt: -1 }).limit(50);
     res.json(broadcasts);
   } catch (error) {
@@ -1156,15 +1193,16 @@ export const createInstructor = async (req, res) => {
     if (!name || !email || !password) {
       return res.status(400).json({ message: 'Name, email, and password are required' });
     }
-    const existing = await User.findOne({ email });
+    const existing = await FitnessInstructor.findOne({ email: email.trim().toLowerCase() });
     if (existing) {
-      return res.status(400).json({ message: 'User with this email already exists' });
+      return res.status(400).json({ message: 'Fitness Instructor with this email already exists' });
     }
-    const instructor = await User.create({
+    const instructor = await FitnessInstructor.create({
       name,
-      email,
+      email: email.trim().toLowerCase(),
       password,
-      role: 'FitnessInstructor'
+      role: 'FitnessInstructor',
+      isEmailVerified: true
     });
     res.status(201).json({ message: 'Fitness Instructor account created successfully', instructor });
   } catch (error) {
@@ -1257,12 +1295,12 @@ export const createStoreManager = async (req, res) => {
       return res.status(400).json({ message: 'Password must be at least 8 characters long' });
     }
     const normalizedEmail = email.trim().toLowerCase();
-    const existing = await User.findOne({ email: normalizedEmail });
+    const existing = await StoreManager.findOne({ email: normalizedEmail });
     if (existing) {
-      return res.status(400).json({ message: 'A user with this email already exists' });
+      return res.status(400).json({ message: 'A Store Manager with this email already exists' });
     }
 
-    const storeManager = await User.create({
+    const storeManager = await StoreManager.create({
       name: name.trim(),
       email: normalizedEmail,
       password,
@@ -1296,9 +1334,8 @@ export const createStoreManager = async (req, res) => {
 export const getStoreManagers = async (req, res) => {
   try {
     if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin'])) return;
-    const managers = await User.find({ role: 'StoreManager' })
+    const managers = await StoreManager.find({})
       .select('-password')
-      .populate('invitedBy', 'name email role')
       .sort({ createdAt: -1 });
     res.json(managers);
   } catch (error) {
@@ -1316,7 +1353,7 @@ export const updateStoreManager = async (req, res) => {
     const { id } = req.params;
     const { name, accountStatus, password } = req.body;
 
-    const manager = await User.findOne({ _id: id, role: 'StoreManager' });
+    const manager = await StoreManager.findById(id);
     if (!manager) {
       return res.status(404).json({ message: 'Store Manager not found' });
     }
@@ -1359,12 +1396,12 @@ export const deleteStoreManager = async (req, res) => {
     if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin'])) return;
     const { id } = req.params;
 
-    const manager = await User.findOne({ _id: id, role: 'StoreManager' });
+    const manager = await StoreManager.findById(id);
     if (!manager) {
       return res.status(404).json({ message: 'Store Manager not found' });
     }
 
-    await User.findByIdAndDelete(id);
+    await StoreManager.findByIdAndDelete(id);
     logAuditTrail(req.user.name, req.user.role, 'Revoked Store Manager Account', String(id), `Email: ${manager.email}`, req);
 
     res.json({ message: `Store Manager ${manager.name} (${manager.email}) access has been permanently revoked and deleted.` });

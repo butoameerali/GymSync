@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getDetectorById } from './registry.js';
 import { Play, Pause, CheckCircle, AlertTriangle, Video, Sparkles, RefreshCw, XCircle, MapPin, Navigation } from 'lucide-react';
-import './AIDetectorContainer.css';
 
 const AIDetectorContainer = ({ detectorId, exerciseName, onCompleteSession, onFallbackToManual }) => {
   const videoRef = useRef(null);

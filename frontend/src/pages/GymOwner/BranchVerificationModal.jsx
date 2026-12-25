@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import { toast } from 'react-toastify';
 import useMasterOptions from '../../hooks/useMasterOptions';
-import './BranchVerificationModal.css';
 
 const GYM_TYPES = [
   'Unisex Fitness Center',

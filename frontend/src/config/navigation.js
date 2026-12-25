@@ -77,6 +77,7 @@ export const getNavigationForRole = (role) => {
         { id: 'exercises', label: 'Manage Exercises', icon: 'Dumbbell' },
         { id: 'plans', label: 'Programs & Plans', icon: 'Calendar' },
         { id: 'diets', label: 'Diet Plan Assignment', icon: 'Utensils' },
+        { id: 'food_library', label: 'Food Library', icon: 'Apple' },
         { id: 'chat', label: 'Trainee Messages', icon: 'MessageSquare' }
       ];
 
@@ -86,6 +87,7 @@ export const getNavigationForRole = (role) => {
         { id: 'exercises', label: 'Exercise Library Management', icon: 'Dumbbell' },
         { id: 'programs', label: 'Workout Programs', icon: 'Calendar' },
         { id: 'diet', label: 'Diet Plans', icon: 'Utensils' },
+        { id: 'food_library', label: 'Food Library', icon: 'Apple' },
         { id: 'articles', label: 'Educational Articles', icon: 'FileText' },
         { id: 'requests', label: 'Admin Requests', icon: 'MessageSquare' }
       ];

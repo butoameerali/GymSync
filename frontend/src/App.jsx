@@ -12,7 +12,6 @@ import { getRoleRedirectPath, useAuth } from './context/AuthContext';
 import { useTheme } from './context/ThemeContext';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import './App.css';
 
 // Lazy-loaded pages for optimal performance & code splitting
 const AuthPortal = lazy(() => import('./pages/Auth/AuthPortal'));
@@ -127,15 +126,15 @@ function App() {
         <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
         <Route path="/settings/:section" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
         
-        {/* Privileged Operational Management Redirects (Hosted on isolated Admin Portal port 5174; strictly protected to admin roles) */}
+        {/* Privileged Operational Management Redirects (Hosted on isolated Operations Portal port 5174; strictly protected to company roles) */}
         <Route path="/admin" element={<ProtectedRoute allowedRoles={['Admin', 'SuperAdmin']}><AdminPortalRedirectNotice targetRole="Administrators" /></ProtectedRoute>} />
         <Route path="/moderator" element={<ProtectedRoute allowedRoles={['ComplaintModerator', 'SuperAdmin', 'Admin']}><AdminPortalRedirectNotice targetRole="Complaint Moderators" /></ProtectedRoute>} />
+        <Route path="/fitness-instructor" element={<ProtectedRoute allowedRoles={['FitnessInstructor', 'SuperAdmin', 'Admin']}><AdminPortalRedirectNotice targetRole="Fitness Instructors" /></ProtectedRoute>} />
+        <Route path="/store-manager" element={<ProtectedRoute allowedRoles={['StoreManager', 'SuperAdmin', 'Admin']}><AdminPortalRedirectNotice targetRole="Store Managers" /></ProtectedRoute>} />
 
-        {/* Public Website Role-Specific Management Panels */}
-        <Route path="/fitness-instructor" element={<ProtectedRoute allowedRoles={['FitnessInstructor']}><FitnessInstructorDashboard /></ProtectedRoute>} />
+        {/* Public Website Role-Specific Management Panels (User, GymOwner, GymTrainer only) */}
         <Route path="/gym-owner" element={<ProtectedRoute allowedRoles={['GymOwner', 'gym_owner']}><GymOwnerDashboard /></ProtectedRoute>} />
         <Route path="/gym-trainer" element={<ProtectedRoute allowedRoles={['GymTrainer', 'GymOwner', 'gym_owner']}><GymTrainerDashboard /></ProtectedRoute>} />
-        <Route path="/store-manager" element={<ProtectedRoute allowedRoles={['StoreManager']}><StoreManagerDashboard /></ProtectedRoute>} />
         <Route path="/privacy" element={<LegalPage type="privacy" />} />
         <Route path="/terms" element={<LegalPage type="terms" />} />
         <Route path="/regulations" element={<LegalPage type="regulations" />} />
@@ -162,30 +161,32 @@ function App() {
   );
 
   return (
-    <ErrorBoundary key={location.pathname}>
-      <div className="app-container">
-        <ToastContainer position="top-right" autoClose={3000} theme={theme === 'dark' ? 'dark' : 'light'} />
-        {isAuthPage ? (
-          <main className="main-content-auth" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+    <div className="app-container">
+      <ToastContainer position="top-right" autoClose={3000} theme={theme === 'dark' ? 'dark' : 'light'} />
+      {isAuthPage ? (
+        <main className="main-content-auth" style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <ErrorBoundary key={location.pathname}>
             {appRoutes}
-          </main>
-        ) : (
-          <AppLayout>
+          </ErrorBoundary>
+        </main>
+      ) : (
+        <AppLayout>
+          <ErrorBoundary key={location.pathname}>
             {appRoutes}
-          </AppLayout>
-        )}
-        {!isAuthPage && <GuestProfileModal />}
-        {needsDisclaimer && (
-          <MedicalDisclaimerModal onAccept={acceptDisclaimer} />
-        )}
-        {showOnboarding && !needsDisclaimer && (
-          <OnboardingWizard 
-            onComplete={handleCompleteOnboarding} 
-            onSkip={handleSkipOnboarding} 
-          />
-        )}
-      </div>
-    </ErrorBoundary>
+          </ErrorBoundary>
+        </AppLayout>
+      )}
+      {!isAuthPage && <GuestProfileModal />}
+      {needsDisclaimer && (
+        <MedicalDisclaimerModal onAccept={acceptDisclaimer} />
+      )}
+      {showOnboarding && !needsDisclaimer && (
+        <OnboardingWizard 
+          onComplete={handleCompleteOnboarding} 
+          onSkip={handleSkipOnboarding} 
+        />
+      )}
+    </div>
   );
 }
 

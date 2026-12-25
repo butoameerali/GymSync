@@ -8,8 +8,6 @@ import {
   Footprints,
   Play,
   Target,
-  MapPin,
-  Timer,
   Calendar,
 } from 'lucide-react';
 import {
@@ -19,7 +17,6 @@ import {
   getTodayNeatRecord,
   isNeatEnabled,
 } from '../../utils/neatStorage';
-import './TodaysEnergyCard.css';
 
 /**
  * TodaysEnergyCard (Profile Component)
@@ -175,71 +172,38 @@ export const TodaysEnergyCard = ({ bio, currentWeight }) => {
           </div>
         )}
 
-        {/* Unified NEAT Activity Section */}
+        {/* Unified NEAT Activity Summary (merged into Today's Energy Balance without duplicating Walking kcal) */}
         {neatEnabled && (
           <div className="profile-neat-section">
-            <div className="profile-neat-subheader">
-              <span className="profile-neat-heading">
-                <Footprints size={15} color="#10b981" />
-                <span>NEAT Activity</span>
+            <div className="profile-neat-history-row">
+              <strong style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Footprints size={14} color="#10b981" />
+                NEAT Today ({todayRecord.date})
+              </strong>
+              <span>
+                {(todayRecord.steps || 0).toLocaleString()} steps · {formatDistance(todayRecord.distanceMeters || 0)} · {formatDuration(todayRecord.durationSeconds || 0)}
               </span>
-              <span className="profile-neat-date">{todayRecord.date}</span>
             </div>
 
-            <div className="profile-neat-grid">
-              <div className="profile-neat-stat">
-                <span className="profile-neat-label">
-                  <Footprints size={12} color="#38bdf8" /> Steps
-                </span>
-                <span className="profile-neat-val">
-                  {(todayRecord.steps || 0).toLocaleString()}
-                </span>
-              </div>
-
-              <div className="profile-neat-stat">
-                <span className="profile-neat-label">
-                  <MapPin size={12} color="#60a5fa" /> Distance
-                </span>
-                <span className="profile-neat-val">
-                  {formatDistance(todayRecord.distanceMeters || 0)}
-                </span>
-              </div>
-
-              <div className="profile-neat-stat">
-                <span className="profile-neat-label">
-                  <Timer size={12} color="#f59e0b" /> Active
-                </span>
-                <span className="profile-neat-val">
-                  {formatDuration(todayRecord.durationSeconds || 0)}
-                </span>
-              </div>
-
-              <div className="profile-neat-stat">
-                <span className="profile-neat-label">
-                  <Flame size={12} color="#10b981" /> Burned
-                </span>
-                <span className="profile-neat-val neat-burn">
-                  {todayRecord.caloriesBurned || 0} kcal
-                </span>
-              </div>
-            </div>
-
-            {neatHistory.length > 0 && (
+            {neatHistory.filter((day) => day.date !== todayRecord.date).length > 0 && (
               <div className="profile-neat-history">
                 <div className="profile-neat-history-title">
                   <Calendar size={13} /> Daily NEAT Records
                 </div>
-                {neatHistory.slice(0, 4).map((day) => (
-                  <div key={day.date} className="profile-neat-history-row">
-                    <strong>{day.date}</strong>
-                    <span>
-                      {(day.steps || 0).toLocaleString()} steps · {formatDistance(day.distanceMeters || 0)} · {formatDuration(day.durationSeconds || 0)}
-                    </span>
-                    <span className="profile-neat-history-kcal">
-                      {day.caloriesBurned || 0} kcal
-                    </span>
-                  </div>
-                ))}
+                {neatHistory
+                  .filter((day) => day.date !== todayRecord.date)
+                  .slice(0, 4)
+                  .map((day) => (
+                    <div key={day.date} className="profile-neat-history-row">
+                      <strong>{day.date}</strong>
+                      <span>
+                        {(day.steps || 0).toLocaleString()} steps · {formatDistance(day.distanceMeters || 0)} · {formatDuration(day.durationSeconds || 0)}
+                      </span>
+                      <span className="profile-neat-history-kcal">
+                        {day.caloriesBurned || 0} kcal
+                      </span>
+                    </div>
+                  ))}
               </div>
             )}
           </div>

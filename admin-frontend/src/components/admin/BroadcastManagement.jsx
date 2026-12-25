@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Send, Megaphone, Users, Bell, Clock, RefreshCw, Radio } from 'lucide-react';
+import { Send, Megaphone, Users, Bell, Clock, RefreshCw, Radio, Link as LinkIcon } from 'lucide-react';
 import { toast } from 'react-toastify';
 import useMasterOptions from '../../hooks/useMasterOptions';
 
@@ -19,12 +19,25 @@ const CATEGORY_OPTIONS = [
 ];
 
 const BroadcastManagement = () => {
-  const audienceOptions = useMasterOptions('adminBroadcastAudiences', AUDIENCE_OPTIONS);
-  const categoryOptions = useMasterOptions('adminBroadcastCategories', CATEGORY_OPTIONS);
+  const rawAudiences = useMasterOptions('adminBroadcastAudiences', AUDIENCE_OPTIONS);
+  const rawCategories = useMasterOptions('adminBroadcastCategories', CATEGORY_OPTIONS);
+
+  const normalizeOptions = (list) =>
+    (Array.isArray(list) ? list : []).map(item =>
+      typeof item === 'string'
+        ? { value: item, label: item }
+        : { value: item?.value || item?.label || '', label: item?.label || item?.value || '' }
+    ).filter(o => o.value);
+
+  const audienceOptions = normalizeOptions(rawAudiences);
+  const categoryOptions = normalizeOptions(rawCategories);
+
   const [broadcastTitle, setBroadcastTitle] = useState('');
   const [broadcastType, setBroadcastType] = useState('Announcement');
   const [targetAudience, setTargetAudience] = useState('Entire Platform');
   const [broadcastMessage, setBroadcastMessage] = useState('');
+  const [attachmentLink, setAttachmentLink] = useState('');
+  const [programs, setPrograms] = useState([]);
   const [isSending, setIsSending] = useState(false);
   
   // History state
@@ -33,6 +46,15 @@ const BroadcastManagement = () => {
 
   useEffect(() => {
     fetchHistory();
+    fetch('/api/plans/premade?type=Workout&status=published&limit=100', {
+      headers: { 'Authorization': `Bearer ${(localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token')) || ''}` }
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        const list = data?.items || (Array.isArray(data) ? data : []);
+        setPrograms(list);
+      })
+      .catch(() => {});
   }, []);
 
   const fetchHistory = async () => {
@@ -71,7 +93,8 @@ const BroadcastManagement = () => {
           title: broadcastTitle.trim(),
           eventType: broadcastType,
           targetAudience,
-          message: broadcastMessage.trim()
+          message: broadcastMessage.trim(),
+          link: attachmentLink.trim() || undefined
         })
       });
 
@@ -80,6 +103,7 @@ const BroadcastManagement = () => {
         toast.success(data.message || 'Broadcast notification dispatched successfully!');
         setBroadcastTitle('');
         setBroadcastMessage('');
+        setAttachmentLink('');
         fetchHistory();
       } else {
         toast.error(data.message || 'Failed to send broadcast');
@@ -176,6 +200,36 @@ const BroadcastManagement = () => {
                 onChange={e => setBroadcastMessage(e.target.value)}
                 style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff', resize: 'vertical' }}
               />
+            </div>
+
+            {/* Attach Program or Custom Link */}
+            <div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                <LinkIcon size={14} /> Attach Program or Link (Optional)
+              </label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {programs.length > 0 && (
+                  <select
+                    value={programs.some(p => `/programs/${p._id}` === attachmentLink) ? attachmentLink : ''}
+                    onChange={e => { if (e.target.value) setAttachmentLink(e.target.value); }}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff' }}
+                  >
+                    <option value="" style={{ background: '#1e293b' }}>-- Quick Pick a Workout Program --</option>
+                    {programs.map(p => (
+                      <option key={p._id} value={`/programs/${p._id}`} style={{ background: '#1e293b' }}>
+                        {p.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  type="text"
+                  placeholder="Or paste custom link (e.g. /programs/... or https://...)"
+                  value={attachmentLink}
+                  onChange={e => setAttachmentLink(e.target.value)}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff', fontSize: '0.85rem' }}
+                />
+              </div>
             </div>
 
             <button 

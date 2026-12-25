@@ -226,26 +226,26 @@ export const toggleLike = async (req, res) => {
     }
 
     const isLiked = (result.likes || []).includes(userId);
+    const authorName = result.authorName;
     if (isLiked) {
-      const post = await Post.findById(req.params.id).lean().catch(() => null);
-      if (post && post.authorName && post.authorName !== userId) {
-        await Notification.findOneAndUpdate(
-          { eventKey: `post-like:${post._id}:${userId}` },
+      if (authorName && authorName !== userId) {
+        Notification.findOneAndUpdate(
+          { eventKey: `post-like:${req.params.id}:${userId}` },
           {
             $set: {
-              userId: post.authorName,
+              userId: authorName,
               type: 'like',
               message: `${userId} liked your post.`,
               link: '/home',
               isRead: false
             },
-            $setOnInsert: { eventKey: `post-like:${post._id}:${userId}` }
+            $setOnInsert: { eventKey: `post-like:${req.params.id}:${userId}` }
           },
           { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
         ).catch(() => {});
       }
     } else {
-      await Notification.deleteMany({ eventKey: `post-like:${req.params.id}:${userId}` }).catch(() => {});
+      Notification.deleteMany({ eventKey: `post-like:${req.params.id}:${userId}` }).catch(() => {});
     }
 
     res.json({ likes: result.likes });

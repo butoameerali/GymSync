@@ -18,17 +18,8 @@ import { getAuthHeaders, normalizeRole } from '../../utils/roleUtils';
 import { useAuth } from '../../context/AuthContext';
 import { useDebounce } from '../../hooks/useDebounce';
 import { getSafeImageUrl } from '../../utils/imageUtils';
-import SearchFilterModal from '../../components/common/SearchFilterModal';
+import DynamicSearchFilter from '../../components/common/DynamicSearchFilter';
 import { countActiveFilters } from '../../components/common/filterUtils';
-import './SearchPage.css';
-
-const TABS = [
-  { id: 'all', label: 'All' },
-  { id: 'users', label: 'Users', icon: Users },
-  { id: 'gyms', label: 'Gyms', icon: Building2 },
-  { id: 'posts', label: 'Posts', icon: FileText },
-  { id: 'programs', label: 'Programs', icon: Dumbbell }
-];
 
 const INITIAL_FILTERS = {
   genderAccess: '',
@@ -74,6 +65,7 @@ const SearchPage = () => {
 
   const debouncedSuggestQuery = useDebounce(query, 180);
   const activeFilterCount = useMemo(() => countActiveFilters(filters), [filters]);
+  const filterBadgeCount = activeFilterCount + (activeTab !== 'all' ? 1 : 0);
 
   const FITNESS_KEYWORDS = useMemo(() => [
     'Cardio', 'Weight Loss', 'Muscle Gain', 'Strength Training', 'Home Workout',
@@ -363,13 +355,13 @@ const SearchPage = () => {
 
           <button
             type="button"
-            className={`search-filter-trigger ${activeFilterCount > 0 ? 'active' : ''}`}
+            className={`search-filter-trigger ${filterBadgeCount > 0 ? 'active' : ''}`}
             onClick={() => setShowFilterModal(true)}
           >
             <SlidersHorizontal size={17} />
             <span>Filters</span>
-            {activeFilterCount > 0 && (
-              <span className="search-filter-badge">{activeFilterCount}</span>
+            {filterBadgeCount > 0 && (
+              <span className="search-filter-badge">{filterBadgeCount}</span>
             )}
           </button>
         </form>
@@ -397,9 +389,15 @@ const SearchPage = () => {
           </div>
         )}
 
-        {/* Active Filter Pills */}
-        {activeFilterCount > 0 && (
+        {/* Active Filter Pills (including selected category when not All) */}
+        {(activeFilterCount > 0 || activeTab !== 'all') && (
           <div className="search-active-filters">
+            {activeTab !== 'all' && (
+              <span className="search-active-pill">
+                Category: {activeTab.charAt(0).toUpperCase() + activeTab.slice(1)}
+                <button type="button" onClick={() => setActiveTab('all')}><X size={12} /></button>
+              </span>
+            )}
             {filters.genderAccess && (
               <span className="search-active-pill">
                 {filters.genderAccess === 'women' ? 'For Women / Ladies' : 'Co-Ed'}
@@ -456,29 +454,6 @@ const SearchPage = () => {
             )}
           </div>
         )}
-      </div>
-
-      {/* Category Tabs */}
-      <div className="search-tabs-bar">
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          const count =
-            tab.id === 'all'
-              ? results.totalCount
-              : (results[tab.id]?.length || 0);
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className={`search-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              {Icon && <Icon size={15} />}
-              <span>{tab.label}</span>
-              {hasSearchOrFilter && <span className="search-tab-count">{count}</span>}
-            </button>
-          );
-        })}
       </div>
 
       {/* Results Body */}
@@ -702,15 +677,28 @@ const SearchPage = () => {
         </>
       )}
 
-      {/* Filter Pop-up Modal */}
-      <SearchFilterModal
+      {/* Dynamic Admin-Managed & AI-Powered Filter */}
+      <DynamicSearchFilter
         isOpen={showFilterModal}
         onClose={() => setShowFilterModal(false)}
-        filters={filters}
-        onApply={(nextFilters) => setFilters(nextFilters)}
-        onReset={() => setFilters(INITIAL_FILTERS)}
-        mode="search"
         activeTab={activeTab}
+        filters={filters}
+        hasResults={hasSearchOrFilter}
+        counts={{
+          all: results.totalCount,
+          users: results.users.length,
+          gyms: results.gyms.length,
+          posts: results.posts.length,
+          programs: results.programs.length,
+        }}
+        onApply={(nextTab, nextFilters) => {
+          setActiveTab(nextTab || 'all');
+          setFilters(nextFilters || INITIAL_FILTERS);
+        }}
+        onReset={() => {
+          setActiveTab('all');
+          setFilters(INITIAL_FILTERS);
+        }}
       />
     </div>
   );

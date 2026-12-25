@@ -55,13 +55,13 @@ const GymExerciseManagerPanel = ({ currentUserName }) => {
     try {
       const payload = {
         name: form.name.trim(),
-        muscleGroup: form.muscleGroup,
-        targetMuscle: form.muscleGroup,
-        equipment: form.equipment.trim() || 'Bodyweight',
+        category: form.muscleGroup,
+        targetMuscles: [form.muscleGroup],
+        equipmentRequired: form.equipment.trim() || 'Bodyweight',
         difficulty: form.difficulty,
         instructions: form.instructions.trim() || `Perform ${form.name.trim()} with controlled form.`,
         videoUrl: form.videoUrl.trim() || undefined,
-        status: 'published'
+        status: 'active'
       };
 
       const url = editingId ? `/api/exercises/${editingId}` : '/api/exercises';
@@ -218,7 +218,7 @@ const GymExerciseManagerPanel = ({ currentUserName }) => {
                 >
                   <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>{ex.name}</div>
                   <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                    {ex.muscleGroup || ex.targetMuscle || 'Full Body'} • {ex.equipment || 'Bodyweight'} • {ex.difficulty || 'Beginner'}
+                    {ex.category || ex.muscleGroup || (Array.isArray(ex.targetMuscles) ? ex.targetMuscles[0] : '') || 'Full Body'} • {ex.equipmentRequired || ex.equipment || 'Bodyweight'} • {ex.difficulty || 'Beginner'}
                   </div>
                   {canEdit && (
                     <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
@@ -229,8 +229,8 @@ const GymExerciseManagerPanel = ({ currentUserName }) => {
                           setEditingId(ex._id);
                           setForm({
                             name: ex.name || '',
-                            muscleGroup: ex.muscleGroup || ex.targetMuscle || 'Chest',
-                            equipment: ex.equipment || 'Barbell',
+                            muscleGroup: ex.category || ex.muscleGroup || (Array.isArray(ex.targetMuscles) ? ex.targetMuscles[0] : '') || 'Chest',
+                            equipment: ex.equipmentRequired || ex.equipment || 'Barbell',
                             difficulty: ex.difficulty || 'Intermediate',
                             instructions: ex.instructions || '',
                             videoUrl: ex.videoUrl || ''

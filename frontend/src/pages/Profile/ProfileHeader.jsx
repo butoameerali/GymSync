@@ -19,8 +19,6 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import './Profile.css';
-import './ProfileGamingCard.css';
 import { getCardColorTheme, getStoredCardSettings } from '../../utils/cardSettings';
 
 function computeFallbackLeague(points, streak) {
@@ -96,7 +94,7 @@ const ProfileHeader = ({
   }, [userName]);
 
   const cardConfig = previewCardSettings || storedCardSettings;
-  const theme = getCardColorTheme(cardConfig.color);
+  const theme = getCardColorTheme(cardConfig.color, cardConfig);
 
   const points = stats?.points ?? userData?.points ?? 0;
   const streak = stats?.streak ?? userData?.streak ?? 0;

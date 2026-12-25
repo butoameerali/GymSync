@@ -6,7 +6,6 @@ import { toast } from 'react-toastify';
 import { fetchAppBootstrap } from '../../services/appConfigService';
 import UserAvatar from '../common/UserAvatar';
 import ProgramDiscoveryCards from './ProgramDiscoveryCards';
-import './GlobalChat.css';
 
 const DEFAULT_SYSTEM_CONTACTS = [
   { id: 'gymsync_ai', name: 'GymSync AI', role: 'Coach, Nutrition & Gym Support', avatar: '⚡', isSystem: true, isPremium: true, persona: 'unified' }

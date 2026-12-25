@@ -4,7 +4,7 @@ import {
   Dumbbell, Plus, Search, Edit2, Trash2, CheckCircle2, AlertTriangle,
   Clock, Calendar, Flame, Layers, ArrowRight, ArrowLeft, Copy, Check,
   ChevronRight, ChevronDown, Activity, Info, ShieldCheck, Eye, Sparkles,
-  BedDouble, MoveUp, MoveDown
+  BedDouble, MoveUp, MoveDown, PauseCircle, EyeOff, PlayCircle, Flag, ClipboardList
 } from 'lucide-react';
 import Modal from '../../components/common/Modal';
 import { toast } from 'react-toastify';
@@ -29,6 +29,8 @@ const WorkoutProgramsPage = () => {
 
   // Exercise Library
   const [exerciseList, setExerciseList] = useState([]);
+  const [analyticsByPlan, setAnalyticsByPlan] = useState({});
+  const [feedbackModalProgram, setFeedbackModalProgram] = useState(null);
 
   // Modal & Builder State
   const [showBuilderModal, setShowBuilderModal] = useState(false);
@@ -59,6 +61,7 @@ const WorkoutProgramsPage = () => {
       waterTargetLiters: 3.0,
       notes: 'Stay within your daily calorie range across your chosen meals. Use the Food Library to pick your foods.'
     },
+    completionQuestions: [],
     weeks: []
   };
 
@@ -97,9 +100,27 @@ const WorkoutProgramsPage = () => {
     }
   };
 
+  // Fetch Trainer Analytics (Views, Enrollments, Reports, Completion Responses)
+  const fetchTrainerAnalytics = async () => {
+    try {
+      const res = await fetch('/api/plans/trainer/analytics', { headers: authHeaders() });
+      if (res.ok) {
+        const data = await res.json();
+        const map = {};
+        (data.programs || []).forEach(p => {
+          map[String(p._id)] = p;
+        });
+        setAnalyticsByPlan(map);
+      }
+    } catch {
+      // non-fatal
+    }
+  };
+
   useEffect(() => {
     fetchPrograms();
     fetchExerciseLibrary();
+    fetchTrainerAnalytics();
   }, []);
 
   // Helper to build default weeks and days structure from durationWeeks & daysPerWeek
@@ -164,6 +185,7 @@ const WorkoutProgramsPage = () => {
         equipmentTrack: fullProg.equipmentTrack || 'Gym (Equipment Required)',
         eligibilityRules: Array.isArray(fullProg.eligibilityRules) ? fullProg.eligibilityRules : [],
         dietRules: fullProg.dietRules || initialForm.dietRules,
+        completionQuestions: Array.isArray(fullProg.completionQuestions) ? fullProg.completionQuestions : [],
         weeks: weeks.map((w, wIdx) => ({
           weekNumber: w.weekNumber || wIdx + 1,
           focus: w.focus || `Week ${wIdx + 1}`,
@@ -591,6 +613,14 @@ const WorkoutProgramsPage = () => {
           };
         })(),
         description: `${formData.title} - ${formData.goal} program (${formData.durationWeeks} weeks, ${formData.daysPerWeek} days/week)`,
+        completionQuestions: (formData.completionQuestions || [])
+          .filter(q => String(q.questionText || '').trim())
+          .map((q, idx) => ({
+            questionId: q.questionId || `q_${Date.now()}_${idx}`,
+            questionText: String(q.questionText).trim(),
+            questionType: q.questionType === 'text' ? 'text' : 'yes_no',
+            required: q.required !== false
+          })),
         weeks: structuredWeeks,
         status: submitStatus || (isAdmin ? 'published' : 'pending_review')
       };
@@ -648,6 +678,60 @@ const WorkoutProgramsPage = () => {
       }
     } catch (e) {
       toast.error('Network error approving program');
+    }
+  };
+
+  // Hold/Pause, Hide, Resume/Publish Program Status
+  const handleStatusChange = async (progId, newStatus, title) => {
+    try {
+      const res = await fetch(`/api/plans/premade/${progId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders()
+        },
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (res.ok) {
+        const labelMap = { paused: 'Paused (On Hold)', published: 'Live / Published', draft: 'Moved to Draft' };
+        toast.success(`Program "${title}" is now ${labelMap[newStatus] || newStatus}`);
+        // Update in-place so the page does not refresh or jump to top
+        setPrograms(prev => prev.map(p => (p._id === progId ? { ...p, status: newStatus } : p)));
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || 'Failed to update program status');
+      }
+    } catch {
+      toast.error('Network error updating status');
+    }
+  };
+
+  // Resolve a user report on a program
+  const handleResolveReport = async (progId, reportId) => {
+    try {
+      const res = await fetch(`/api/plans/premade/${progId}/reports/${reportId}/resolve`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...authHeaders()
+        },
+        body: JSON.stringify({ resolutionNote: 'Reviewed by Fitness Trainer' })
+      });
+      if (res.ok) {
+        toast.success('Report marked as resolved');
+        fetchTrainerAnalytics();
+        setFeedbackModalProgram(prev => {
+          if (!prev) return null;
+          return {
+            ...prev,
+            reports: (prev.reports || []).map(r => (r._id === reportId ? { ...r, status: 'resolved' } : r))
+          };
+        });
+      } else {
+        toast.error('Failed to resolve report');
+      }
+    } catch {
+      toast.error('Network error resolving report');
     }
   };
 
@@ -760,7 +844,10 @@ const WorkoutProgramsPage = () => {
 
   // Filter programs for index cards
   const filteredPrograms = programs.filter(p => {
-    if (statusFilter !== 'all' && (p.status || '').toLowerCase() !== statusFilter.toLowerCase()) {
+    const st = (p.status || '').toLowerCase();
+    if (statusFilter === 'paused') {
+      if (st !== 'paused' && st !== 'hidden') return false;
+    } else if (statusFilter !== 'all' && st !== statusFilter.toLowerCase()) {
       return false;
     }
     if (selectedGoal !== 'All' && (p.goal || '').toLowerCase() !== selectedGoal.toLowerCase()) {
@@ -873,6 +960,7 @@ const WorkoutProgramsPage = () => {
             { id: 'all', label: 'All Programs', count: programs.length },
             { id: 'pending_review', label: 'Pending Review', count: pendingCount, highlight: pendingCount > 0 },
             { id: 'published', label: 'Live for Users', count: programs.filter(p => p.status === 'published').length },
+            { id: 'paused', label: 'Paused / On Hold', count: programs.filter(p => p.status === 'paused' || p.status === 'hidden').length },
             { id: 'draft', label: 'Drafts', count: programs.filter(p => p.status === 'draft').length }
           ].map(tab => (
             <button
@@ -987,11 +1075,30 @@ const WorkoutProgramsPage = () => {
                     padding: '3px 8px',
                     borderRadius: '6px',
                     whiteSpace: 'nowrap',
-                    background: prog.status === 'published' ? 'rgba(16, 185, 129, 0.15)' : (prog.status === 'pending_review' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(156, 163, 175, 0.15)'),
-                    color: prog.status === 'published' ? '#34d399' : (prog.status === 'pending_review' ? '#fbbf24' : '#9ca3af'),
-                    border: `1px solid ${prog.status === 'published' ? 'rgba(16, 185, 129, 0.3)' : (prog.status === 'pending_review' ? 'rgba(245, 158, 11, 0.3)' : 'rgba(156, 163, 175, 0.3)')}`
+                    background:
+                      prog.status === 'published' ? 'rgba(16, 185, 129, 0.15)'
+                        : prog.status === 'pending_review' ? 'rgba(245, 158, 11, 0.15)'
+                        : prog.status === 'paused' ? 'rgba(251, 146, 60, 0.15)'
+                        : prog.status === 'hidden' ? 'rgba(148, 163, 184, 0.15)'
+                        : 'rgba(156, 163, 175, 0.15)',
+                    color:
+                      prog.status === 'published' ? '#34d399'
+                        : prog.status === 'pending_review' ? '#fbbf24'
+                        : prog.status === 'paused' ? '#fb923c'
+                        : prog.status === 'hidden' ? '#94a3b8'
+                        : '#9ca3af',
+                    border: `1px solid ${
+                      prog.status === 'published' ? 'rgba(16, 185, 129, 0.3)'
+                        : prog.status === 'pending_review' ? 'rgba(245, 158, 11, 0.3)'
+                        : prog.status === 'paused' ? 'rgba(251, 146, 60, 0.35)'
+                        : 'rgba(156, 163, 175, 0.3)'
+                    }`
                   }}>
-                    {prog.status === 'published' ? '✅ Live (Approved)' : (prog.status === 'pending_review' ? '⏳ Pending Approval' : 'Draft')}
+                    {prog.status === 'published' ? '✅ Live (Approved)'
+                      : prog.status === 'pending_review' ? '⏳ Pending Approval'
+                      : prog.status === 'paused' ? '⏸️ Paused / On Hold'
+                      : prog.status === 'hidden' ? '🙈 Hidden'
+                      : 'Draft'}
                   </span>
                 </div>
 
@@ -1010,9 +1117,45 @@ const WorkoutProgramsPage = () => {
                   </span>
                 </div>
 
-                <div style={{ fontSize: '0.76rem', color: '#6b7280', marginBottom: '14px' }}>
-                  Author: <strong>{prog.createdBy || 'Fitness Instructor'}</strong>
+                <div style={{ fontSize: '0.76rem', color: '#6b7280', marginBottom: '10px' }}>
+                  Author: <strong>{prog.createdBy || 'Fitness Trainer'}</strong>
                 </div>
+
+                {/* Program Analytics Strip (Views, Enrolled, Reports, Completion Feedback) */}
+                {(() => {
+                  const stats = analyticsByPlan[String(prog._id)] || {};
+                  const views = stats.viewCount ?? prog.viewCount ?? 0;
+                  const enrolled = stats.enrolledCount ?? 0;
+                  const openReports = stats.openReportsCount ?? 0;
+                  const responses = stats.responsesCount ?? 0;
+                  return (
+                    <div style={{
+                      display: 'flex',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                      background: '#0f172a',
+                      border: '1px solid #1e293b',
+                      borderRadius: '8px',
+                      padding: '8px 10px',
+                      marginBottom: '12px',
+                      fontSize: '0.76rem',
+                      color: '#cbd5e1'
+                    }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Eye size={13} color="#60a5fa" /> <strong>{views}</strong> Views
+                      </span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <Activity size={13} color="#34d399" /> <strong>{enrolled}</strong> Enrolled
+                      </span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: openReports > 0 ? '#f87171' : '#94a3b8' }}>
+                        <Flag size={13} color={openReports > 0 ? '#f87171' : '#94a3b8'} /> <strong>{openReports}</strong> Reports
+                      </span>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                        <ClipboardList size={13} color="#a78bfa" /> <strong>{responses}</strong> Feedback
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Action Buttons */}
@@ -1046,7 +1189,67 @@ const WorkoutProgramsPage = () => {
                   </button>
                 ) : <div />}
 
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {prog.status === 'published' && (
+                    <button
+                      onClick={() => handleStatusChange(prog._id, 'paused', prog.title)}
+                      title="Hold / Pause Program (hides from users)"
+                      style={{
+                        background: 'rgba(251, 146, 60, 0.12)',
+                        color: '#fb923c',
+                        border: '1px solid rgba(251, 146, 60, 0.3)',
+                        padding: '6px 10px',
+                        borderRadius: '6px',
+                        fontSize: '0.76rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      <PauseCircle size={13} /> Hold / Pause
+                    </button>
+                  )}
+                  {(prog.status === 'paused' || prog.status === 'hidden') && (
+                    <button
+                      onClick={() => handleStatusChange(prog._id, 'published', prog.title)}
+                      title="Resume & Publish Program"
+                      style={{
+                        background: 'rgba(16, 185, 129, 0.12)',
+                        color: '#34d399',
+                        border: '1px solid rgba(16, 185, 129, 0.3)',
+                        padding: '6px 10px',
+                        borderRadius: '6px',
+                        fontSize: '0.76rem',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      <PlayCircle size={13} /> Resume Live
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setFeedbackModalProgram(analyticsByPlan[String(prog._id)] || prog)}
+                    style={{
+                      background: 'rgba(139, 92, 246, 0.12)',
+                      color: '#c4b5fd',
+                      border: '1px solid rgba(139, 92, 246, 0.3)',
+                      padding: '6px 10px',
+                      borderRadius: '6px',
+                      fontSize: '0.76rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                  >
+                    <ClipboardList size={13} /> Reports &amp; Feedback
+                  </button>
                   <button
                     onClick={() => handleOpenEditBuilder(prog)}
                     style={{
@@ -1403,6 +1606,127 @@ const WorkoutProgramsPage = () => {
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* Post-Program Completion Report Questions */}
+              <div style={{
+                background: '#0f172a',
+                border: '1px solid #334155',
+                borderRadius: '12px',
+                padding: '16px',
+                marginTop: '14px'
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                  <div>
+                    <h4 style={{ margin: 0, color: '#f8fafc', fontSize: '0.95rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <ClipboardList size={16} color="#a78bfa" /> Post-Program Completion Questions
+                    </h4>
+                    <p style={{ margin: '2px 0 0 0', fontSize: '0.78rem', color: '#94a3b8' }}>
+                      Users answer these short questions (Yes/No clickable or Text answer) after finishing this program.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFormData(prev => ({
+                      ...prev,
+                      completionQuestions: [
+                        ...(prev.completionQuestions || []),
+                        { questionId: `q_${Date.now()}`, questionText: '', questionType: 'yes_no', required: true }
+                      ]
+                    }))}
+                    style={{
+                      background: 'rgba(139, 92, 246, 0.15)',
+                      color: '#c4b5fd',
+                      border: '1px solid rgba(139, 92, 246, 0.35)',
+                      borderRadius: '8px',
+                      padding: '6px 12px',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <Plus size={14} /> Add Question
+                  </button>
+                </div>
+
+                {(formData.completionQuestions || []).length === 0 ? (
+                  <div style={{ fontSize: '0.8rem', color: '#64748b', fontStyle: 'italic' }}>
+                    No completion questions added yet. Click "Add Question" to ask users how the program went.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {(formData.completionQuestions || []).map((q, qIdx) => (
+                      <div key={q.questionId || qIdx} style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <input
+                          type="text"
+                          placeholder="e.g. Did you feel stronger after finishing this program?"
+                          value={q.questionText}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormData(prev => ({
+                              ...prev,
+                              completionQuestions: prev.completionQuestions.map((item, idx) =>
+                                idx === qIdx ? { ...item, questionText: val } : item
+                              )
+                            }));
+                          }}
+                          style={{
+                            flex: '1 1 260px',
+                            background: '#1e293b',
+                            border: '1px solid #334155',
+                            borderRadius: '8px',
+                            padding: '8px 12px',
+                            color: '#f8fafc',
+                            fontSize: '0.85rem'
+                          }}
+                        />
+                        <select
+                          value={q.questionType || 'yes_no'}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormData(prev => ({
+                              ...prev,
+                              completionQuestions: prev.completionQuestions.map((item, idx) =>
+                                idx === qIdx ? { ...item, questionType: val } : item
+                              )
+                            }));
+                          }}
+                          style={{
+                            background: '#1e293b',
+                            border: '1px solid #334155',
+                            borderRadius: '8px',
+                            padding: '8px 10px',
+                            color: '#f8fafc',
+                            fontSize: '0.85rem'
+                          }}
+                        >
+                          <option value="yes_no">Yes / No (Clickable)</option>
+                          <option value="text">Written Answer</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => setFormData(prev => ({
+                            ...prev,
+                            completionQuestions: prev.completionQuestions.filter((_, idx) => idx !== qIdx)
+                          }))}
+                          style={{
+                            background: 'rgba(239, 68, 68, 0.15)',
+                            color: '#f87171',
+                            border: 'none',
+                            borderRadius: '8px',
+                            padding: '8px',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Action */}
@@ -2154,7 +2478,6 @@ const WorkoutProgramsPage = () => {
                                       <option value="">AI Camera: None (Manual)</option>
                                       <option value="pushup_v1">Pushup Camera AI (pushup_v1)</option>
                                       <option value="running_v1">Running GPS Tracker (running_v1)</option>
-                                      <option value="steps_v1">Steps / NEAT Counter (steps_v1)</option>
                                     </select>
                                   </div>
 
@@ -2413,6 +2736,90 @@ const WorkoutProgramsPage = () => {
               >
                 <Plus size={16} /> Add This Exercise to Day
               </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Program Reports & Completion Feedback Modal */}
+      {feedbackModalProgram && (
+        <Modal
+          isOpen={Boolean(feedbackModalProgram)}
+          onClose={() => setFeedbackModalProgram(null)}
+          title={`Reports & Completion Feedback — ${feedbackModalProgram.title}`}
+          maxWidth="760px"
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            {/* User Reports Section */}
+            <div>
+              <h4 style={{ margin: '0 0 10px 0', color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Flag size={16} color="#f87171" /> User Reports ({(feedbackModalProgram.reports || []).length})
+              </h4>
+              {(feedbackModalProgram.reports || []).length === 0 ? (
+                <div style={{ background: '#0f172a', padding: '14px', borderRadius: '8px', color: '#94a3b8', fontSize: '0.85rem' }}>
+                  No user reports on this program.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {(feedbackModalProgram.reports || []).map((rep, idx) => (
+                    <div key={rep._id || idx} style={{
+                      background: '#0f172a',
+                      border: rep.status === 'resolved' ? '1px solid #1e293b' : '1px solid rgba(239, 68, 68, 0.35)',
+                      borderRadius: '10px',
+                      padding: '12px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                      flexWrap: 'wrap'
+                    }}>
+                      <div>
+                        <div style={{ fontWeight: 700, color: '#f8fafc', fontSize: '0.9rem' }}>{rep.reason}</div>
+                        {rep.details && <div style={{ color: '#cbd5e1', fontSize: '0.82rem', marginTop: '4px' }}>{rep.details}</div>}
+                        <div style={{ color: '#64748b', fontSize: '0.75rem', marginTop: '4px' }}>
+                          Reported by {rep.reporterName || 'Trainee'} • Status: <strong style={{ color: rep.status === 'resolved' ? '#34d399' : '#f87171' }}>{rep.status}</strong>
+                        </div>
+                      </div>
+                      {rep.status !== 'resolved' && rep._id && (
+                        <button
+                          onClick={() => handleResolveReport(feedbackModalProgram._id, rep._id)}
+                          className="btn btn-primary btn-sm"
+                        >
+                          Mark Resolved
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Post-Program Completion Responses */}
+            <div>
+              <h4 style={{ margin: '0 0 10px 0', color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <ClipboardList size={16} color="#a78bfa" /> Post-Program Completion Answers ({(feedbackModalProgram.completionResponses || []).length})
+              </h4>
+              {(feedbackModalProgram.completionResponses || []).length === 0 ? (
+                <div style={{ background: '#0f172a', padding: '14px', borderRadius: '8px', color: '#94a3b8', fontSize: '0.85rem' }}>
+                  No users have submitted post-program completion answers yet.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {(feedbackModalProgram.completionResponses || []).map((resp, idx) => (
+                    <div key={idx} style={{ background: '#0f172a', border: '1px solid #1e293b', borderRadius: '10px', padding: '12px' }}>
+                      <div style={{ fontWeight: 700, color: '#60a5fa', fontSize: '0.85rem', marginBottom: '8px' }}>
+                        {resp.userName || 'Trainee'}
+                      </div>
+                      {(resp.answers || []).map((a, aIdx) => (
+                        <div key={aIdx} style={{ fontSize: '0.82rem', color: '#cbd5e1', marginBottom: '4px' }}>
+                          <span style={{ color: '#94a3b8' }}>{a.questionText}: </span>
+                          <strong style={{ color: '#f8fafc' }}>{a.answer || '—'}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </Modal>

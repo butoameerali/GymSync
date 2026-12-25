@@ -14,6 +14,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
 import {
   ChevronLeft,
   ChevronRight,
@@ -80,7 +81,6 @@ export const DietProgramIndexView = ({
   const initialDuration = Number(prog?.durationWeeks) || 4;
   const totalWeeks = initialDuration;
   const programTitle = prog?.title || `${totalWeeks}-Week Training Nutrition Plan`;
-  const goal = prog?.goal || 'Fat Loss & Conditioning';
   const instructorName = prog?.instructorName || 'Fitness Instructor';
 
   // Authoritative Fitness Trainer Prescribed Targets
@@ -257,8 +257,10 @@ export const DietProgramIndexView = ({
   const isToday = activeDateStr === todayStr;
 
   const [dailyLogs, setDailyLogs] = useState([]);
-  const [dailySummary, setDailySummary] = useState(null);
+  const [, setDailySummary] = useState(null);
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
+  const [deletingLogId, setDeletingLogId] = useState(null);
+  const [isDeletingLog, setIsDeletingLog] = useState(false);
 
   // Quick Add Meal Modal State
   const [activeSlotForAdd, setActiveSlotForAdd] = useState(null);
@@ -354,13 +356,22 @@ export const DietProgramIndexView = ({
     }
   };
 
-  const handleDeleteLog = async (logId) => {
-    if (!window.confirm('Are you sure you want to delete this food log entry?')) return;
+  const handleDeleteLog = (logId) => {
+    setDeletingLogId(logId);
+  };
+
+  const confirmDeleteLog = async () => {
+    if (!deletingLogId) return;
+    setIsDeletingLog(true);
     try {
-      await foodLogService.deleteFoodLog(logId);
+      await foodLogService.deleteFoodLog(deletingLogId);
+      setStatusNotice({ type: 'success', text: 'Food log entry removed.' });
+      setDeletingLogId(null);
       fetchLogsForDay(activeDateStr);
     } catch (err) {
-      console.warn('Failed to delete log entry:', err);
+      setStatusNotice({ type: 'error', text: err?.message || 'Failed to delete log entry.' });
+    } finally {
+      setIsDeletingLog(false);
     }
   };
 
@@ -579,9 +590,37 @@ export const DietProgramIndexView = ({
               Daily Meal Routine (5 Slots)
             </h3>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Breakfast, Lunch, Evening Snack, Dinner, Extra
+              {isLoadingLogs ? 'Syncing meal logs...' : 'Breakfast, Lunch, Evening Snack, Dinner, Extra'}
             </span>
           </div>
+
+          {statusNotice && (
+            <div
+              style={{
+                marginBottom: '14px',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: '10px',
+                fontSize: '0.86rem',
+                background: statusNotice.type === 'error' ? 'rgba(239, 68, 68, 0.12)' : 'rgba(16, 185, 129, 0.12)',
+                border: `1px solid ${statusNotice.type === 'error' ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)'}`,
+                color: statusNotice.type === 'error' ? '#fca5a5' : '#6ee7b7'
+              }}
+            >
+              <span>{statusNotice.text}</span>
+              <button
+                type="button"
+                onClick={() => setStatusNotice(null)}
+                style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', fontWeight: 700 }}
+                aria-label="Dismiss notice"
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {mealSlots.map((slot) => {
@@ -1028,6 +1067,17 @@ export const DietProgramIndexView = ({
           </div>
         )}
 
+      <ConfirmDialog
+        isOpen={Boolean(deletingLogId)}
+        onClose={() => setDeletingLogId(null)}
+        onConfirm={confirmDeleteLog}
+        title="Delete Food Log Entry?"
+        message="Are you sure you want to delete this logged food item?"
+        confirmText="Delete Entry"
+        cancelText="Keep"
+        variant="danger"
+        isLoading={isDeletingLog}
+      />
       </div>
     );
   }

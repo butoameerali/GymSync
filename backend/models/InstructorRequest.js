@@ -52,6 +52,10 @@ const instructorRequestSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  dueDate: {
+    type: Date,
+    default: null
+  },
   responseNotes: {
     type: String,
     default: ''

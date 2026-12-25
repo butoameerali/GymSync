@@ -69,7 +69,7 @@ const AccountSecurityModal = ({ isOpen, onClose }) => {
     }
     setIsSendingOtp(true);
     try {
-      const res = await fetch('/api/auth/send-verification-otp', {
+      const res = await fetch('/api/users/send-verification-otp', {
         method: 'POST',
         headers: getHeaders(),
         body: JSON.stringify({ email: verifyEmailInput })
@@ -92,8 +92,8 @@ const AccountSecurityModal = ({ isOpen, onClose }) => {
     }
     setIsVerifyingOtp(true);
     try {
-      const res = await fetch('/api/auth/verify-email-otp', {
-        method: 'POST',
+      const res = await fetch('/api/users/verify-email-otp', {
+        method: 'PUT',
         headers: getHeaders(),
         body: JSON.stringify({ email: verifyEmailInput, otp: otpInput.trim() })
       });

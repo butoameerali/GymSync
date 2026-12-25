@@ -8,6 +8,8 @@ import Gym from '../models/Gym.js';
 import VerificationApplication from '../models/VerificationApplication.js';
 import VerificationDocument from '../models/VerificationDocument.js';
 import User from '../models/User.js';
+import { GymOwner } from '../models/PanelAccounts.js';
+import { findAccountById, findAccountByName } from '../utils/accountResolver.js';
 import Notification from '../models/Notification.js';
 import { encryptBuffer, decryptBuffer } from '../utils/cryptoUtils.js';
 import { logAuditTrail } from '../middleware/securityMiddleware.js';
@@ -818,6 +820,7 @@ export const getAdminVerificationQueue = async (req, res) => {
         _id: app.branch?._id,
         name: app.branch?.name || '',
         branchName: app.branch?.branchName || '',
+        gymType: app.branch?.gymType || '',
         city: app.branch?.city || '',
         address: app.branch?.address || app.branch?.location || '',
         approvalStatus: app.branch?.approvalStatus || 'Draft'
@@ -944,18 +947,16 @@ export const reviewVerificationApplication = async (req, res) => {
     try {
       let ownerDoc = null;
       if (application.applicant) {
-        ownerDoc = await User.findById(application.applicant);
+        ownerDoc = await findAccountById(application.applicant, { includeAdmin: false, roleHint: 'GymOwner' });
       }
       if (!ownerDoc && branch.owner) {
-        ownerDoc = await User.findById(branch.owner);
+        ownerDoc = await findAccountById(branch.owner, { includeAdmin: false, roleHint: 'GymOwner' });
       }
-      if (!ownerDoc && (branch.ownerName || branch.ownerEmail)) {
-        ownerDoc = await User.findOne({
-          $or: [
-            ...(branch.ownerName ? [{ name: branch.ownerName }] : []),
-            ...(branch.ownerEmail ? [{ email: branch.ownerEmail }] : [])
-          ]
-        });
+      if (!ownerDoc && branch.ownerEmail) {
+        ownerDoc = await GymOwner.findOne({ email: String(branch.ownerEmail).trim().toLowerCase() });
+      }
+      if (!ownerDoc && branch.ownerName) {
+        ownerDoc = await findAccountByName(branch.ownerName, { includeAdmin: false, lean: false });
       }
 
       const branchDisplayName = branch.branchName || branch.name || 'Branch Facility';

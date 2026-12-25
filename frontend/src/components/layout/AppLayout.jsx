@@ -1,12 +1,10 @@
 import React from 'react';
 import { useLocation, Link } from 'react-router-dom';
-import { Activity, Sun, Moon, Bell, MessageSquare } from 'lucide-react';
-import { useTheme } from '../../context/ThemeContext';
-import { useAuth } from '../../context/AuthContext';
+import { Activity, Bell } from 'lucide-react';
 import AppSidebar from './AppSidebar';
 import RightSuggestions from './RightSuggestions';
 import GuestBanner from '../common/GuestBanner';
-import './AppLayout.css';
+import GlobalChat from '../chat/GlobalChat';
 
 const AppLayout = ({ children }) => {
   const location = useLocation();
@@ -61,7 +59,7 @@ const AppLayout = ({ children }) => {
       </div>
 
       {/* Middle Content Column */}
-      <main className={`app-middle-column ${isReelsPage ? 'reels-mode' : isMessagesPage ? 'messages-mode' : isProfilePage ? 'profile-mode' : isDashboardPortal ? 'dashboard-mode' : (!hasRightSidebar ? 'full-width' : '')}`}>
+      <main className={`app-middle-column ${isReelsPage ? 'reels-mode' : isMessagesPage ? 'messages-mode' : isProfilePage ? 'profile-mode' : (!hasRightSidebar ? 'full-width' : '')}`}>
         <GuestBanner />
         {children}
       </main>
@@ -74,6 +72,8 @@ const AppLayout = ({ children }) => {
       ) : isReelsPage ? (
         <div className="app-right-column reels-right-empty" aria-hidden="true" />
       ) : null}
+
+      <GlobalChat />
     </div>
   );
 };

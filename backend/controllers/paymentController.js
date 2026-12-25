@@ -1,5 +1,6 @@
 import Payment from '../models/Payment.js';
 import User from '../models/User.js';
+import { findAccountById } from '../utils/accountResolver.js';
 import PaymentConfig from '../models/PaymentConfig.js';
 import Gym from '../models/Gym.js';
 import Order from '../models/Order.js';
@@ -359,7 +360,10 @@ export const updatePaymentConfig = async (req, res) => {
       return res.status(401).json({ message: 'Admin password verification is required to update payment accounts' });
     }
 
-    const adminUser = await User.findById(req.user._id);
+    const adminUser = await findAccountById(req.user._id, {
+      includeAdmin: true,
+      roleHint: req.user.role,
+    });
     if (!adminUser) {
       return res.status(401).json({ message: 'Administrative user session invalid' });
     }

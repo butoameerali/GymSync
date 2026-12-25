@@ -18,6 +18,8 @@ import ExerciseLibraryPage from './pages/ExerciseLibrary/ExerciseLibraryPage';
 import DietLibraryPage from './pages/DietLibrary/DietLibraryPage';
 import SecurityPage from './pages/Security/SecurityPage';
 import AppConfigPage from './pages/AppConfig/AppConfigPage';
+import TrainerChatPage from './pages/Chat/TrainerChatPage';
+import StoreManagerPage from './pages/StoreManager/StoreManagerPage';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import './styles/admin.css';
@@ -90,6 +92,26 @@ const AdminApp = () => {
           }
         />
         <Route
+          path="/store-inventory"
+          element={
+            <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin', 'StoreManager']}>
+              <AdminLayout>
+                <StoreManagerPage view="inventory" />
+              </AdminLayout>
+            </ProtectedAdminRoute>
+          }
+        />
+        <Route
+          path="/store-orders"
+          element={
+            <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin', 'StoreManager']}>
+              <AdminLayout>
+                <StoreManagerPage view="orders" />
+              </AdminLayout>
+            </ProtectedAdminRoute>
+          }
+        />
+        <Route
           path="/store-oversight"
           element={
             <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin']}>
@@ -132,9 +154,19 @@ const AdminApp = () => {
         <Route
           path="/broadcast"
           element={
-            <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin']}>
+            <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin', 'FitnessInstructor']}>
               <AdminLayout>
                 <BroadcastPage />
+              </AdminLayout>
+            </ProtectedAdminRoute>
+          }
+        />
+        <Route
+          path="/trainer-chat"
+          element={
+            <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin', 'FitnessInstructor']}>
+              <AdminLayout>
+                <TrainerChatPage />
               </AdminLayout>
             </ProtectedAdminRoute>
           }
@@ -161,6 +193,16 @@ const AdminApp = () => {
         />
         <Route
           path="/diet-library"
+          element={
+            <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin', 'FitnessInstructor']}>
+              <AdminLayout>
+                <DietLibraryPage />
+              </AdminLayout>
+            </ProtectedAdminRoute>
+          }
+        />
+        <Route
+          path="/food-library"
           element={
             <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin', 'FitnessInstructor']}>
               <AdminLayout>

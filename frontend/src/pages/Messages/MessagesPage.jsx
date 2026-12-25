@@ -6,7 +6,6 @@ import { useAuth } from '../../context/AuthContext';
 import { messageService } from '../../features/messages/services/messageService';
 import { isStaffRole, getAuthHeaders } from '../../utils/roleUtils';
 import ProgramDiscoveryCards from '../../components/chat/ProgramDiscoveryCards';
-import './MessagesPage.css';
 
 const formatTime = (dateString) => {
   if (!dateString) return '';
@@ -96,6 +95,8 @@ const MessagesPage = () => {
 
   const messagesEndRef = useRef(null);
   const chatMessagesContainerRef = useRef(null);
+  const messagesCacheRef = useRef(new Map());
+  const activeContactRef = useRef('');
   const currentUserName = user?.name || localStorage.getItem('gymsync_user_name') || 'User';
 
   const userRole = user?.role || localStorage.getItem('gymsync_role') || '';
@@ -125,13 +126,24 @@ const MessagesPage = () => {
 
   const scrollToBottom = (behavior = 'smooth') => {
     if (chatMessagesContainerRef.current) {
-      chatMessagesContainerRef.current.scrollTo({
-        top: chatMessagesContainerRef.current.scrollHeight,
-        behavior
-      });
+      if (behavior === 'auto' || behavior === 'instant') {
+        chatMessagesContainerRef.current.scrollTop = chatMessagesContainerRef.current.scrollHeight;
+      } else {
+        chatMessagesContainerRef.current.scrollTo({
+          top: chatMessagesContainerRef.current.scrollHeight,
+          behavior
+        });
+      }
     } else {
-      messagesEndRef.current?.scrollIntoView({ behavior });
+      messagesEndRef.current?.scrollIntoView({ behavior: behavior === 'instant' ? 'auto' : behavior });
     }
+  };
+
+  const snapToBottom = () => {
+    requestAnimationFrame(() => {
+      scrollToBottom('instant');
+      requestAnimationFrame(() => scrollToBottom('instant'));
+    });
   };
 
   // 1. Fetch conversation list
@@ -172,16 +184,29 @@ const MessagesPage = () => {
     }
   };
 
-  // 2. Fetch messages for active conversation
+  // 2. Fetch messages for active conversation (instant cache + instant bottom snap)
   const loadMessages = async (contact) => {
     if (!contact) return;
-    setLoadingMsgs(true);
+    activeContactRef.current = contact;
+
+    const cached = messagesCacheRef.current.get(contact);
+    if (cached) {
+      setMessages(cached);
+      setLoadingMsgs(false);
+      snapToBottom();
+    } else {
+      setLoadingMsgs(true);
+    }
+
     try {
       const resData = await messageService.getConversationMessages(currentUserName, contact);
       const data = Array.isArray(resData) ? resData : (resData?.messages || []);
+      messagesCacheRef.current.set(contact, data);
+
+      if (activeContactRef.current !== contact) return;
       setMessages(data);
       setLoadingMsgs(false);
-      setTimeout(scrollToBottom, 100);
+      snapToBottom();
 
       // Mark conversation as read
       await messageService.markConversationAsRead(contact);
@@ -191,7 +216,9 @@ const MessagesPage = () => {
       }));
     } catch (err) {
       console.error('Error loading messages for contact:', err);
-      setLoadingMsgs(false);
+      if (activeContactRef.current === contact) {
+        setLoadingMsgs(false);
+      }
     }
   };
 
@@ -325,7 +352,11 @@ const MessagesPage = () => {
         const withoutOptimistic = prev.filter(m => m._id !== optimisticId);
         const existingIds = new Set(withoutOptimistic.map(m => String(m._id)));
         const toAdd = incoming.filter(m => !existingIds.has(String(m._id)));
-        return [...withoutOptimistic, ...toAdd];
+        const next = [...withoutOptimistic, ...toAdd];
+        if (activeContact) {
+          messagesCacheRef.current.set(activeContact, next);
+        }
+        return next;
       });
 
       setTimeout(scrollToBottom, 50);

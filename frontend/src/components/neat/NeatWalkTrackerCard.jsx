@@ -92,6 +92,7 @@ const NeatWalkTrackerCard = () => {
   const lastCheckpointDistRef = useRef(0);
   const lastCheckpointTimeRef = useRef(0);
   const cpConfigRef = useRef(getNeatCheckpointConfig());
+  const speedEmaRef = useRef(null);
 
   useEffect(() => {
     const syncState = () => {
@@ -107,6 +108,7 @@ const NeatWalkTrackerCard = () => {
 
   const recordCheckpointIfDue = useCallback((forceMode = null) => {
     const cfg = cpConfigRef.current || getNeatCheckpointConfig();
+    if (!cfg.enabled) return;
     const threshold = getCheckpointThreshold(cfg);
     if (!threshold || threshold <= 0) return;
 
@@ -244,8 +246,8 @@ const NeatWalkTrackerCard = () => {
       setGpsAccuracy(accuracy);
       setGpsError(null);
 
-      // Reject coarse cell-tower/Wi-Fi fixes (>35m) so initial or noisy fixes never cause 300m jumps
-      if (accuracy > 35) {
+      // Reject coarse cell-tower/Wi-Fi fixes (>30m) so initial or noisy fixes never cause jumps
+      if (accuracy > 30) {
         updateGpsStatus(`Waiting for accurate GPS (±${Math.round(accuracy)}m)...`);
         return;
       }
@@ -259,24 +261,38 @@ const NeatWalkTrackerCard = () => {
       updateGpsStatus('Live GPS Connected');
 
       if (lastPosRef.current) {
+        const dtSeconds = (point.ts - lastPosRef.current.ts) / 1000;
+        if (dtSeconds < 0.8) {
+          return;
+        }
+
+        // If GPS hardware reports stationary speed (< 0.35 m/s ≈ 1.26 km/h), ignore coordinate drift
+        if (typeof rawSpeed === 'number' && rawSpeed >= 0 && rawSpeed < 0.35) {
+          return;
+        }
+
         const delta = calculateDistanceMeters(
           lastPosRef.current.lat,
           lastPosRef.current.lon,
           point.lat,
           point.lon
         );
-        const dtSeconds = Math.max(1, (point.ts - lastPosRef.current.ts) / 1000);
         const impliedSpeedMs = delta / dtSeconds;
 
         // Ignore GPS drift smaller than accuracy noise floor, and reject impossible teleport jumps (>6.5 m/s or >45m)
-        const minMoveMeters = Math.max(5, Math.min((accuracy || 10) * 0.65, 15));
+        const minMoveMeters = Math.max(6, Math.min((accuracy || 10) * 0.85, 22));
         if (delta < minMoveMeters || delta > 45 || impliedSpeedMs > 6.5) {
           return;
         }
 
-        // If device has a working motion sensor and user hasn't stepped recently, ignore small GPS drift (<12m)
-        const recentlyStepped = Date.now() - lastStepAtRef.current <= 8000;
-        if (hasMotionSensorRef.current && !recentlyStepped && delta < 12) {
+        // If device has a working motion sensor and user hasn't stepped recently, reject GPS drift (<25m)
+        const recentlyStepped = Date.now() - lastStepAtRef.current <= 6000;
+        if (hasMotionSensorRef.current && !recentlyStepped && delta < 25) {
+          return;
+        }
+
+        // Without motion sensor, require slightly stronger movement signal to avoid stationary GPS drift
+        if (!hasMotionSensorRef.current && impliedSpeedMs < 0.4) {
           return;
         }
 
@@ -284,11 +300,17 @@ const NeatWalkTrackerCard = () => {
           typeof rawSpeed === 'number' && rawSpeed >= 0 && rawSpeed <= 7
             ? rawSpeed
             : impliedSpeedMs;
-        const currentKmh = Number((speedMs * 3.6).toFixed(1));
+        const smoothedSpeedMs =
+          speedEmaRef.current === null
+            ? speedMs
+            : speedEmaRef.current * 0.6 + speedMs * 0.4;
+        speedEmaRef.current = smoothedSpeedMs;
+
+        const currentKmh = Number((smoothedSpeedMs * 3.6).toFixed(1));
         setSpeedKmh(currentKmh);
 
-        // Auto-detect Walk vs Run from real speed
-        const isRun = speedMs >= 2.1; // >= 7.5 km/h
+        // Auto-detect Walk vs Run from smoothed speed (~7.9 km/h threshold)
+        const isRun = smoothedSpeedMs >= 2.2;
         const autoType = isRun ? 'Running' : 'Walking';
         activityRef.current = autoType;
         setDetectedActivity(autoType);
@@ -308,8 +330,9 @@ const NeatWalkTrackerCard = () => {
           setSteps(stepsRef.current);
         }
 
-        const met = isRun ? 8.8 : speedMs >= 1.4 ? 4.3 : 3.5;
-        const addedCalories = met * weightKg * (dtSeconds / 3600);
+        const met = isRun ? 8.8 : smoothedSpeedMs >= 1.4 ? 4.3 : 3.5;
+        const cappedDt = Math.min(dtSeconds, 10);
+        const addedCalories = met * weightKg * (cappedDt / 3600);
         caloriesRef.current += addedCalories;
         setCalories(caloriesRef.current);
 
@@ -404,6 +427,7 @@ const NeatWalkTrackerCard = () => {
     checkpointsRef.current = [];
     lastCheckpointDistRef.current = 0;
     lastCheckpointTimeRef.current = 0;
+    speedEmaRef.current = null;
     cpConfigRef.current = getNeatCheckpointConfig();
     setCpConfig(cpConfigRef.current);
     setCheckpoints([]);
@@ -447,6 +471,17 @@ const NeatWalkTrackerCard = () => {
     setGpsError(null);
 
     const finalSteps = Math.round(stepsRef.current);
+    // If user took a few steps with GPS ON but moved less than the GPS noise floor, estimate distance from stride
+    if (finalSteps > 0 && distanceRef.current < 1) {
+      const { weightKg, heightCm } = getUserBiometrics();
+      const isRun = activityRef.current === 'Running';
+      const strideMeters = (heightCm / 100) * (isRun ? 0.62 : 0.415);
+      distanceRef.current = finalSteps * strideMeters;
+      if (caloriesRef.current < 1) {
+        const met = isRun ? 8.5 : 3.5;
+        caloriesRef.current = met * weightKg * (Math.max(1, elapsedRef.current) / 3600);
+      }
+    }
     const finalDistance = Math.round(distanceRef.current);
     const finalCalories = Math.round(caloriesRef.current);
     const finalDuration = elapsedRef.current;

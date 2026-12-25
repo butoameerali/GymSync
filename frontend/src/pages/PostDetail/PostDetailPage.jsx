@@ -18,7 +18,6 @@ import { postService } from '../../services/postService';
 import UserAvatar from '../../components/common/UserAvatar';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { toast } from 'react-toastify';
-import './PostDetailPage.css';
 
 const PostDetailPage = () => {
   const { id } = useParams();
@@ -89,6 +88,7 @@ const PostDetailPage = () => {
       promptLogin('like this post');
       return;
     }
+    const previousLikes = likes;
     const updatedLikes = isLikedByMe
       ? likes.filter(u => u !== currentUserName)
       : [...likes, currentUserName];
@@ -96,8 +96,12 @@ const PostDetailPage = () => {
     setPost(prev => ({ ...prev, likes: updatedLikes }));
 
     try {
-      await postService.likePost(post._id);
+      const res = await postService.likePost(post._id);
+      if (res && Array.isArray(res.likes)) {
+        setPost(prev => ({ ...prev, likes: res.likes }));
+      }
     } catch (err) {
+      setPost(prev => ({ ...prev, likes: previousLikes }));
       console.error('Like failed:', err);
     }
   };
@@ -110,6 +114,7 @@ const PostDetailPage = () => {
       return;
     }
 
+    const previousComments = post.comments || [];
     const newComment = {
       _id: `temp-${Date.now()}`,
       author: currentUserName,
@@ -122,8 +127,13 @@ const PostDetailPage = () => {
     setCommentInput('');
 
     try {
-      await postService.addComment(post._id, commentToSend);
+      const res = await postService.addComment(post._id, commentToSend);
+      const serverComments = Array.isArray(res) ? res : res?.comments;
+      if (Array.isArray(serverComments)) {
+        setPost(prev => ({ ...prev, comments: serverComments }));
+      }
     } catch (err) {
+      setPost(prev => ({ ...prev, comments: previousComments }));
       toast.error('Failed to post comment');
     }
   };

@@ -191,26 +191,6 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
             Complete 1,360+ Exercise Guide • Calisthenics, Gym, Cardio &amp; School PT
           </span>
         </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-          <a
-            href="/api/exercises/export?format=csv"
-            download="gymsync_exercises_library.csv"
-            className="btn btn-outline btn-sm"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', textDecoration: 'none' }}
-            title="Download full exercise library as CSV (Excel/Sheets)"
-          >
-            <FileSpreadsheet size={15} color="#10b981" /> Download CSV
-          </a>
-          <a
-            href="/api/exercises/export?format=json"
-            download="gymsync_exercises_library.json"
-            className="btn btn-outline btn-sm"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', textDecoration: 'none' }}
-            title="Download full exercise library as JSON"
-          >
-            <FileCode size={15} color="#60a5fa" /> Download JSON
-          </a>
-        </div>
       </div>
 
       <div className="filter-controls">

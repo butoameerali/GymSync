@@ -6,7 +6,8 @@ import {
   getMyGymData, 
   completeGymPlanDay,
   createTourRequest,
-  getUserTourRequests
+  getUserTourRequests,
+  addGymReview
 } from '../controllers/gymController.js';
 import { protect, optionalProtect } from '../middleware/authMiddleware.js';
 
@@ -17,6 +18,7 @@ router.route('/my-gym/:userId').get(protect, getMyGym);
 router.route('/my-gym-data/:userName').get(protect, getMyGymData);
 router.put('/plans/:planId/schedule/:scheduleId/complete', protect, completeGymPlanDay);
 router.route('/:id/tour-request').post(protect, createTourRequest);
+router.route('/:id/reviews').post(protect, addGymReview);
 router.route('/:id').get(optionalProtect, getGymById);
 router.route('/').get(getGymsList);
 

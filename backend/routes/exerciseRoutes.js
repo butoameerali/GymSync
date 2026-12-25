@@ -16,7 +16,7 @@ import { upload } from '../middleware/uploadMiddleware.js';
 const router = express.Router();
 
 router.get('/', getAllExercises);
-router.get('/export', exportExercises);
+router.get('/export', protect, authorizeRoles('Admin', 'SuperAdmin'), exportExercises);
 router.get('/:id', getExerciseById);
 
 // AI-Assisted Exercise Authoring Draft

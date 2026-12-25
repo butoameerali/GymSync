@@ -149,8 +149,167 @@ export const getFoodById = async (req, res) => {
     }
     return res.json({ success: true, food });
   } catch (error) {
-    console.error('Error fetching food item:', error);
+    console.error('Error fetching food by id:', error);
     return res.status(500).json({ error: 'Failed to fetch food item' });
+  }
+};
+
+/**
+ * Helper to extract optional numeric macro hints from dynamic customFields
+ */
+const extractMacroHints = (customFields = []) => {
+  const findNum = (keywords) => {
+    const match = customFields.find(f =>
+      keywords.some(k => String(f.label || '').toLowerCase().includes(k))
+    );
+    if (!match) return undefined;
+    const num = parseFloat(String(match.value || '').replace(/[^0-9.]/g, ''));
+    return Number.isFinite(num) ? num : undefined;
+  };
+  return {
+    calories: findNum(['calorie', 'kcal', 'energy']),
+    protein: findNum(['protein']),
+    carbs: findNum(['carb']),
+    fat: findNum(['fat'])
+  };
+};
+
+/**
+ * GET /api/foods/field-suggestions
+ * Returns all unique custom field labels previously used by trainers/instructors, sorted by frequency
+ */
+export const getFieldSuggestions = async (req, res) => {
+  try {
+    const foods = await PkFood.find({ 'customFields.0': { $exists: true } })
+      .select('customFields.label')
+      .lean();
+
+    const freqMap = new Map();
+    const displayMap = new Map();
+    foods.forEach(food => {
+      (food.customFields || []).forEach(field => {
+        const raw = String(field?.label || '').trim();
+        if (!raw) return;
+        const key = raw.toLowerCase();
+        freqMap.set(key, (freqMap.get(key) || 0) + 1);
+        if (!displayMap.has(key)) displayMap.set(key, raw);
+      });
+    });
+
+    const suggestions = Array.from(freqMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([key]) => displayMap.get(key));
+
+    return res.json({ success: true, suggestions });
+  } catch (error) {
+    console.error('Error fetching field suggestions:', error);
+    return res.status(500).json({ error: 'Failed to fetch field suggestions' });
+  }
+};
+
+/**
+ * POST /api/foods
+ * Create a new food item with dynamic trainer-defined customFields
+ */
+export const createFood = async (req, res) => {
+  try {
+    const { name, customFields } = req.body;
+    const trimmedName = String(name || '').trim();
+    if (!trimmedName) {
+      return res.status(400).json({ message: 'Food name is required' });
+    }
+
+    const cleanedFields = Array.isArray(customFields)
+      ? customFields
+          .map(f => ({
+            label: String(f?.label || '').trim(),
+            value: String(f?.value ?? '').trim()
+          }))
+          .filter(f => f.label.length > 0)
+      : [];
+
+    const hints = extractMacroHints(cleanedFields);
+    const foodId = `food_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+    const created = await PkFood.create({
+      foodId,
+      name: trimmedName,
+      simpleName: trimmedName,
+      category: 'General',
+      typicalServing: { unit: 'serving', grams: 100 },
+      calories: hints.calories ?? 0,
+      protein: hints.protein ?? 0,
+      carbs: hints.carbs ?? 0,
+      fat: hints.fat ?? 0,
+      customFields: cleanedFields,
+      createdBy: req.user?.name || 'Fitness Trainer',
+      createdByRole: req.user?.role || 'FitnessInstructor',
+      source: 'Trainer / Instructor Food Library'
+    });
+
+    return res.status(201).json({ success: true, food: created });
+  } catch (error) {
+    console.error('Error creating food item:', error);
+    return res.status(500).json({ message: 'Failed to create food item' });
+  }
+};
+
+/**
+ * PUT /api/foods/:id
+ * Update an existing food item and its dynamic customFields
+ */
+export const updateFood = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, customFields } = req.body;
+    const food = await PkFood.findOne({ $or: [{ foodId: id }, { _id: id }] });
+    if (!food) {
+      return res.status(404).json({ message: 'Food item not found' });
+    }
+
+    if (name !== undefined && String(name).trim()) {
+      food.name = String(name).trim();
+      food.simpleName = food.name;
+    }
+
+    if (Array.isArray(customFields)) {
+      const cleanedFields = customFields
+        .map(f => ({
+          label: String(f?.label || '').trim(),
+          value: String(f?.value ?? '').trim()
+        }))
+        .filter(f => f.label.length > 0);
+      food.customFields = cleanedFields;
+      const hints = extractMacroHints(cleanedFields);
+      if (hints.calories !== undefined) food.calories = hints.calories;
+      if (hints.protein !== undefined) food.protein = hints.protein;
+      if (hints.carbs !== undefined) food.carbs = hints.carbs;
+      if (hints.fat !== undefined) food.fat = hints.fat;
+    }
+
+    await food.save();
+    return res.json({ success: true, food });
+  } catch (error) {
+    console.error('Error updating food item:', error);
+    return res.status(500).json({ message: 'Failed to update food item' });
+  }
+};
+
+/**
+ * DELETE /api/foods/:id
+ * Delete a food item from the Food Library
+ */
+export const deleteFood = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const deleted = await PkFood.findOneAndDelete({ $or: [{ foodId: id }, { _id: id }] });
+    if (!deleted) {
+      return res.status(404).json({ message: 'Food item not found' });
+    }
+    return res.json({ success: true, message: 'Food item deleted' });
+  } catch (error) {
+    console.error('Error deleting food item:', error);
+    return res.status(500).json({ message: 'Failed to delete food item' });
   }
 };
 

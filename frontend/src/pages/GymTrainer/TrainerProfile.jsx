@@ -12,7 +12,6 @@ import PostList from '../../features/social/components/PostList';
 import ProfileVerifyEmailModal from '../Profile/ProfileVerifyEmailModal';
 import { getStoredToken } from '../../services/api';
 import useMasterOptions from '../../hooks/useMasterOptions';
-import './TrainerProfile.css';
 
 const DEFAULT_SPECIALTIES = [
   'Strength & Conditioning',
@@ -726,7 +725,7 @@ const TrainerProfile = () => {
             e.preventDefault();
             setIsSendingOtp(true);
             try {
-              const res = await fetch('/api/auth/send-verification-otp', {
+              const res = await fetch('/api/users/send-verification-otp', {
                 method: 'POST',
                 headers: getHeaders(),
                 body: JSON.stringify({ email: verifyEmailInput })
@@ -747,8 +746,8 @@ const TrainerProfile = () => {
             e.preventDefault();
             setIsVerifyingOtp(true);
             try {
-              const res = await fetch('/api/auth/verify-email-otp', {
-                method: 'POST',
+              const res = await fetch('/api/users/verify-email-otp', {
+                method: 'PUT',
                 headers: getHeaders(),
                 body: JSON.stringify({ email: verifyEmailInput, otp: otpInput })
               });

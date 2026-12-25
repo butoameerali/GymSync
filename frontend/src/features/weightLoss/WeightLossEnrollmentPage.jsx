@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import {
   TrendingDown,
   Calendar,
@@ -37,27 +38,25 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
   const [projectionsData, setProjectionsData] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Initial eligibility verification and programs fetch
-  useEffect(() => {
-    fetchEligibility();
-    fetchPlans();
-  }, []);
-
-  const fetchPlans = async () => {
+  const fetchPlans = useCallback(async () => {
     try {
       const res = await fetch('/api/plans/premade?goal=Weight Loss&limit=30');
       if (res.ok) {
         const data = await res.json();
         const items = data.items || (Array.isArray(data) ? data : []);
         setAvailablePlans(items);
-        if (items.length > 0 && !selectedProgramId) {
-          setSelectedProgramId(items[0]._id);
-        }
+        setSelectedProgramId(prev => prev || (items.length > 0 ? items[0]._id : ''));
       }
     } catch (e) {
       console.warn('Failed to fetch weight loss plans:', e);
     }
-  };
+  }, []);
+
+  // Initial eligibility verification and programs fetch
+  useEffect(() => {
+    fetchEligibility();
+    fetchPlans();
+  }, [fetchPlans]);
 
   const fetchEligibility = async () => {
     const token = localStorage.getItem('gymsync_token');
@@ -108,12 +107,12 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
   const handleEnroll = async (e) => {
     e.preventDefault();
     if (!medicalWarningAcknowledged) {
-      alert('You must review and acknowledge the medical safety advisory before enrolling.');
+      toast.warn('Please review and acknowledge the medical safety advisory before enrolling.');
       return;
     }
 
     if (eligibility?.isSenior && !seniorAcknowledged) {
-      alert('Physician clearance acknowledgment is required for participants aged 65 and older.');
+      toast.warn('Physician clearance acknowledgment is required for participants aged 65 and older.');
       return;
     }
 
@@ -135,7 +134,7 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
       }
     } catch (err) {
       const msg = err?.data?.error || err?.message || 'Enrollment failed. Please verify your entries.';
-      alert(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -146,6 +145,37 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
         <div className="spinner" style={{ margin: '0 auto 16px' }} />
         <p style={{ color: '#6b7280' }}>Verifying baseline eligibility and safety parameters...</p>
+      </div>
+    );
+  }
+
+  if (errorMsg) {
+    return (
+      <div style={{ maxWidth: '560px', margin: '40px auto', padding: '28px', backgroundColor: '#fff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
+        <div style={{ width: '56px', height: '56px', borderRadius: '50%', backgroundColor: '#fee2e2', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+          <AlertCircle size={28} />
+        </div>
+        <h2 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: '8px', color: '#111827' }}>
+          Unable to Verify Eligibility
+        </h2>
+        <p style={{ color: '#4b5563', lineHeight: '1.5', marginBottom: '20px' }}>
+          {errorMsg}
+        </p>
+        <button
+          type="button"
+          onClick={fetchEligibility}
+          style={{
+            backgroundColor: '#059669',
+            color: '#fff',
+            border: 'none',
+            padding: '10px 24px',
+            borderRadius: '8px',
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+        >
+          Retry Verification
+        </button>
       </div>
     );
   }
@@ -574,7 +604,7 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
         </div>
 
         {/* Expected Projection Ranges Card */}
-        {projRanges && (
+        {(calculating || projRanges) && (
           <div
             style={{
               backgroundColor: '#fff',
@@ -584,26 +614,41 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
               marginBottom: '24px'
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
               <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#111827', margin: 0 }}>
                 Metabolic Expected Ranges
               </h2>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  padding: '4px 10px',
-                  borderRadius: '12px',
-                  backgroundColor: confidence === 'High' ? '#ecfdf5' : confidence === 'Medium' ? '#fef3c7' : '#f3f4f6',
-                  color: confidence === 'High' ? '#065f46' : confidence === 'Medium' ? '#92400e' : '#4b5563',
-                  fontSize: '0.85rem',
-                  fontWeight: 600
-                }}
-              >
-                Data Confidence: {confidence}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {calculating && (
+                  <span style={{ fontSize: '0.82rem', color: '#059669', fontWeight: 600 }}>
+                    Recalculating...
+                  </span>
+                )}
+                {projRanges && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '4px 10px',
+                      borderRadius: '12px',
+                      backgroundColor: confidence === 'High' ? '#ecfdf5' : confidence === 'Medium' ? '#fef3c7' : '#f3f4f6',
+                      color: confidence === 'High' ? '#065f46' : confidence === 'Medium' ? '#92400e' : '#4b5563',
+                      fontSize: '0.85rem',
+                      fontWeight: 600
+                    }}
+                  >
+                    Data Confidence: {confidence}
+                  </div>
+                )}
               </div>
             </div>
+            {!projRanges && calculating ? (
+              <p style={{ color: '#6b7280', margin: 0, fontSize: '0.92rem' }}>
+                Calculating personalized metabolic projections...
+              </p>
+            ) : (
+              <>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '16px' }}>
               <div style={{ backgroundColor: '#f9fafb', padding: '16px', borderRadius: '10px', textAlign: 'center' }}>
@@ -641,6 +686,8 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
               <Info size={16} />
               <span>Estimates only, not guarantees. Results depend on consistency, sleep, nutrition and health.</span>
             </div>
+              </>
+            )}
           </div>
         )}
 

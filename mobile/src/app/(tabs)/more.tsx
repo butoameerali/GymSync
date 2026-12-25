@@ -98,7 +98,7 @@ export default function MoreTabScreen() {
         {
           title: 'Global Search',
           sub: 'Find users, gyms, posts & programs',
-          href: '/(tabs)',
+          href: '/(tabs)/search',
           color: '#06b6d4',
           icon: Search,
         },

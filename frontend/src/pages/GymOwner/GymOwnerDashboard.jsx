@@ -14,7 +14,6 @@ import AnnualFeeModal from './AnnualFeeModal';
 import GymProgramLibraryPanel from '../../components/gym/GymProgramLibraryPanel';
 import GymAttendancePanel from '../../components/gym/GymAttendancePanel';
 import { getSafeImageUrl } from '../../utils/imageUtils';
-import './GymOwnerDashboard.css';
 
 const GymOwnerDashboard = () => {
   const [activeTab, setActiveTab] = useState(() => {
@@ -420,6 +419,7 @@ const GymOwnerDashboard = () => {
         setDashboardData(prev => ({
           ...prev,
           todayAttendanceCount: (prev?.todayAttendanceCount || 0) + 1,
+          stats: prev?.stats ? { ...prev.stats, todayCheckIns: (prev.stats.todayCheckIns || 0) + 1 } : prev?.stats,
           todayAttendance: [newLog, ...(prev?.todayAttendance || [])]
         }));
       } else {
@@ -502,7 +502,7 @@ const GymOwnerDashboard = () => {
           toast.success('Gym information updated successfully');
         }
         setIsEditingGym(false);
-        fetchDashboardData();
+        fetchDashboardData(dashboardData?.gym?._id);
       } else {
         const err = await res.json().catch(() => ({}));
         toast.error(err.message || 'Failed to update gym profile');
@@ -536,8 +536,20 @@ const GymOwnerDashboard = () => {
           location: '',
           monthlyFee: 50,
           admissionFee: 0,
+          securityDeposit: 0,
+          yearlyPlanPrice: '',
+          yearlyDiscountPercent: 10,
+          trainerPolicy: 'Optional Extra Fee',
           bankDetails: '',
-          description: ''
+          description: '',
+          equipmentListStr: '',
+          weekdayTimings: '06:00 AM - 11:00 PM',
+          weekendTimings: '08:00 AM - 08:00 PM',
+          latitude: '',
+          longitude: '',
+          femaleFriendly: false,
+          hasFemaleTrainer: false,
+          ladiesOnlyHours: ''
         });
         setShowDeleteGymModal(false);
       } else {
@@ -588,6 +600,9 @@ const GymOwnerDashboard = () => {
           calories: 2200,
           protein: 150
         });
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.message || 'Failed to assign plan');
       }
     } catch {
       toast.error('Failed to create plan');
@@ -758,7 +773,7 @@ const GymOwnerDashboard = () => {
                   <div>
                     <h3 style={{ margin: 0, fontSize: '1.35rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <Building size={24} color="#3b82f6" />
-                      {organization?.name ? `${organization.name} Organization` : 'My Multi-Branch Fitness Network'}
+                      {organization?.name ? (/organization$/i.test(organization.name.trim()) ? organization.name : `${organization.name} Organization`) : 'My Multi-Branch Fitness Network'}
                     </h3>
                     <p style={{ margin: '4px 0 0 0', color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
                       Manage multiple facility locations, monitor branch verification stages, and submit compliance evidence.
@@ -1504,6 +1519,29 @@ const GymOwnerDashboard = () => {
                       onChange={e => setPlanForm({ ...planForm, title: e.target.value })}
                     />
                   </div>
+
+                  {planForm.planType === 'Diet' && (
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '6px' }}>Daily Calories (kcal)</label>
+                        <input
+                          type="number"
+                          className="search-input"
+                          value={planForm.calories}
+                          onChange={e => setPlanForm({ ...planForm, calories: Number(e.target.value) })}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '6px' }}>Protein Target (g)</label>
+                        <input
+                          type="number"
+                          className="search-input"
+                          value={planForm.protein}
+                          onChange={e => setPlanForm({ ...planForm, protein: Number(e.target.value) })}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   <div>
                     <label style={{ display: 'block', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '6px' }}>Plan Details & Instructions</label>

@@ -10,9 +10,9 @@ import Modal from '../../components/common/Modal';
 import GymProgramLibraryPanel from '../../components/gym/GymProgramLibraryPanel';
 import GymAttendancePanel from '../../components/gym/GymAttendancePanel';
 import GymExerciseManagerPanel from '../../components/gym/GymExerciseManagerPanel';
+import FoodLibraryManagerPanel from '../../components/instructor/FoodLibraryManagerPanel';
 import { messageService } from '../../features/messages/services/messageService';
 import { getAuthHeaders } from '../../utils/roleUtils';
-import './GymTrainerDashboard.css';
 
 const GymTrainerDashboard = () => {
   const trainerName = localStorage.getItem('gymsync_user_name') || 'Gym Trainer';
@@ -59,6 +59,7 @@ const GymTrainerDashboard = () => {
   const [loadingChat, setLoadingChat] = useState(false);
   const [sendingChat, setSendingChat] = useState(false);
   const [messageInput, setMessageInput] = useState('');
+  const [activeChatsCount, setActiveChatsCount] = useState(0);
 
   const getHeaders = () => getAuthHeaders(true);
 
@@ -66,11 +67,17 @@ const GymTrainerDashboard = () => {
     setLoading(true);
     setError(null);
     try {
-      const [wsRes, exRes, plansRes] = await Promise.all([
+      const [wsRes, exRes, plansRes, convRes] = await Promise.all([
         fetch('/api/gym-owner/trainer-workspace', { headers: getAuthHeaders(false) }),
-        fetch('/api/exercises'),
-        fetch('/api/gym-owner/plans', { headers: getAuthHeaders(false) })
+        fetch('/api/exercises?limit=200'),
+        fetch('/api/gym-owner/plans', { headers: getAuthHeaders(false) }),
+        fetch(`/api/chat/conversations/${encodeURIComponent(trainerName)}`, { headers: getAuthHeaders(false) })
       ]);
+
+      if (convRes.ok) {
+        const convData = await convRes.json().catch(() => []);
+        setActiveChatsCount(Array.isArray(convData) ? convData.length : 0);
+      }
 
       if (wsRes.ok) {
         const ws = await wsRes.json();
@@ -304,7 +311,7 @@ const GymTrainerDashboard = () => {
                     <div className="stat-icon amber"><MessageSquare size={24} /></div>
                     <div>
                       <span className="stat-label">Active Chat Sessions</span>
-                      <h3 className="stat-value">{members.length > 0 ? members.length : 0}</h3>
+                      <h3 className="stat-value">{activeChatsCount}</h3>
                     </div>
                   </div>
                 </div>
@@ -701,12 +708,35 @@ const GymTrainerDashboard = () => {
               </div>
             )}
 
+            {/* TAB: FOOD LIBRARY */}
+            {activeTab === 'food_library' && (
+              <FoodLibraryManagerPanel />
+            )}
+
             {/* TAB 5: CHAT */}
             {activeTab === 'chat' && (
               <div className="glass-panel" style={{ padding: '25px', borderRadius: '20px' }}>
-                <h3 style={{ margin: '0 0 16px 0' }}>
-                  Direct Trainee Communication {selectedMember ? `— Chatting with ${selectedMember.name}` : ''}
-                </h3>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+                  <h3 style={{ margin: 0 }}>
+                    Direct Trainee Communication {selectedMember ? `— Chatting with ${selectedMember.name}` : ''}
+                  </h3>
+                  {members.length > 0 && (
+                    <select
+                      className="search-input"
+                      style={{ width: 'auto', minWidth: '220px' }}
+                      value={selectedMember?._id || selectedMember?.name || ''}
+                      onChange={(e) => {
+                        const found = members.find(m => (m._id || m.name) === e.target.value);
+                        if (found) handleOpenChat(found);
+                      }}
+                    >
+                      <option value="">Select a trainee to chat...</option>
+                      {members.map(m => (
+                        <option key={m._id || m.name} value={m._id || m.name}>{m.name}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
 
                 {!selectedMember ? (
                   <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>

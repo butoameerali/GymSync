@@ -11,8 +11,8 @@ import ImageCropper from '../../components/layout/ImageCropper';
 import PostList from '../../features/social/components/PostList';
 import ProfileVerifyEmailModal from './ProfileVerifyEmailModal';
 import { postService } from '../../services/postService';
+import { useOptimisticPostActions } from '../../features/social/hooks/useOptimisticPostActions';
 import { getStoredToken } from '../../services/api';
-import './FitnessInstructorProfile.css';
 
 const FitnessInstructorProfile = () => {
   const instructorName = localStorage.getItem('gymsync_user_name') || 'Fitness Instructor';
@@ -169,50 +169,16 @@ const FitnessInstructorProfile = () => {
     }
   };
 
-  const handleLikePost = async (postId) => {
-    try {
-      const updated = await postService.likePost(postId);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to like post');
-    }
-  };
-
-  const handleAddComment = async (postId, text) => {
-    try {
-      const updated = await postService.addComment(postId, text);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to add comment');
-    }
-  };
-
-  const handleDeleteComment = async (postId, commentId) => {
-    try {
-      const updated = await postService.deleteComment(postId, commentId);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete comment');
-    }
-  };
-
-  const handleAddReply = async (postId, commentId, text) => {
-    try {
-      const updated = await postService.addReply(postId, commentId, text);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to reply');
-    }
-  };
-
-  const handleDeleteReply = async (postId, commentId, replyId) => {
-    try {
-      const updated = await postService.deleteReply(postId, commentId, replyId);
-      setMyPosts(prev => prev.map(p => ((p._id === postId || p.id === postId) ? updated : p)));
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete reply');
-    }
-  };
+  const {
+    handleLikePost,
+    handleAddComment,
+    handleDeleteComment,
+    handleAddReply,
+    handleDeleteReply,
+  } = useOptimisticPostActions({
+    setPosts: setMyPosts,
+    userName: instructorName,
+  });
 
   const handleSaveBio = async (e) => {
     e.preventDefault();
@@ -381,7 +347,6 @@ const FitnessInstructorProfile = () => {
                   {userData?.email && (
                     <span className="contact-chip">
                       {userData.email}
-                      {userData.isEmailVerified && <CheckCircle2 size={12} color="#10b981" title="Verified" />}
                     </span>
                   )}
                 </div>

@@ -9,7 +9,6 @@ import SkeletonLoader from '../../components/common/SkeletonLoader';
 import TrackingModal from '../../components/common/TrackingModal';
 import useMasterOptions from '../../hooks/useMasterOptions';
 import { can } from '../../config/permissions';
-import './Store.css';
 
 const Store = () => {
   const configuredCategories = useMasterOptions('storeCategories', ['Proteins', 'Supplements', 'Gym Wear', 'Accessories', 'Equipment']);
@@ -18,6 +17,23 @@ const Store = () => {
   const [activeCategory, setActiveCategory] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
   const [cart, setCart] = useState([]);
+  const [wishlistIds, setWishlistIds] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('gymsync_store_wishlist') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const toggleWishlist = (productId, productName) => {
+    setWishlistIds(prev => {
+      const exists = prev.includes(productId);
+      const next = exists ? prev.filter(id => id !== productId) : [...prev, productId];
+      localStorage.setItem('gymsync_store_wishlist', JSON.stringify(next));
+      toast.info(exists ? `Removed ${productName} from wishlist` : `Saved ${productName} to wishlist`);
+      return next;
+    });
+  };
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isCheckoutFormOpen, setIsCheckoutFormOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
@@ -68,7 +84,7 @@ const Store = () => {
 
   useEffect(() => {
     fetchProducts();
-    if (authToken) fetchMyOrders();
+    if (authToken && can(userRole, 'store', 'purchase')) fetchMyOrders();
     if (isAdmin && authToken) fetchAdminOrders();
   }, []);
 
@@ -368,13 +384,15 @@ const Store = () => {
 
             {can(userRole, 'store', 'purchase') && authToken && <button className="btn btn-outline" onClick={() => { fetchMyOrders(); setIsOrdersOpen(true); }}>My Orders</button>}
             
-            <button 
-              className="btn btn-outline" 
-              onClick={() => { setTrackingInitialCode(''); setIsTrackingModalOpen(true); }}
-              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-            >
-              <Truck size={16} /> Track Order
-            </button>
+            {can(userRole, 'store', 'purchase') && (
+              <button 
+                className="btn btn-outline" 
+                onClick={() => { setTrackingInitialCode(''); setIsTrackingModalOpen(true); }}
+                style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+              >
+                <Truck size={16} /> Track Order
+              </button>
+            )}
             
             {can(userRole, 'store', 'purchase') && (
               <button className="cart-toggle-btn" onClick={() => setIsCartOpen(true)}>
@@ -425,7 +443,16 @@ const Store = () => {
                     <div className="product-image-container">
                       <img src={product.image} alt={product.name} className="product-image" />
                       {product.badge && <span className="product-badge">{product.badge}</span>}
-                      <button className="wishlist-btn"><Heart size={18} /></button>
+                      {can(userRole, 'store', 'purchase') && (
+                        <button
+                          type="button"
+                          className="wishlist-btn"
+                          onClick={() => toggleWishlist(productId, product.name)}
+                          title={wishlistIds.includes(productId) ? 'Remove from wishlist' : 'Save to wishlist'}
+                        >
+                          <Heart size={18} fill={wishlistIds.includes(productId) ? '#ef4444' : 'none'} color={wishlistIds.includes(productId) ? '#ef4444' : 'currentColor'} />
+                        </button>
+                      )}
                     </div>
                     
                     <div className="product-info">
