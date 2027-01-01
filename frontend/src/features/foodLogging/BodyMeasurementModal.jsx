@@ -112,8 +112,8 @@ export const BodyMeasurementModal = ({
       padding: '16px'
     }}>
       <div style={{
-        background: '#0f172a',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
+        background: 'var(--card-bg)',
+        border: '1px solid var(--card-border)',
         borderRadius: '20px',
         width: '100%',
         maxWidth: '560px',
@@ -135,7 +135,7 @@ export const BodyMeasurementModal = ({
                 {isProgramReview ? 'Program Completion & Body Review' : 'Body Measurements & Weight Update'}
               </span>
             </div>
-            <h3 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: '#fff' }}>
+            <h3 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-primary)' }}>
               {isProgramReview ? 'Program Outcome & Body Composition Review' : 'Update Weight & Body Measurements'}
             </h3>
             <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: '#94a3b8' }}>
@@ -146,7 +146,7 @@ export const BodyMeasurementModal = ({
             type="button"
             onClick={onClose}
             style={{
-              background: 'rgba(255,255,255,0.06)',
+              background: 'var(--card-bg-light)',
               border: 'none',
               borderRadius: '8px',
               padding: '6px',
@@ -243,8 +243,8 @@ export const BodyMeasurementModal = ({
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '10px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  background: 'var(--card-bg-light)',
+                  border: '1px solid var(--card-border)',
                   color: '#fff',
                   fontSize: '0.92rem',
                   outline: 'none'
@@ -266,8 +266,8 @@ export const BodyMeasurementModal = ({
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '10px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  background: 'var(--card-bg-light)',
+                  border: '1px solid var(--card-border)',
                   color: '#fff',
                   fontSize: '0.92rem',
                   outline: 'none'
@@ -292,8 +292,8 @@ export const BodyMeasurementModal = ({
                   width: '100%',
                   padding: '8px 12px',
                   borderRadius: '8px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  background: 'var(--card-bg-light)',
+                  border: '1px solid var(--card-border)',
                   color: '#fff',
                   fontSize: '0.85rem'
                 }}
@@ -313,8 +313,8 @@ export const BodyMeasurementModal = ({
                   width: '100%',
                   padding: '8px 12px',
                   borderRadius: '8px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  background: 'var(--card-bg-light)',
+                  border: '1px solid var(--card-border)',
                   color: '#fff',
                   fontSize: '0.85rem'
                 }}
@@ -334,8 +334,8 @@ export const BodyMeasurementModal = ({
                   width: '100%',
                   padding: '8px 12px',
                   borderRadius: '8px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  background: 'var(--card-bg-light)',
+                  border: '1px solid var(--card-border)',
                   color: '#fff',
                   fontSize: '0.85rem'
                 }}
@@ -369,8 +369,8 @@ export const BodyMeasurementModal = ({
                     width: '100%',
                     padding: '8px 12px',
                     borderRadius: '8px',
-                    background: '#1e293b',
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    background: 'var(--card-bg-light)',
+                    border: '1px solid var(--card-border)',
                     color: '#fff',
                     fontSize: '0.85rem'
                   }}
@@ -424,8 +424,8 @@ export const BodyMeasurementModal = ({
                 width: '100%',
                 padding: '10px 14px',
                 borderRadius: '10px',
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
+                background: 'var(--card-bg-light)',
+                border: '1px solid var(--card-border)',
                 color: '#fff',
                 fontSize: '0.88rem',
                 outline: 'none',
@@ -442,8 +442,8 @@ export const BodyMeasurementModal = ({
               style={{
                 padding: '10px 18px',
                 borderRadius: '10px',
-                background: 'rgba(255, 255, 255, 0.06)',
-                border: '1px solid rgba(255, 255, 255, 0.15)',
+                background: 'var(--card-bg-light)',
+                border: '1px solid var(--card-border)',
                 color: '#e2e8f0',
                 fontWeight: 600,
                 fontSize: '0.88rem',

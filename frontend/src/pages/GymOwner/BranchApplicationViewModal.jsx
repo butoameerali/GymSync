@@ -33,7 +33,8 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
       if (!res.ok) throw new Error('Failed to retrieve encrypted document');
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => window.URL.revokeObjectURL(url), 60000);
     } catch (err) {
       toast.error(err.message || 'Error opening document preview');
     }
@@ -164,14 +165,14 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
               <ShieldCheck size={22} color="#10b981" />
-              <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary, #fff)', fontWeight: 700 }}>
+              <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)', fontWeight: 700 }}>
                 Verification Application Record
               </h3>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.82rem', color: 'var(--text-secondary, #94a3b8)' }}>
-              <span>Reference: <strong style={{ color: 'var(--text-primary, #fff)' }}>{va.referenceId || `GS-APP-${branch?._id?.slice(-8).toUpperCase()}`}</strong></span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+              <span>Reference: <strong style={{ color: 'var(--text-primary)' }}>{va.referenceId || `GS-APP-${branch?._id?.slice(-8).toUpperCase()}`}</strong></span>
               <span>•</span>
-              <span>Branch: <strong style={{ color: 'var(--text-primary, #fff)' }}>{branch?.branchName || branch?.name}</strong></span>
+              <span>Branch: <strong style={{ color: 'var(--text-primary)' }}>{branch?.branchName || branch?.name}</strong></span>
             </div>
           </div>
 
@@ -180,10 +181,10 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
             <button
               onClick={onClose}
               style={{
-                background: 'rgba(255, 255, 255, 0.06)',
+                background: 'var(--card-bg-light)',
                 border: 'none',
                 borderRadius: '8px',
-                color: 'var(--text-secondary, #94a3b8)',
+                color: 'var(--text-secondary)',
                 cursor: 'pointer',
                 padding: '6px',
                 display: 'flex',
@@ -221,7 +222,7 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
                 <h4 style={{ margin: '0 0 2px 0', fontSize: '0.95rem', color: '#10b981', fontWeight: 600 }}>
                   Facility Officially Verified &amp; Authorized
                 </h4>
-                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary, #94a3b8)' }}>
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
                   This gym facility and its ownership records have been verified by GymSync Compliance. Operational pricing and member amenities can be managed under Facility Management.
                 </p>
               </div>
@@ -241,7 +242,7 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
                 <h4 style={{ margin: '0 0 2px 0', fontSize: '0.95rem', color: '#3b82f6', fontWeight: 600 }}>
                   Application Under Compliance Review
                 </h4>
-                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary, #94a3b8)' }}>
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
                   Your application and encrypted verification documents are currently under review by our administrative compliance team.
                 </p>
               </div>
@@ -255,37 +256,37 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
             border: '1px solid var(--border-color, rgba(255, 255, 255, 0.08))',
             padding: '18px 20px'
           }}>
-            <h4 style={{ margin: '0 0 14px 0', fontSize: '0.95rem', color: 'var(--text-primary, #fff)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h4 style={{ margin: '0 0 14px 0', fontSize: '0.95rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Building size={17} color="#3b82f6" />
               1. Facility Identity &amp; Physical Location
             </h4>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', fontSize: '0.86rem' }}>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Brand / Branch Name</span>
-                <strong style={{ color: 'var(--text-primary, #fff)' }}>{branch?.branchName || branch?.name || '-'}</strong>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Brand / Branch Name</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{branch?.branchName || branch?.name || '-'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Gym Facility Type</span>
-                <strong style={{ color: 'var(--text-primary, #fff)' }}>{branch?.gymType || 'Commercial Gym'}</strong>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Gym Facility Type</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{branch?.gymType || 'Commercial Gym'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Physical Address</span>
-                <strong style={{ color: 'var(--text-primary, #fff)' }}>{branch?.address || branch?.location || '-'}</strong>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Physical Address</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{branch?.address || branch?.location || '-'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>City &amp; Country</span>
-                <strong style={{ color: 'var(--text-primary, #fff)' }}>{branch?.city || 'Karachi'}, {branch?.country || 'Pakistan'}</strong>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>City &amp; Country</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{branch?.city || 'Karachi'}, {branch?.country || 'Pakistan'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Contact Phone</span>
-                <span style={{ color: 'var(--text-primary, #fff)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Contact Phone</span>
+                <span style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Phone size={13} color="#94a3b8" />
                   {branch?.contactPhone || branch?.phone || 'Not provided'}
                 </span>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Official Email</span>
-                <span style={{ color: 'var(--text-primary, #fff)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Official Email</span>
+                <span style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Mail size={13} color="#94a3b8" />
                   {branch?.contactEmail || 'Not provided'}
                 </span>
@@ -295,9 +296,9 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
             {/* Coordinates / Map Pin */}
             {(branch?.coordinates?.lat || branch?.googleMapsUrl) && (
               <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid var(--border-color, rgba(255, 255, 255, 0.06))', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', color: 'var(--text-secondary, #94a3b8)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
                   <MapPin size={15} color="#10b981" />
-                  <span>Fixed Coordinates: <strong style={{ color: 'var(--text-primary, #fff)' }}>{branch?.coordinates?.lat}, {branch?.coordinates?.lng}</strong></span>
+                  <span>Fixed Coordinates: <strong style={{ color: 'var(--text-primary)' }}>{branch?.coordinates?.lat}, {branch?.coordinates?.lng}</strong></span>
                 </div>
                 {branch?.googleMapsUrl && (
                   <a
@@ -327,26 +328,26 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
             border: '1px solid var(--border-color, rgba(255, 255, 255, 0.08))',
             padding: '18px 20px'
           }}>
-            <h4 style={{ margin: '0 0 14px 0', fontSize: '0.95rem', color: 'var(--text-primary, #fff)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h4 style={{ margin: '0 0 14px 0', fontSize: '0.95rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <UserCheck size={17} color="#3b82f6" />
               2. Authorized Applicant &amp; Owner Profile
             </h4>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', fontSize: '0.86rem' }}>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Legal Owner / Applicant Name</span>
-                <strong style={{ color: 'var(--text-primary, #fff)' }}>{applicant.legalName || branch?.ownerName || '-'}</strong>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Legal Owner / Applicant Name</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{applicant.legalName || branch?.ownerName || '-'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>CNIC / Passport Number</span>
-                <strong style={{ color: 'var(--text-primary, #fff)' }}>{applicant.cnicOrPassport || 'Verified on file'}</strong>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>CNIC / Passport Number</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{applicant.cnicOrPassport || 'Verified on file'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Applicant Role / Designation</span>
-                <strong style={{ color: 'var(--text-primary, #fff)' }}>{applicant.relationship || 'Owner'}</strong>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Applicant Role / Designation</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{applicant.relationship || 'Owner'}</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-secondary, #94a3b8)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Direct Contact</span>
-                <strong style={{ color: 'var(--text-primary, #fff)' }}>{applicant.phone || branch?.phone || applicant.email || '-'}</strong>
+                <span style={{ color: 'var(--text-secondary)', display: 'block', marginBottom: '2px', fontSize: '0.78rem' }}>Direct Contact</span>
+                <strong style={{ color: 'var(--text-primary)' }}>{applicant.phone || branch?.phone || applicant.email || '-'}</strong>
               </div>
             </div>
           </div>
@@ -358,7 +359,7 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
             border: '1px solid var(--border-color, rgba(255, 255, 255, 0.08))',
             padding: '18px 20px'
           }}>
-            <h4 style={{ margin: '0 0 10px 0', fontSize: '0.95rem', color: 'var(--text-primary, #fff)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h4 style={{ margin: '0 0 10px 0', fontSize: '0.95rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <FileText size={17} color="#3b82f6" />
               3. Statement of Purpose / Reason for Opening
             </h4>
@@ -383,7 +384,7 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
             border: '1px solid var(--border-color, rgba(255, 255, 255, 0.08))',
             padding: '18px 20px'
           }}>
-            <h4 style={{ margin: '0 0 14px 0', fontSize: '0.95rem', color: 'var(--text-primary, #fff)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <h4 style={{ margin: '0 0 14px 0', fontSize: '0.95rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <FileCheck size={17} color="#3b82f6" />
               4. Attached Verification Documents (AES-256 Encrypted)
             </h4>
@@ -402,10 +403,10 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
               }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)' }}>Slot 1: Business Registration / NTN</span>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Slot 1: Business Registration / NTN</span>
                     <span style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>Attached</span>
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-primary, #fff)', fontWeight: 500, wordBreak: 'break-all' }}>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 500, wordBreak: 'break-all' }}>
                     {businessRegDoc?.document?.originalFilename || businessRegDoc?.originalFilename || 'Business_Registration_Document.pdf'}
                   </div>
                 </div>
@@ -432,10 +433,10 @@ export default function BranchApplicationViewModal({ branch, onClose, onManageBr
               }}>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)' }}>Slot 2: Owner CNIC / Passport</span>
+                    <span style={{ fontSize: '0.8rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Slot 2: Owner CNIC / Passport</span>
                     <span style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontSize: '0.72rem', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>Attached</span>
                   </div>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--text-primary, #fff)', fontWeight: 500, wordBreak: 'break-all' }}>
+                  <div style={{ fontSize: '0.85rem', color: 'var(--text-primary)', fontWeight: 500, wordBreak: 'break-all' }}>
                     {cnicDoc?.document?.originalFilename || cnicDoc?.originalFilename || 'Owner_CNIC_Identification.jpg'}
                   </div>
                 </div>

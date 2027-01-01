@@ -34,20 +34,25 @@ export async function runPhase4Tests() {
     }
   }
 
-  // --- Test 1: PkFood Dataset Integrity (~1000 entries) ---
-  console.log('\n--- 1. PkFood Database File Integrity ---');
+  // --- Test 1: Standard Fitness Food Dataset Integrity ---
+  console.log('\n--- 1. Standard Fitness Food Database File Integrity ---');
   const jsonPath = path.resolve(__dirname, '../data/pkFoods.json');
   assert(fs.existsSync(jsonPath), 'pkFoods.json file exists on disk');
 
   const foods = JSON.parse(fs.readFileSync(jsonPath, 'utf-8'));
-  assert(foods.length >= 800 && foods.length <= 1200, `Dataset contains ~1000 entries (actual: ${foods.length})`);
+  assert(foods.length >= 100, `Dataset contains clean standard fitness foods (actual: ${foods.length})`);
 
   const sample = foods[0];
-  assert(sample.foodId && sample.foodId.startsWith('pk_'), 'Item has valid unique foodId');
-  assert(sample.name && sample.name.length > 0, 'Item has descriptive name');
-  assert(sample.aliases?.romanUrdu?.length > 0, 'Item includes Roman Urdu aliases for search');
-  assert(sample.aliases?.urdu?.length > 0, 'Item includes Urdu script alias');
-  assert(sample.category && ['daal', 'sabzi', 'gosht', 'chawal', 'roti_paratha', 'nashta', 'drinks', 'sweets', 'fast_food', 'snacks', 'bbq', 'chutney_raita'].includes(sample.category), `Valid category: ${sample.category}`);
+  assert(sample.foodId && sample.foodId.startsWith('std_'), 'Item has valid unique standard foodId');
+  assert(sample.name && sample.name.length > 0, 'Item has descriptive standard English name');
+  assert(sample.aliases?.romanUrdu?.length > 0, 'Item includes search aliases for lookup');
+  assert(Array.isArray(sample.aliases?.urdu) && sample.aliases.urdu.length === 0, 'Urdu script aliases cleared for standard English library');
+  const validCats = [
+    'eggs_dairy', 'meat_poultry', 'fish_seafood', 'vegetables', 'fruits',
+    'grains_carbs', 'legumes_beans', 'nuts_seeds', 'breakfast',
+    'healthy_meals', 'snacks_supplements', 'drinks'
+  ];
+  assert(sample.category && validCats.includes(sample.category), `Valid standard category: ${sample.category}`);
   assert(sample.typicalServing?.unit && sample.typicalServing?.grams > 0, 'Typical serving has unit and grams');
   assert(typeof sample.calories === 'number' && sample.calories > 0, 'Calories is a positive number');
   assert(sample.isEstimate === true, 'Nutrition is explicitly flagged as isEstimate: true');
@@ -55,11 +60,12 @@ export async function runPhase4Tests() {
   assert(sample.source && sample.source.length > 5, 'Source attribution is specified');
   assert(sample.medicalDisclaimer && sample.medicalDisclaimer.includes('Not medical'), 'Medical disclaimer is present and explicit');
 
-  // Verify review flags on street food / sweets
-  const reviewedItems = foods.filter(f => f.needsReview);
-  assert(reviewedItems.length > 50, `Items with high variability are flagged for review (flagged: ${reviewedItems.length})`);
-  const sweetOrStreet = reviewedItems.find(f => ['sweets', 'fast_food', 'snacks'].includes(f.category));
-  assert(!!sweetOrStreet, `High-variability categories are correctly flagged for review (${sweetOrStreet?.name})`);
+  // Verify every item has standard recipe steps and no legacy Pakistani dish names
+  const legacyPattern = /\b(biryani|nihari|karahi|haleem|paya|halwa|samosa|pakora|chaat|mithai|gulab jamun|jalebi|lassi|paratha|naan|korma|pulao|tarka|desi ghee|bhindi|gobi|gosht|nashta|sabzi|chawal|murghi|lehsan|adrak|kali mirch)\b/i;
+  const legacyHits = foods.filter(f => legacyPattern.test(JSON.stringify(f)));
+  assert(legacyHits.length === 0, `Zero legacy Pakistani dish terms remain (hits: ${legacyHits.length})`);
+  const withRecipes = foods.filter(f => Array.isArray(f.recipeSteps) && f.recipeSteps.length > 0 && f.howTypicallyMade);
+  assert(withRecipes.length === foods.length, `All ${foods.length} items include standard recipes`);
 
   // --- Test 2: FoodLog Quantity Picker & +/-15% Calorie Range ---
   console.log('\n--- 2. Food Log Quantity Picker & Range Calculation ---');

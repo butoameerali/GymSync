@@ -20,7 +20,8 @@ import {
   getGymOwnerPayments,
   confirmMemberPayment,
   rejectMemberPayment,
-  getGymOwnerMembers
+  getGymOwnerMembers,
+  toggleFacilitySlotLock
 } from '../controllers/gymOwnerController.js';
 import { createCoupon, getCoupons, deactivateCoupon } from '../controllers/couponController.js';
 import { protect, authorizeRoles } from '../middleware/authMiddleware.js';
@@ -31,11 +32,11 @@ const router = express.Router();
 router.use(protect);
 
 router.route('/coupons')
-  .post(authorizeRoles('GymOwner'), createCoupon)
-  .get(authorizeRoles('GymOwner'), getCoupons);
-router.route('/coupons/:id/deactivate').put(authorizeRoles('GymOwner'), deactivateCoupon);
+  .post(authorizeRoles('GymOwner', 'Admin', 'SuperAdmin'), createCoupon)
+  .get(authorizeRoles('GymOwner', 'Admin', 'SuperAdmin'), getCoupons);
+router.route('/coupons/:id/deactivate').put(authorizeRoles('GymOwner', 'Admin', 'SuperAdmin'), deactivateCoupon);
 
-router.route('/equipment').put(authorizeRoles('GymOwner', 'Admin'), updateEquipmentStatus);
+router.route('/equipment').put(authorizeRoles('GymOwner', 'Admin', 'SuperAdmin'), updateEquipmentStatus);
 
 // Attendance, plans, trainer directory, and trainer workspace (GymOwner, GymTrainer, Admin)
 router.get('/trainer-workspace', authorizeRoles('GymTrainer', 'GymOwner', 'gym_owner', 'Admin', 'SuperAdmin'), getTrainerWorkspace);
@@ -61,6 +62,7 @@ router.post('/gym/:id/pay-annual-fee', payAnnualGymFee);
 router.get('/payments', getGymOwnerPayments);
 router.post('/payments/:id/confirm', confirmMemberPayment);
 router.post('/payments/:id/reject', rejectMemberPayment);
+router.put('/gym/:id/slots/:slotId/lock', toggleFacilitySlotLock);
 router.get('/members', getGymOwnerMembers);
 
 export default router;

@@ -78,6 +78,13 @@ export const revokeAllOtherSessions = async (userId, currentToken) => {
   );
 };
 
+export const revokeAllUserSessions = async (userId) => {
+  return await Session.updateMany(
+    { user: userId, isRevoked: false },
+    { $set: { isRevoked: true, revokedAt: new Date() } }
+  );
+};
+
 export const getUserSessions = async (userId, currentToken) => {
   const currentHash = hashToken(currentToken);
   const now = new Date();

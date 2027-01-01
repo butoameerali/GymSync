@@ -32,7 +32,12 @@ export const createComplaint = async (req, res) => {
         evidenceUrls.push(`/uploads/${req.file.filename}`);
       }
     } else if (attachmentUrl && typeof attachmentUrl === 'string') {
-      evidenceUrls.push(attachmentUrl);
+      const trimmedUrl = attachmentUrl.trim();
+      if (/^(https?:\/\/|data:image\/|\/uploads\/)/i.test(trimmedUrl)) {
+        evidenceUrls.push(trimmedUrl);
+      } else {
+        return res.status(400).json({ message: 'Invalid attachment URL protocol.' });
+      }
     }
 
     const finalDescription = description?.trim();
@@ -91,8 +96,8 @@ export const getAllComplaints = async (req, res) => {
     const { status, type } = req.query;
     let filter = {};
 
-    if (status && status !== 'All') filter.status = status;
-    if (type && type !== 'All') filter.reportedEntityType = type;
+    if (typeof status === 'string' && status && status !== 'All') filter.status = status;
+    if (typeof type === 'string' && type && type !== 'All') filter.reportedEntityType = type;
 
     if (req.user && !['admin', 'superadmin', 'complaintmoderator'].includes(req.user.role.toLowerCase())) {
       // Strictly bind to reporterId: completely eliminate name-based fallback

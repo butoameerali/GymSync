@@ -3,6 +3,11 @@ export const countActiveFilters = (filters = {}) => {
   if (filters.genderAccess) count += 1;
   if (filters.femaleTrainer) count += 1;
   if (filters.hasTrainer) count += 1;
+  if (filters.guidanceTrainer) count += 1;
+  if (filters.personalTrainer) count += 1;
+  if (filters.hasOffers) count += 1;
+  if (filters.yearlyPlan) count += 1;
+  if (filters.minRating) count += 1;
   if (filters.minPrice !== '' && filters.minPrice != null) count += 1;
   if (filters.maxPrice !== '' && filters.maxPrice != null) count += 1;
   if (filters.area && filters.area.trim()) count += 1;

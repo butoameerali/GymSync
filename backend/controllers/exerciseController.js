@@ -29,7 +29,7 @@ const FULL_EXERCISE_PROJECTION = '_id exerciseId name aliases category movementP
 // GET /api/exercises - Public / User fetch with search, filters and optional cursor pagination
 export const getAllExercises = async (req, res) => {
   try {
-    const { search, category, equipment, gender, isHomeWorkout, status, includeArchived, cursor, page, limit = 24, paginate } = req.query;
+    const { search, category, equipment, difficulty, gender, isHomeWorkout, aiTrackable, ids, status, includeArchived, cursor, page, limit = 24, paginate } = req.query;
 
     const isPaginated = paginate === 'true' || Boolean(cursor) || Boolean(page);
 
@@ -89,8 +89,25 @@ export const getAllExercises = async (req, res) => {
         mongoQuery.targetGender = gender;
       }
 
+      if (difficulty && difficulty !== 'All') {
+        const dRegex = safeExactRegex(difficulty);
+        if (dRegex) mongoQuery.difficulty = dRegex;
+      }
+
       if (isHomeWorkout === 'true') {
         mongoQuery.isHomeWorkout = true;
+      }
+
+      if (aiTrackable === 'true') {
+        mongoQuery.isAiTrackable = true;
+      }
+
+      if (ids && ids.trim()) {
+        const idList = ids.split(',').map(s => s.trim()).filter(Boolean);
+        const validObjIds = idList.filter(id => /^[a-f\d]{24}$/i.test(id));
+        const idOr = [{ exerciseId: { $in: idList } }];
+        if (validObjIds.length > 0) idOr.push({ _id: { $in: validObjIds } });
+        andConditions.push({ $or: idOr });
       }
 
       if (andConditions.length > 0) {
@@ -173,6 +190,86 @@ export const getAllExercises = async (req, res) => {
     }
     console.error('getAllExercises Error:', error);
     res.status(500).json({ error: 'Failed to fetch exercises', message: 'An internal error occurred while fetching exercises.' });
+  }
+};
+
+// GET /api/exercises/facets - Dynamic filter options & counts from live DB
+export const getExerciseFacets = async (req, res) => {
+  try {
+    const cacheKey = 'exercises:facets:active';
+    const cached = await apiCache?.get?.(cacheKey);
+    if (cached) {
+      return res.status(200).json(cached);
+    }
+
+    const matchStage = { $match: { status: { $ne: 'archived' } } };
+    const [result] = await Exercise.aggregate([
+      matchStage,
+      {
+        $facet: {
+          total: [{ $count: 'count' }],
+          categories: [
+            { $match: { category: { $nin: [null, ''] } } },
+            { $group: { _id: '$category', count: { $sum: 1 } } },
+            { $sort: { count: -1, _id: 1 } }
+          ],
+          equipment: [
+            { $match: { equipmentRequired: { $nin: [null, ''] } } },
+            { $group: { _id: '$equipmentRequired', count: { $sum: 1 } } },
+            { $sort: { count: -1, _id: 1 } }
+          ],
+          difficulties: [
+            { $match: { difficulty: { $nin: [null, ''] } } },
+            { $group: { _id: '$difficulty', count: { $sum: 1 } } }
+          ],
+          homeCount: [
+            {
+              $match: {
+                $or: [
+                  { isHomeWorkout: true },
+                  { equipmentRequired: { $regex: 'bodyweight|none', $options: 'i' } }
+                ]
+              }
+            },
+            { $count: 'count' }
+          ],
+          withEquipmentCount: [
+            {
+              $match: {
+                equipmentRequired: { $not: /bodyweight|none/i, $nin: [null, ''] }
+              }
+            },
+            { $count: 'count' }
+          ],
+          aiTrackableCount: [
+            { $match: { isAiTrackable: true } },
+            { $count: 'count' }
+          ]
+        }
+      }
+    ]);
+
+    const diffOrder = { Beginner: 1, Intermediate: 2, Advanced: 3 };
+    const payload = {
+      total: result?.total?.[0]?.count || 0,
+      homeCount: result?.homeCount?.[0]?.count || 0,
+      withEquipmentCount: result?.withEquipmentCount?.[0]?.count || 0,
+      aiTrackableCount: result?.aiTrackableCount?.[0]?.count || 0,
+      categories: (result?.categories || []).map(c => ({ value: c._id, count: c.count })),
+      equipment: (result?.equipment || []).map(e => ({ value: e._id, count: e.count })),
+      difficulties: (result?.difficulties || [])
+        .map(d => ({ value: d._id, count: d.count }))
+        .sort((a, b) => (diffOrder[a.value] || 99) - (diffOrder[b.value] || 99))
+    };
+
+    if (apiCache?.set) {
+      await apiCache.set(cacheKey, payload, 30);
+    }
+
+    return res.status(200).json(payload);
+  } catch (error) {
+    console.error('getExerciseFacets Error:', error);
+    return res.status(500).json({ error: 'Failed to load exercise filters' });
   }
 };
 

@@ -144,28 +144,28 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
     return (
       <div style={{ textAlign: 'center', padding: '60px 20px' }}>
         <div className="spinner" style={{ margin: '0 auto 16px' }} />
-        <p style={{ color: '#6b7280' }}>Verifying baseline eligibility and safety parameters...</p>
+        <p style={{ color: 'var(--text-secondary)' }}>Verifying baseline eligibility and safety parameters...</p>
       </div>
     );
   }
 
   if (errorMsg) {
     return (
-      <div style={{ maxWidth: '560px', margin: '40px auto', padding: '28px', backgroundColor: '#fff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
-        <div style={{ width: '56px', height: '56px', borderRadius: '50%', backgroundColor: '#fee2e2', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
+      <div style={{ maxWidth: '560px', margin: '40px auto', padding: '28px', backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
+        <div style={{ width: '56px', height: '56px', borderRadius: '50%', backgroundColor: 'rgba(239, 68, 68, 0.14)', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px' }}>
           <AlertCircle size={28} />
         </div>
-        <h2 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: '8px', color: '#111827' }}>
+        <h2 style={{ fontSize: '1.35rem', fontWeight: 700, marginBottom: '8px', color: 'var(--text-primary)' }}>
           Unable to Verify Eligibility
         </h2>
-        <p style={{ color: '#4b5563', lineHeight: '1.5', marginBottom: '20px' }}>
+        <p style={{ color: 'var(--text-secondary)', lineHeight: '1.5', marginBottom: '20px' }}>
           {errorMsg}
         </p>
         <button
           type="button"
           onClick={fetchEligibility}
           style={{
-            backgroundColor: '#059669',
+            backgroundColor: 'var(--btn-primary-bg)',
             color: '#fff',
             border: 'none',
             padding: '10px 24px',
@@ -183,20 +183,20 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
   // Gate Check 1: Incomplete Profile (Rule R4)
   if (eligibility?.code === 'INCOMPLETE_BIO') {
     return (
-      <div style={{ maxWidth: '600px', margin: '40px auto', padding: '32px', backgroundColor: '#fff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
-        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+      <div style={{ maxWidth: '600px', margin: '40px auto', padding: '32px', backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
+        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: 'rgba(245, 158, 11, 0.16)', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
           <AlertCircle size={32} />
         </div>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '12px', color: '#111827' }}>
+        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '12px', color: 'var(--text-primary)' }}>
           Complete Your Profile to Start
         </h2>
-        <p style={{ color: '#4b5563', lineHeight: '1.6', marginBottom: '24px' }}>
+        <p style={{ color: 'var(--text-secondary)', lineHeight: '1.6', marginBottom: '24px' }}>
           Weight loss programs require an authoritative baseline (height, weight, age, equipment, and training frequency) to ensure clinical safety and metabolic accuracy.
         </p>
         <button
           onClick={() => navigate('/profile')}
           style={{
-            backgroundColor: '#059669',
+            backgroundColor: 'var(--btn-primary-bg)',
             color: '#fff',
             border: 'none',
             padding: '12px 28px',
@@ -218,14 +218,14 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
   // Gate Check 2: Underage (< 18)
   if (eligibility?.code === 'UNDERAGE') {
     return (
-      <div style={{ maxWidth: '600px', margin: '40px auto', padding: '32px', backgroundColor: '#fff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
-        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#fee2e2', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+      <div style={{ maxWidth: '600px', margin: '40px auto', padding: '32px', backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
+        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: 'rgba(239, 68, 68, 0.14)', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
           <ShieldAlert size={32} />
         </div>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '12px', color: '#111827' }}>
+        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '12px', color: 'var(--text-primary)' }}>
           Age Restriction Advisory
         </h2>
-        <p style={{ color: '#4b5563', lineHeight: '1.6', marginBottom: '24px' }}>
+        <p style={{ color: 'var(--text-secondary)', lineHeight: '1.6', marginBottom: '24px' }}>
           GymSync weight-loss programs are restricted to adults aged 18 and older to safeguard adolescent musculoskeletal and hormonal development.
         </p>
         <button
@@ -249,21 +249,21 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
   // Gate Check 3: Active Program Exists (Rule R3)
   if (eligibility?.code === 'ACTIVE_PROGRAM_EXISTS') {
     return (
-      <div style={{ maxWidth: '600px', margin: '40px auto', padding: '32px', backgroundColor: '#fff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
-        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#e0e7ff', color: '#4338ca', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+      <div style={{ maxWidth: '600px', margin: '40px auto', padding: '32px', backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
+        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: 'var(--primary-soft)', color: 'var(--primary-accent)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
           <Dumbbell size={32} />
         </div>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '12px', color: '#111827' }}>
+        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '12px', color: 'var(--text-primary)' }}>
           Finish or Leave Your Current Program First
         </h2>
-        <p style={{ color: '#4b5563', lineHeight: '1.6', marginBottom: '24px' }}>
+        <p style={{ color: 'var(--text-secondary)', lineHeight: '1.6', marginBottom: '24px' }}>
           {eligibility.message || 'You already have an active workout program. GymSync policy allows exactly one active program at a time to prevent overtraining.'}
         </p>
         <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
           <button
             onClick={() => navigate('/ai-trainer')}
             style={{
-              backgroundColor: '#4f46e5',
+              backgroundColor: 'var(--btn-primary-bg)',
               color: '#fff',
               border: 'none',
               padding: '12px 24px',
@@ -277,9 +277,9 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
           <button
             onClick={() => navigate('/dashboard')}
             style={{
-              backgroundColor: '#f3f4f6',
-              color: '#374151',
-              border: '1px solid #d1d5db',
+              backgroundColor: 'var(--btn-secondary-bg)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--input-border)', background: 'var(--input-bg)', color: 'var(--text-primary)',
               padding: '12px 24px',
               borderRadius: '8px',
               fontWeight: 600,
@@ -296,14 +296,14 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
   // Gate Check 4: Underweight BMI (< 18.5)
   if (eligibility?.code === 'UNDERWEIGHT') {
     return (
-      <div style={{ maxWidth: '600px', margin: '40px auto', padding: '32px', backgroundColor: '#fff', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
-        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#fee2e2', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+      <div style={{ maxWidth: '600px', margin: '40px auto', padding: '32px', backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)', borderRadius: '16px', boxShadow: '0 4px 20px rgba(0,0,0,0.08)', textAlign: 'center' }}>
+        <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: 'rgba(239, 68, 68, 0.14)', color: '#dc2626', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
           <AlertCircle size={32} />
         </div>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '12px', color: '#111827' }}>
+        <h2 style={{ fontSize: '1.5rem', fontWeight: 700, marginBottom: '12px', color: 'var(--text-primary)' }}>
           Safety Boundary Notice
         </h2>
-        <p style={{ color: '#4b5563', lineHeight: '1.6', marginBottom: '24px' }}>
+        <p style={{ color: 'var(--text-secondary)', lineHeight: '1.6', marginBottom: '24px' }}>
           {eligibility.message}
         </p>
         <button
@@ -339,8 +339,8 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
             gap: '8px',
             padding: '6px 16px',
             borderRadius: '20px',
-            backgroundColor: '#ecfdf5',
-            color: '#059669',
+            backgroundColor: 'rgba(16, 185, 129, 0.14)',
+            color: 'var(--primary-accent)',
             fontSize: '0.85rem',
             fontWeight: 700,
             marginBottom: '12px'
@@ -348,10 +348,10 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
         >
           <TrendingDown size={16} /> Certified Human-Authored Program
         </div>
-        <h1 style={{ fontSize: '2.2rem', fontWeight: 800, color: '#111827', margin: 0 }}>
+        <h1 style={{ fontSize: '2.2rem', fontWeight: 800, color: 'var(--text-primary)', margin: 0 }}>
           Weight Loss & Metabolic Conditioning
         </h1>
-        <p style={{ color: '#6b7280', fontSize: '1.05rem', marginTop: '8px' }}>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '1.05rem', marginTop: '8px' }}>
           Physiologically calibrated, joint-friendly programs authored by certified instructors.
         </p>
       </div>
@@ -370,7 +370,7 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
         {/* Choose Certified Weight Loss Program */}
         <div
           style={{
-            backgroundColor: '#fff',
+            backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)',
             borderRadius: '14px',
             padding: '24px',
             boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
@@ -379,10 +379,10 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
             <div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#111827', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Dumbbell size={20} color="#059669" /> Select Certified Program Track
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Dumbbell size={20} color="var(--primary-accent)" /> Select Certified Program Track
               </h2>
-              <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#6b7280' }}>
+              <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
                 Choose between Home (No Equipment) and Gym (Equipment Track) with Starter, Steady or Driven levels.
               </p>
             </div>
@@ -396,9 +396,9 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
                   style={{
                     padding: '6px 12px',
                     borderRadius: '8px',
-                    border: '1px solid #d1d5db',
-                    background: trackFilter === track ? '#059669' : '#f9fafb',
-                    color: trackFilter === track ? '#fff' : '#374151',
+                    border: '1px solid var(--input-border)', background: 'var(--input-bg)', color: 'var(--text-primary)',
+                    background: trackFilter === track ? 'var(--primary-accent)' : 'var(--card-bg-light)',
+                    color: trackFilter === track ? '#fff' : 'var(--text-primary)',
                     fontSize: '0.8rem',
                     fontWeight: 600,
                     cursor: 'pointer'
@@ -423,7 +423,7 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
                       if (plan.durationWeeks) setTargetDurationWeeks(plan.durationWeeks);
                     }}
                     style={{
-                      border: isSelected ? '2px solid #059669' : '1px solid #e5e7eb',
+                      border: isSelected ? '2px solid var(--primary-accent)' : '1px solid var(--card-border)',
                       background: isSelected ? '#f0fdf4' : '#fafafa',
                       borderRadius: '12px',
                       padding: '16px',
@@ -436,42 +436,42 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: plan.equipmentTrack?.includes('Gym') ? '#dbeafe' : '#d1fae5', color: plan.equipmentTrack?.includes('Gym') ? '#1e40af' : '#065f46', fontWeight: 700 }}>
+                        <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: plan.equipmentTrack?.includes('Gym') ? '#dbeafe' : '#d1fae5', color: plan.equipmentTrack?.includes('Gym') ? '#60a5fa' : '#34d399', fontWeight: 700 }}>
                           {plan.equipmentTrack || 'Home Track'}
                         </span>
-                        <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: '#f3f4f6', color: '#374151', fontWeight: 600 }}>
+                        <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: 'var(--btn-secondary-bg)', color: 'var(--text-primary)', fontWeight: 600 }}>
                           {plan.programLevel || plan.difficulty || 'Starter'}
                         </span>
                         {plan.isExtremeProgram && (
-                          <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: '#fee2e2', color: '#991b1b', fontWeight: 700 }}>
+                          <span style={{ fontSize: '0.7rem', padding: '2px 6px', borderRadius: '4px', background: 'rgba(239, 68, 68, 0.14)', color: '#ef4444', fontWeight: 700 }}>
                             🔥 Extreme
                           </span>
                         )}
                       </div>
-                      <span style={{ fontSize: '0.8rem', color: isSelected ? '#059669' : '#9ca3af', fontWeight: 700 }}>
+                      <span style={{ fontSize: '0.8rem', color: isSelected ? 'var(--primary-accent)' : 'var(--text-muted)', fontWeight: 700 }}>
                         {isSelected ? '✓ Selected' : 'Select'}
                       </span>
                     </div>
 
-                    <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, color: '#111827' }}>
+                    <h4 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                       {plan.title}
                     </h4>
 
-                    <p style={{ margin: 0, fontSize: '0.8rem', color: '#4b5563', lineHeight: 1.4 }}>
+                    <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
                       {(plan.description || '').slice(0, 100)}{plan.description?.length > 100 ? '…' : ''}
                     </p>
 
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', fontSize: '0.72rem', marginTop: 'auto' }}>
-                      <span style={{ background: '#fef3c7', color: '#92400e', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
+                      <span style={{ background: 'rgba(245, 158, 11, 0.16)', color: '#f59e0b', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
                         🔥 5-Min Warm-up (#1)
                       </span>
                       {plan.cardioPrescription?.hasWalking && (
-                        <span style={{ background: '#e0e7ff', color: '#3730a3', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
+                        <span style={{ background: 'var(--primary-soft)', color: 'var(--primary-accent)', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
                           🚶 Daily & Sat Walk
                         </span>
                       )}
                       {plan.expectedLossMonth1?.maxKg && (
-                        <span style={{ background: '#ecfdf5', color: '#065f46', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
+                        <span style={{ background: 'rgba(16, 185, 129, 0.14)', color: '#10b981', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
                           🎯 Mo 1: {plan.expectedLossMonth1.minKg} - {plan.expectedLossMonth1.maxKg} kg
                         </span>
                       )}
@@ -485,20 +485,20 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
         {/* Goal Inputs Card */}
         <div
           style={{
-            backgroundColor: '#fff',
+            backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)',
             borderRadius: '14px',
             padding: '24px',
             boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
             marginBottom: '24px'
           }}
         >
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#111827', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Calendar size={20} color="#059669" /> Program Parameters
+          <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Calendar size={20} color="var(--primary-accent)" /> Program Parameters
           </h2>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '20px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '0.9rem', fontWeight: 600, color: '#374151', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                 Target Weight (kg)
               </label>
               <input
@@ -514,14 +514,14 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  border: '1px solid #d1d5db',
+                  border: '1px solid var(--input-border)', background: 'var(--input-bg)', color: 'var(--text-primary)',
                   fontSize: '1rem'
                 }}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.9rem', fontWeight: 600, color: '#374151', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                 Target Duration (Weeks)
               </label>
               <input
@@ -535,7 +535,7 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
                   width: '100%',
                   padding: '10px 14px',
                   borderRadius: '8px',
-                  border: '1px solid #d1d5db',
+                  border: '1px solid var(--input-border)', background: 'var(--input-bg)', color: 'var(--text-primary)',
                   fontSize: '1rem'
                 }}
               />
@@ -549,18 +549,18 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
                 marginTop: '20px',
                 padding: '16px',
                 borderRadius: '8px',
-                backgroundColor: '#fffbeb',
-                border: '1px solid #fef3c7',
+                backgroundColor: 'rgba(245, 158, 11, 0.1)',
+                border: '1px solid rgba(245, 158, 11, 0.3)',
                 borderLeft: '4px solid #d97706'
               }}
             >
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
                 <AlertCircle size={20} color="#d97706" style={{ marginTop: '2px', flexShrink: 0 }} />
                 <div>
-                  <h4 style={{ margin: 0, color: '#92400e', fontWeight: 700, fontSize: '0.95rem' }}>
+                  <h4 style={{ margin: 0, color: '#f59e0b', fontWeight: 700, fontSize: '0.95rem' }}>
                     Timeline Faster than Recommended Safe Cap
                   </h4>
-                  <p style={{ margin: '4px 0 12px 0', fontSize: '0.9rem', color: '#78350f', lineHeight: '1.5' }}>
+                  <p style={{ margin: '4px 0 12px 0', fontSize: '0.9rem', color: 'var(--text-secondary)', lineHeight: '1.5' }}>
                     Losing {evalPlan.totalDeltaKg} kg in {evalPlan.requestedWeeks} weeks requires ~{evalPlan.requestedRateKgPerWeek} kg/week, which exceeds the clinical safe ceiling of 1% bodyweight/week (~{evalPlan.recommendedPlanningBand?.hardCapWeeklyKg} kg/wk).
                   </p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
@@ -585,8 +585,8 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
                       onClick={() => setTargetWeightKg((Number(evalPlan.currentWeightKg) - Number(evalPlan.maxSafeLossForRequestedTimeframeKg)).toFixed(1))}
                       style={{
                         padding: '8px 14px',
-                        backgroundColor: '#fef3c7',
-                        color: '#92400e',
+                        backgroundColor: 'rgba(245, 158, 11, 0.16)',
+                        color: '#f59e0b',
                         border: '1px solid #f59e0b',
                         borderRadius: '6px',
                         fontWeight: 600,
@@ -607,7 +607,7 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
         {(calculating || projRanges) && (
           <div
             style={{
-              backgroundColor: '#fff',
+              backgroundColor: 'var(--card-bg)', border: '1px solid var(--card-border)',
               borderRadius: '14px',
               padding: '24px',
               boxShadow: '0 4px 16px rgba(0,0,0,0.06)',
@@ -615,12 +615,12 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '8px' }}>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#111827', margin: 0 }}>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
                 Metabolic Expected Ranges
               </h2>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {calculating && (
-                  <span style={{ fontSize: '0.82rem', color: '#059669', fontWeight: 600 }}>
+                  <span style={{ fontSize: '0.82rem', color: 'var(--primary-accent)', fontWeight: 600 }}>
                     Recalculating...
                   </span>
                 )}
@@ -632,8 +632,8 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
                       gap: '6px',
                       padding: '4px 10px',
                       borderRadius: '12px',
-                      backgroundColor: confidence === 'High' ? '#ecfdf5' : confidence === 'Medium' ? '#fef3c7' : '#f3f4f6',
-                      color: confidence === 'High' ? '#065f46' : confidence === 'Medium' ? '#92400e' : '#4b5563',
+                      backgroundColor: confidence === 'High' ? 'rgba(16, 185, 129, 0.14)' : confidence === 'Medium' ? 'rgba(245, 158, 11, 0.16)' : 'var(--card-bg-light)',
+                      color: confidence === 'High' ? '#10b981' : confidence === 'Medium' ? '#f59e0b' : 'var(--text-secondary)',
                       fontSize: '0.85rem',
                       fontWeight: 600
                     }}
@@ -644,45 +644,45 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
               </div>
             </div>
             {!projRanges && calculating ? (
-              <p style={{ color: '#6b7280', margin: 0, fontSize: '0.92rem' }}>
+              <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '0.92rem' }}>
                 Calculating personalized metabolic projections...
               </p>
             ) : (
               <>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px', marginBottom: '16px' }}>
-              <div style={{ backgroundColor: '#f9fafb', padding: '16px', borderRadius: '10px', textAlign: 'center' }}>
-                <span style={{ fontSize: '0.85rem', color: '#6b7280', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+              <div style={{ backgroundColor: 'var(--card-bg-light)', padding: '16px', borderRadius: '10px', textAlign: 'center' }}>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
                   Weekly Expected Range
                 </span>
-                <span style={{ fontSize: '1.35rem', fontWeight: 800, color: '#111827' }}>
+                <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                   {projRanges.weekly.minKg} – {projRanges.weekly.maxKg} kg
                 </span>
               </div>
 
-              <div style={{ backgroundColor: '#f9fafb', padding: '16px', borderRadius: '10px', textAlign: 'center' }}>
-                <span style={{ fontSize: '0.85rem', color: '#6b7280', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+              <div style={{ backgroundColor: 'var(--card-bg-light)', padding: '16px', borderRadius: '10px', textAlign: 'center' }}>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
                   Monthly Expected Range
                 </span>
-                <span style={{ fontSize: '1.35rem', fontWeight: 800, color: '#111827' }}>
+                <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                   {projRanges.monthly.minKg} – {projRanges.monthly.maxKg} kg
                 </span>
               </div>
 
-              <div style={{ backgroundColor: '#f9fafb', padding: '16px', borderRadius: '10px', textAlign: 'center' }}>
-                <span style={{ fontSize: '0.85rem', color: '#6b7280', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+              <div style={{ backgroundColor: 'var(--card-bg-light)', padding: '16px', borderRadius: '10px', textAlign: 'center' }}>
+                <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
                   Yearly Expected Range
                 </span>
-                <span style={{ fontSize: '1.35rem', fontWeight: 800, color: '#111827' }}>
+                <span style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-primary)' }}>
                   {projRanges.yearly.minKg} – {projRanges.yearly.maxKg} kg
                 </span>
-                <span style={{ fontSize: '0.75rem', color: '#9ca3af', display: 'block', marginTop: '2px' }}>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'block', marginTop: '2px' }}>
                   (models metabolic adaptation slowdown)
                 </span>
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#6b7280', fontSize: '0.85rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
               <Info size={16} />
               <span>Estimates only, not guarantees. Results depend on consistency, sleep, nutrition and health.</span>
             </div>
@@ -694,10 +694,10 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
         {/* Human-Authored Program Guarantee Banner (Rule R1) */}
         <div
           style={{
-            backgroundColor: '#eff6ff',
+            backgroundColor: 'var(--primary-soft)',
             borderRadius: '12px',
             padding: '16px',
-            border: '1px solid #bfdbfe',
+            border: '1px solid rgba(37, 99, 235, 0.35)',
             marginBottom: '28px',
             display: 'flex',
             alignItems: 'center',
@@ -706,10 +706,10 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
         >
           <CheckCircle2 size={24} color="#2563eb" style={{ flexShrink: 0 }} />
           <div>
-            <div style={{ fontWeight: 700, color: '#1e40af', fontSize: '0.95rem' }}>
+            <div style={{ fontWeight: 700, color: 'var(--primary-accent)', fontSize: '0.95rem' }}>
               Human-Authored Program Architecture
             </div>
-            <div style={{ color: '#1e3a8a', fontSize: '0.85rem', marginTop: '2px' }}>
+            <div style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '2px' }}>
               All exercises and workout plans are curated by certified instructors (Walking + Bodyweight Strength, 3-5 days/week with scheduled rest days). The system selects the best template matching your available equipment.
             </div>
           </div>
@@ -722,7 +722,7 @@ export default function WeightLossEnrollmentPage({ onEnrollmentComplete }) {
           style={{
             width: '100%',
             padding: '16px',
-            backgroundColor: !medicalWarningAcknowledged ? '#9ca3af' : '#059669',
+            backgroundColor: !medicalWarningAcknowledged ? 'var(--text-muted)' : 'var(--btn-primary-bg)',
             color: '#fff',
             border: 'none',
             borderRadius: '10px',

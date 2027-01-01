@@ -84,9 +84,21 @@ const TrackingModal = ({ isOpen, onClose, initialCode = '' }) => {
     }
   };
 
-  const storeSteps = [
-    { title: 'Order Placed', desc: 'Received' },
-    { title: 'Processing', desc: 'Packed' },
+  const getStoreStatusLabel = (status) => {
+    switch (status) {
+      case 'Pending': return 'Order Placed';
+      case 'Processing': return 'Order Received';
+      case 'Packed': return 'Packed';
+      case 'Shipped': return 'Dispatched';
+      case 'Delivered': return 'Delivered';
+      case 'Cancelled': return 'Cancelled';
+      default: return status || 'Order Placed';
+    }
+  };
+
+  const getStoreSteps = (paymentStatus) => [
+    { title: 'Order Placed', desc: paymentStatus === 'Paid' ? 'Awaiting Confirm' : 'Awaiting Payment' },
+    { title: 'Order Received', desc: 'Processing' },
     { title: 'Dispatched', desc: 'In Transit' },
     { title: 'Delivered', desc: 'Completed' }
   ];
@@ -152,8 +164,13 @@ const TrackingModal = ({ isOpen, onClose, initialCode = '' }) => {
                   background: (result.orderStatus === 'Delivered' || result.status === 'Completed') ? 'rgba(16, 185, 129, 0.15)' : 'rgba(59, 130, 246, 0.15)',
                   color: (result.orderStatus === 'Delivered' || result.status === 'Completed') ? '#10b981' : '#3b82f6'
                 }}>
-                  {result.orderStatus || result.status || 'Processing'}
+                  {result.type === 'StoreOrder' ? getStoreStatusLabel(result.orderStatus) : (result.status || 'Processing')}
                 </span>
+                {result.type === 'StoreOrder' && (
+                  <div style={{ fontSize: '0.75rem', fontWeight: 600, marginTop: '4px', color: result.paymentStatus === 'Paid' ? '#10b981' : '#f59e0b' }}>
+                    Payment: {result.paymentStatus || 'Pending'}
+                  </div>
+                )}
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
                   {new Date(result.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
                 </div>
@@ -164,7 +181,7 @@ const TrackingModal = ({ isOpen, onClose, initialCode = '' }) => {
             {result.type === 'StoreOrder' ? (
               <div style={{ padding: '10px 0' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', position: 'relative' }}>
-                  {storeSteps.map((s, idx) => {
+                  {getStoreSteps(result.paymentStatus).map((s, idx) => {
                     const stepNum = idx + 1;
                     const activeIndex = getStoreOrderStepIndex(result.orderStatus);
                     const isDone = activeIndex >= stepNum;
@@ -292,7 +309,7 @@ const TrackingModal = ({ isOpen, onClose, initialCode = '' }) => {
                     </div>
                   ))}
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '0.9rem', fontWeight: 'bold' }}>
-                    <span>Total Paid</span>
+                    <span>{result.paymentStatus === 'Paid' ? 'Total Paid' : 'Total Due'}</span>
                     <span style={{ color: 'var(--primary-accent)' }}>${result.totalAmount}</span>
                   </div>
                 </div>

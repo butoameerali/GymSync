@@ -1,6 +1,7 @@
 import express from 'express';
 import {
   getAllExercises,
+  getExerciseFacets,
   exportExercises,
   getExerciseById,
   createExercise,
@@ -16,6 +17,7 @@ import { upload } from '../middleware/uploadMiddleware.js';
 const router = express.Router();
 
 router.get('/', getAllExercises);
+router.get('/facets', getExerciseFacets);
 router.get('/export', protect, authorizeRoles('Admin', 'SuperAdmin'), exportExercises);
 router.get('/:id', getExerciseById);
 

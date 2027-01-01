@@ -35,6 +35,8 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
   const [inspectionTicket, setInspectionTicket] = useState(null);
   const [chatInput, setChatInput] = useState('');
   const [sendingChat, setSendingChat] = useState(false);
+  const [refundModal, setRefundModal] = useState({ isOpen: false, complaint: null, amount: '' });
+  const [submittingRefund, setSubmittingRefund] = useState(false);
 
   const handleResolveSubmit = async (e) => {
     e?.preventDefault();
@@ -101,7 +103,23 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
     }
   };
 
-  const handleRequestRefund = async (complaintId) => {
+  const handleOpenRefundModal = (complaint) => {
+    setRefundModal({
+      isOpen: true,
+      complaint,
+      amount: complaint?.refundAmount ? String(complaint.refundAmount) : '29.99'
+    });
+  };
+
+  const handleRequestRefund = async (e) => {
+    e?.preventDefault();
+    const complaintId = refundModal.complaint?._id;
+    const parsedAmount = Number(refundModal.amount);
+    if (!complaintId || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      toast.error('Please enter a valid refund amount greater than 0');
+      return;
+    }
+    setSubmittingRefund(true);
     try {
       const res = await fetch(`/api/admin/complaints/${complaintId}/request-refund`, {
         method: 'POST',
@@ -109,10 +127,11 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${(localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token')) || ''}`
         },
-        body: JSON.stringify({ refundAmount: 29.99 })
+        body: JSON.stringify({ refundAmount: Number(parsedAmount.toFixed(2)) })
       });
       if (res.ok) {
-        toast.info('Subscription refund cashback request sent to Higher Admin for approval!');
+        toast.info(`Refund request ($${parsedAmount.toFixed(2)}) sent to Higher Admin for approval!`);
+        setRefundModal({ isOpen: false, complaint: null, amount: '' });
         if (onRefresh) onRefresh();
       } else {
         const d = await res.json();
@@ -120,6 +139,8 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
       }
     } catch (e) {
       toast.error('Failed to submit refund request');
+    } finally {
+      setSubmittingRefund(false);
     }
   };
 
@@ -157,10 +178,15 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
         body: JSON.stringify({ text: chatInput.trim(), senderName: userName || 'Admin' })
       });
       if (res.ok) {
-        const updatedMsgs = await res.json().catch(() => null);
+        const data = await res.json().catch(() => null);
+        const nextMsgs = Array.isArray(data?.chatMessages)
+          ? data.chatMessages
+          : Array.isArray(data)
+            ? data
+            : [...(resolvingTicket.chatMessages || []), { senderName: userName || 'Admin', role: userRole || 'Admin', text: chatInput.trim() }];
         setResolvingTicket(prev => prev ? {
           ...prev,
-          chatMessages: Array.isArray(updatedMsgs) ? updatedMsgs : [...(prev.chatMessages || []), { senderName: userName || 'Admin', role: userRole || 'Admin', text: chatInput.trim() }]
+          chatMessages: nextMsgs
         } : prev);
         setChatInput('');
         toast.success('Reply sent to user');
@@ -327,9 +353,9 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
                     type="button"
                     className="btn btn-outline btn-sm" 
                     style={{ color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontSize: '0.8rem', padding: '6px 10px' }}
-                    onClick={() => handleRequestRefund(c._id)}
+                    onClick={() => handleOpenRefundModal(c)}
                   >
-                    <Award size={14} /> Request Subscription Refund Cashback ($29.99)
+                    <Award size={14} /> Request Refund Cashback
                   </button>
                 )}
 
@@ -538,6 +564,77 @@ const ComplaintManagement = ({ complaints, userName, userRole, isSeniorAdmin, on
                 </button>
               </div>
             </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
+      {/* CUSTOM REFUND REQUEST MODAL */}
+      {refundModal.isOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="modal-overlay"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.75)',
+            backdropFilter: 'blur(6px)',
+            zIndex: 10060,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+          onClick={() => setRefundModal({ isOpen: false, complaint: null, amount: '' })}
+        >
+          <div
+            className="modal-content glass-panel"
+            style={{
+              maxWidth: '420px',
+              width: '100%',
+              borderRadius: '14px',
+              padding: '20px',
+              background: 'var(--panel-bg, #0f172a)',
+              border: '1px solid rgba(245, 158, 11, 0.35)'
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+              <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#fbbf24' }}>Request Refund Cashback</h3>
+              <button
+                type="button"
+                onClick={() => setRefundModal({ isOpen: false, complaint: null, amount: '' })}
+                style={{ background: 'none', border: 'none', color: '#9ca3af', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <p style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', margin: '0 0 14px 0' }}>
+              Ticket #{refundModal.complaint?.complaintId || refundModal.complaint?._id?.slice(-8)} • Enter the exact refund amount to submit for SuperAdmin approval.
+            </p>
+            <form onSubmit={handleRequestRefund} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '6px' }}>Refund Amount ($ USD)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  autoFocus
+                  className="search-input"
+                  value={refundModal.amount}
+                  onChange={e => setRefundModal(prev => ({ ...prev, amount: e.target.value }))}
+                  style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff' }}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => setRefundModal({ isOpen: false, complaint: null, amount: '' })}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={submittingRefund} style={{ background: '#f59e0b', borderColor: '#f59e0b', color: '#000', fontWeight: 700 }}>
+                  {submittingRefund ? 'Submitting...' : 'Submit Refund Request'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>,
         document.body

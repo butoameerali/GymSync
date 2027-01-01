@@ -1,6 +1,7 @@
 import Coupon from '../models/Coupon.js';
 import Gym from '../models/Gym.js';
 import mongoose from 'mongoose';
+import { isAdminRole } from '../utils/roleUtils.js';
 
 // @desc    Create a new coupon
 // @route   POST /api/gym-owner/coupons
@@ -42,6 +43,14 @@ export const createCoupon = async (req, res) => {
 // @access  Private / GymOwner
 export const getCoupons = async (req, res) => {
   try {
+    if (isAdminRole(req.user?.role)) {
+      const filter = req.query.gymId && mongoose.Types.ObjectId.isValid(req.query.gymId)
+        ? { gymId: req.query.gymId }
+        : {};
+      const coupons = await Coupon.find(filter).sort({ createdAt: -1 });
+      return res.json(coupons);
+    }
+
     const gym = await Gym.findOne({ owner: req.user._id });
     if (!gym) {
       return res.status(404).json({ message: 'Gym not found' });

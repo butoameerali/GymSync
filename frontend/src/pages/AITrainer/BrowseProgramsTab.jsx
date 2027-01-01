@@ -549,7 +549,7 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
           </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))', gap: '16px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: '18px' }}>
           {programs.map(prog => {
             const isWl = (prog.goal || prog.category || '').toLowerCase().includes('weight loss') ||
               (prog.title || '').toLowerCase().includes('weight loss');
@@ -564,101 +564,118 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
                 key={prog._id}
                 className="glass-panel"
                 style={{
-                  padding: '22px',
+                  padding: '20px',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '12px',
-                  border: isWl ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid var(--card-border)',
+                  border: isWl ? '1px solid rgba(16, 185, 129, 0.35)' : '1px solid var(--card-border)',
                   background: isWl ? 'rgba(16, 185, 129, 0.03)' : 'var(--card-bg-light)',
                   borderRadius: '16px'
                 }}
               >
-                {/* Clean Card Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                {/* Clean Card Header — Badges only (author hidden for users, admin-only) */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                  <span style={{
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                    padding: '4px 9px',
+                    borderRadius: '999px',
+                    background: isWl ? 'rgba(16, 185, 129, 0.14)' : 'rgba(99, 102, 241, 0.14)',
+                    color: isWl ? '#10b981' : '#6366f1',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.35px',
+                    whiteSpace: 'nowrap'
+                  }}>
+                    {(prog.equipmentTrack || '').toLowerCase().includes('no equipment')
+                      ? 'No Equipment'
+                      : (prog.equipmentTrack || (isWl ? 'Weight Loss' : 'Fitness'))}
+                  </span>
+                  {prog.bioMatched === false && (
                     <span style={{
-                      fontSize: '0.72rem',
+                      fontSize: '0.7rem',
                       fontWeight: 700,
-                      padding: '3px 8px',
-                      borderRadius: '6px',
-                      background: isWl ? 'rgba(16, 185, 129, 0.15)' : 'rgba(99, 102, 241, 0.15)',
-                      color: isWl ? '#10b981' : '#818cf8',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.4px'
+                      padding: '4px 9px',
+                      borderRadius: '999px',
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      color: '#ef4444',
+                      whiteSpace: 'nowrap'
                     }}>
-                      {prog.equipmentTrack || (isWl ? 'Weight Loss' : 'Fitness')}
+                      Bio Mismatch
                     </span>
-                    {prog.bioMatched === false && (
-                      <span style={{
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        padding: '3px 8px',
-                        borderRadius: '6px',
-                        background: 'rgba(239, 68, 68, 0.15)',
-                        color: '#ef4444'
-                      }}>
-                        Bio Not Matched
-                      </span>
-                    )}
-                    {prog.isExtremeProgram && (
-                      <span style={{
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        padding: '3px 8px',
-                        borderRadius: '6px',
-                        background: 'rgba(239, 68, 68, 0.15)',
-                        color: '#ef4444'
-                      }}>
-                        🔥 Extreme
-                      </span>
-                    )}
-                  </div>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    by {cleanAuthorName(prog.createdBy || prog.instructor)}
-                  </span>
-                </div>
-
-                {/* Clean Program Title */}
-                <h3 style={{ margin: '2px 0 0', fontSize: '1.05rem', lineHeight: 1.35, color: 'var(--text-primary)', fontWeight: 700 }}>
-                  {cleanProgramTitle(prog.title || prog.sourceTitle)}
-                </h3>
-
-                {/* Short Concise Description */}
-                <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.84rem', lineHeight: 1.45, minHeight: '36px' }}>
-                  {(prog.description || '').slice(0, 110)}{prog.description?.length > 110 ? '…' : ''}
-                </p>
-
-                {/* Essential Clean Metrics Row */}
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  background: 'rgba(255, 255, 255, 0.03)',
-                  border: '1px solid var(--card-border)',
-                  borderRadius: '10px',
-                  padding: '9px 12px',
-                  fontSize: '0.78rem',
-                  color: 'var(--text-secondary)',
-                  marginTop: 'auto'
-                }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Clock size={13} color="var(--primary-accent)" /> {prog.durationWeeks || 4} Weeks
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Target size={13} color="#10b981" /> {prog.daysPerWeek || 4} Days/Wk
-                  </span>
-                  {prog.expectedLossMonth1 ? (
-                    <span style={{ fontWeight: 700, color: '#10b981' }}>
-                      🎯 {prog.expectedLossMonth1.minKg}–{prog.expectedLossMonth1.maxKg} kg
-                    </span>
-                  ) : (
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Dumbbell size={13} /> {prog.difficulty || 'All Levels'}
+                  )}
+                  {prog.isExtremeProgram && (
+                    <span style={{
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      padding: '4px 9px',
+                      borderRadius: '999px',
+                      background: 'rgba(239, 68, 68, 0.12)',
+                      color: '#ef4444',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      Extreme
                     </span>
                   )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', marginTop: 'auto', paddingTop: '10px' }}>
+                {/* Short Clean Program Title */}
+                <h3 style={{
+                  margin: 0,
+                  fontSize: '1.08rem',
+                  lineHeight: 1.3,
+                  color: 'var(--text-primary)',
+                  fontWeight: 700,
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden'
+                }}>
+                  {cleanProgramTitle(prog.title || prog.sourceTitle)}
+                </h3>
+
+                {/* Brief 2-line preview (full details on View) */}
+                <p style={{
+                  margin: 0,
+                  color: 'var(--text-secondary)',
+                  fontSize: '0.84rem',
+                  lineHeight: 1.5,
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                  minHeight: '2.52em'
+                }}>
+                  {prog.description || ''}
+                </p>
+
+                {/* Compact Single-Line Metrics Row */}
+                <div style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '8px',
+                  background: 'rgba(148, 163, 184, 0.06)',
+                  border: '1px solid var(--card-border)',
+                  borderRadius: '10px',
+                  padding: '8px 12px',
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  color: 'var(--text-secondary)',
+                  marginTop: 'auto',
+                  whiteSpace: 'nowrap'
+                }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+                    <Clock size={13} color="var(--primary-accent)" /> {prog.durationWeeks || 4}w
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }}>
+                    <Target size={13} color="#10b981" /> {prog.daysPerWeek || 4}d/wk
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', color: 'var(--text-primary)' }}>
+                    <Dumbbell size={13} color="var(--text-secondary)" /> {prog.difficulty || 'Beginner'}
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', paddingTop: '2px' }}>
                   <button
                     type="button"
                     onClick={() => handleViewProgramDetails(prog)}
@@ -668,15 +685,17 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
                       alignItems: 'center',
                       justifyContent: 'center',
                       gap: '6px',
-                      fontSize: '0.85rem',
-                      padding: '9px 12px',
-                      borderColor: 'rgba(255, 255, 255, 0.2)',
-                      borderRadius: '8px',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      color: 'var(--text-primary)'
+                      fontSize: '0.84rem',
+                      fontWeight: 600,
+                      padding: '9px 10px',
+                      borderColor: 'var(--card-border)',
+                      borderRadius: '10px',
+                      background: 'rgba(148, 163, 184, 0.06)',
+                      color: 'var(--text-primary)',
+                      whiteSpace: 'nowrap'
                     }}
                   >
-                    <Eye size={15} /> View Program
+                    <Eye size={14} /> View
                   </button>
 
                   {isCurrentActive ? (
@@ -689,17 +708,18 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: '6px',
-                        fontSize: '0.85rem',
-                        padding: '9px 12px',
-                        borderRadius: '8px',
-                        background: 'rgba(16, 185, 129, 0.2)',
+                        fontSize: '0.84rem',
+                        padding: '9px 10px',
+                        borderRadius: '10px',
+                        background: 'rgba(16, 185, 129, 0.16)',
                         color: '#10b981',
-                        border: '1px solid rgba(16, 185, 129, 0.4)',
+                        border: '1px solid rgba(16, 185, 129, 0.35)',
                         fontWeight: 600,
-                        cursor: 'default'
+                        cursor: 'default',
+                        whiteSpace: 'nowrap'
                       }}
                     >
-                      <Check size={15} /> Currently Active
+                      <Check size={14} /> Active
                     </button>
                   ) : prog.bioMatched === false ? (
                     <button
@@ -712,16 +732,17 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
                         justifyContent: 'center',
                         gap: '6px',
                         fontSize: '0.82rem',
-                        padding: '9px 12px',
-                        borderRadius: '8px',
+                        padding: '9px 10px',
+                        borderRadius: '10px',
                         background: 'rgba(239, 68, 68, 0.12)',
                         color: '#ef4444',
                         border: '1px solid rgba(239, 68, 68, 0.35)',
                         fontWeight: 600,
-                        cursor: 'not-allowed'
+                        cursor: 'not-allowed',
+                        whiteSpace: 'nowrap'
                       }}
                     >
-                      Bio Not Matched
+                      Locked
                     </button>
                   ) : (
                     <button
@@ -733,19 +754,21 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
-                        gap: '6px',
-                        fontSize: '0.85rem',
-                        padding: '9px 12px',
-                        borderRadius: '8px',
-                        background: hasActiveProgram ? 'rgba(255, 255, 255, 0.08)' : (isWl ? '#10b981' : undefined),
+                        gap: '5px',
+                        fontSize: '0.84rem',
+                        fontWeight: 600,
+                        padding: '9px 10px',
+                        borderRadius: '10px',
+                        background: hasActiveProgram ? 'rgba(148, 163, 184, 0.12)' : (isWl ? '#10b981' : undefined),
                         color: hasActiveProgram ? 'var(--text-secondary)' : undefined,
-                        border: hasActiveProgram ? '1px dashed var(--card-border)' : undefined
+                        border: hasActiveProgram ? '1px dashed var(--card-border)' : undefined,
+                        whiteSpace: 'nowrap'
                       }}
                       title={hasActiveProgram ? `Finish or un-enroll from "${cleanProgramTitle(activeUserProgram.title)}" first` : 'Start this program'}
                     >
                       {applying === prog._id ? 'Starting…' : (
                         <>
-                          Start Program <ChevronRight size={15} />
+                          Start <ChevronRight size={14} />
                         </>
                       )}
                     </button>
@@ -805,7 +828,7 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
                     </span>
                   )}
                   {detailProgram.programLevel && (
-                    <span className="badge" style={{ background: 'rgba(255,255,255,0.08)', color: 'var(--text-primary)', fontSize: '0.72rem', fontWeight: 600 }}>
+                    <span className="badge" style={{ background: 'var(--card-bg-light)', color: 'var(--text-primary)', fontSize: '0.72rem', fontWeight: 600 }}>
                       Level: {detailProgram.programLevel}
                     </span>
                   )}
@@ -819,9 +842,6 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
                 <h2 style={{ margin: 0, fontSize: '1.3rem', fontWeight: 800, color: 'var(--text-primary)', lineHeight: 1.3 }}>
                   {detailProgram.title || detailProgram.sourceTitle}
                 </h2>
-                <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                  Curated by <strong>{detailProgram.createdBy || detailProgram.instructor || 'Certified Fitness Trainer'}</strong> • Version {detailProgram.version || 1}
-                </span>
               </div>
 
               <button
@@ -859,7 +879,7 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
               display: 'grid',
               gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
               gap: '10px',
-              background: 'rgba(255,255,255,0.03)',
+              background: 'var(--card-bg-light)',
               border: '1px solid var(--card-border)',
               borderRadius: '12px',
               padding: '12px 16px'
@@ -1139,7 +1159,7 @@ export const BrowseProgramsTab = ({ onProgramApplied, activeUserProgram, initial
             {detailActiveTab === 'eligibility' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div style={{
-                  background: 'rgba(255,255,255,0.03)',
+                  background: 'var(--card-bg-light)',
                   border: '1px solid var(--card-border)',
                   borderRadius: '12px',
                   padding: '16px'

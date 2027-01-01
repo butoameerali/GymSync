@@ -20,14 +20,43 @@ import {
   ShieldCheck,
   Settings2,
   Menu,
-  X
+  X,
+  Tag
 } from 'lucide-react';
 
+const NavCountBadge = ({ count, color = '#f59e0b' }) => {
+  if (!count || count <= 0) return null;
+  return (
+    <span style={{
+      marginLeft: 'auto',
+      minWidth: '20px',
+      height: '20px',
+      padding: '0 6px',
+      borderRadius: '999px',
+      background: color,
+      color: '#0b0f19',
+      fontSize: '0.7rem',
+      fontWeight: 800,
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center'
+    }}>
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+};
+
 const AdminLayout = ({ children }) => {
-  const { user, role, logout } = useAdminAuth();
+  const { user, role, logout, authHeaders } = useAdminAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [badgeCounts, setBadgeCounts] = useState({
+    pendingGymApprovals: 0,
+    reportedPosts: 0,
+    pendingComplaints: 0,
+    pendingPayments: 0
+  });
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -39,6 +68,31 @@ const AdminLayout = ({ children }) => {
   const isModerator = roleNormalized === 'complaintmoderator';
   const isInstructor = roleNormalized === 'fitnessinstructor';
   const isStoreManager = roleNormalized === 'storemanager';
+
+  useEffect(() => {
+    if (!isAdmin && !isModerator) return;
+    let active = true;
+    const loadCounts = async () => {
+      try {
+        const res = await fetch('/api/admin/stats', { headers: authHeaders() });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data) {
+          setBadgeCounts({
+            pendingGymApprovals: data.pendingGymApprovals || 0,
+            reportedPosts: data.reportedPosts || 0,
+            pendingComplaints: data.pendingComplaints || 0,
+            pendingPayments: data.pendingPayments || 0
+          });
+        }
+      } catch {
+        // Non-blocking sidebar badges
+      }
+    };
+    loadCounts();
+    const timer = setInterval(loadCounts, 60000);
+    return () => { active = false; clearInterval(timer); };
+  }, [isAdmin, isModerator, authHeaders]);
 
   const handleSignOut = () => {
     logout();
@@ -100,14 +154,16 @@ const AdminLayout = ({ children }) => {
         </div>
 
         <nav className="admin-nav">
-          <NavLink
-            to="/"
-            end
-            className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
-          >
-            <BarChart2 size={18} />
-            <span>{isStoreManager ? 'Store Overview' : 'Operational Metrics'}</span>
-          </NavLink>
+          {isAdmin && (
+            <NavLink
+              to="/"
+              end
+              className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
+            >
+              <BarChart2 size={18} />
+              <span>Operational Metrics</span>
+            </NavLink>
+          )}
 
           {isStoreManager && (
             <>
@@ -136,6 +192,7 @@ const AdminLayout = ({ children }) => {
             >
               <Building size={18} />
               <span>Gym Verifications</span>
+              <NavCountBadge count={badgeCounts.pendingGymApprovals} color="#f59e0b" />
             </NavLink>
           )}
 
@@ -173,6 +230,7 @@ const AdminLayout = ({ children }) => {
             >
               <ShieldAlert size={18} />
               <span>Content Moderation</span>
+              <NavCountBadge count={badgeCounts.reportedPosts} color="#ef4444" />
             </NavLink>
           )}
 
@@ -183,6 +241,7 @@ const AdminLayout = ({ children }) => {
             >
               <MessageSquare size={18} />
               <span>Complaints Queue</span>
+              <NavCountBadge count={badgeCounts.pendingComplaints} color="#f59e0b" />
             </NavLink>
           )}
 
@@ -193,6 +252,17 @@ const AdminLayout = ({ children }) => {
             >
               <CreditCard size={18} />
               <span>Payment Verifications</span>
+              <NavCountBadge count={badgeCounts.pendingPayments} color="#34d399" />
+            </NavLink>
+          )}
+
+          {isAdmin && (
+            <NavLink
+              to="/discount-campaigns"
+              className={({ isActive }) => `admin-nav-item ${isActive ? 'active' : ''}`}
+            >
+              <Tag size={18} />
+              <span>Discount Campaigns</span>
             </NavLink>
           )}
 

@@ -4,7 +4,6 @@ import { Activity, Bell } from 'lucide-react';
 import AppSidebar from './AppSidebar';
 import RightSuggestions from './RightSuggestions';
 import GuestBanner from '../common/GuestBanner';
-import GlobalChat from '../chat/GlobalChat';
 
 const AppLayout = ({ children }) => {
   const location = useLocation();
@@ -72,8 +71,6 @@ const AppLayout = ({ children }) => {
       ) : isReelsPage ? (
         <div className="app-right-column reels-right-empty" aria-hidden="true" />
       ) : null}
-
-      <GlobalChat />
     </div>
   );
 };

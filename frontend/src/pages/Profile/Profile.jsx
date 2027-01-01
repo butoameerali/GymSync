@@ -428,19 +428,29 @@ const TraineeProfileView = ({ isOwnProfile, activeUserName, loggedInUserName, lo
   const handleChangePassword = async (e) => {
     e.preventDefault();
     setPasswordMessage(''); setPasswordError('');
-    if (!currentPassword || !newPassword || !confirmPassword) { setPasswordError('Please fill in all password fields.'); return; }
+    const hasLocalPassword =
+      userData?.hasPassword === true
+        ? true
+        : userData?.hasPassword === false
+          ? false
+          : !Boolean(userData?.isGoogleApproved);
+    if ((hasLocalPassword && !currentPassword) || !newPassword || !confirmPassword) {
+      setPasswordError('Please fill in all password fields.');
+      return;
+    }
     if (newPassword !== confirmPassword) { setPasswordError('New passwords do not match.'); return; }
-    if (newPassword.length < 6) { setPasswordError('New password must be at least 6 characters long.'); return; }
+    if (newPassword.length < 8) { setPasswordError('New password must be at least 8 characters long.'); return; }
     try {
       const res = await fetch('/api/auth/change-password', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}) },
-        body: JSON.stringify({ currentPassword, newPassword })
+        body: JSON.stringify(hasLocalPassword ? { currentPassword, newPassword } : { newPassword })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Password update failed');
-      setPasswordMessage('Password updated successfully.');
+      setPasswordMessage(data.message || (hasLocalPassword ? 'Password updated successfully.' : 'Password set successfully.'));
       setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
+      setUserData((prev) => ({ ...(prev || {}), hasPassword: true }));
     } catch (err) { setPasswordError(err.message || 'Unable to update password.'); }
   };
 

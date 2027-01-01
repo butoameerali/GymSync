@@ -6,6 +6,52 @@ import Attendance from '../models/Attendance.js';
 import Post from '../models/Post.js';
 import TourRequest from '../models/TourRequest.js';
 import Coupon from '../models/Coupon.js';
+import Payment from '../models/Payment.js';
+import { getFacilitySlotsAvailability } from '../utils/slotAvailability.js';
+
+// Check whether a user is currently or was previously a member/subscriber of a gym
+const hasUserBeenGymMember = async (user, gym) => {
+  if (!user || !gym) return false;
+  const userIdStr = String(user._id);
+  const gymIdStr = String(gym._id);
+
+  try {
+    const payment = await Payment.findOne({
+      gymId: gym._id,
+      paymentType: 'GymMembership',
+      status: 'Completed',
+      $or: [
+        { userId: user._id },
+        ...(user.name ? [{ userName: user.name }] : [])
+      ]
+    }).select('_id').lean();
+    if (payment) return true;
+  } catch {}
+
+  try {
+    const plan = await GymPlan.findOne({
+      gymId: gymIdStr,
+      $or: [
+        { memberId: userIdStr },
+        ...(user.name ? [{ memberName: user.name }] : [])
+      ]
+    }).select('_id').lean();
+    if (plan) return true;
+  } catch {}
+
+  try {
+    const attendance = await Attendance.findOne({
+      gymId: gym._id,
+      $or: [
+        { userId: user._id },
+        ...(user.name ? [{ memberName: user.name }] : [])
+      ]
+    }).select('_id').lean();
+    if (attendance) return true;
+  } catch {}
+
+  return false;
+};
 
 // @desc    Get gym details for a specific user's gym (owner or member)
 // @route   GET /api/gyms/my-gym/:userId
@@ -161,11 +207,18 @@ export const getGymById = async (req, res) => {
       notes: e.notes || ''
     }));
 
+    const isOwnerViewer = Boolean(
+      req.user && ((gym.owner && String(gym.owner) === String(req.user._id)) || gym.ownerName === req.user.name)
+    );
+    const canReview = Boolean(req.user && !isOwnerViewer && (await hasUserBeenGymMember(req.user, gym)));
+
     return res.json({
       _id: gym._id,
       id: gym._id,
       name: gym.name,
       branchName: gym.branchName || gym.name,
+      gymType: gym.gymType || 'Fitness Facility',
+      facilityType: gym.gymType || 'Fitness Facility',
       location: gym.location,
       address: gym.address || gym.location,
       city: gym.city || '',
@@ -174,6 +227,9 @@ export const getGymById = async (req, res) => {
       googleMapsUrl: gym.googleMapsUrl || '',
       approvalStatus: gym.approvalStatus || 'Draft',
       monthlyFee: Number(gym.monthlyFee) || 0,
+      hourlyRate: Number(gym.hourlyRate) || 0,
+      bookingMode: gym.bookingMode || 'OpenAccess',
+      ownerPaymentAccounts: gym.ownerPaymentAccounts || null,
       admissionFee: Number(gym.admissionFee) || 0,
       securityDeposit: Number.isFinite(gym.securityDeposit) ? gym.securityDeposit : 0,
       securityDepositRefundable: gym.securityDepositRefundable ?? true,
@@ -181,7 +237,9 @@ export const getGymById = async (req, res) => {
       yearlyDiscountPercent: Number.isFinite(gym.yearlyDiscountPercent) ? gym.yearlyDiscountPercent : 0,
       trainerPolicy,
       trainerIncluded: Boolean(gym.trainerIncluded || trainerPolicy.guidanceTrainer || trainerPolicy.personalTrainer),
-      bankDetails: gym.bankDetails,
+      ...(req.user && (isOwnerViewer || ['Admin', 'SuperAdmin'].includes(req.user.role))
+        ? { bankDetails: gym.bankDetails, ownerEmail: gym.ownerEmail }
+        : {}),
       description: gym.description || '',
       facilities: gym.facilities || [],
       equipmentImages: gym.equipmentImages || [],
@@ -193,10 +251,12 @@ export const getGymById = async (req, res) => {
       photos: gym.photos || [],
       rating: gym.rating || 0,
       reviews: gym.reviews || [],
+      canReview,
       timings: gym.timings || null,
+      requireOwnerApproval: gym.requireOwnerApproval !== false,
+      timeSlots: await getFacilitySlotsAvailability(gym),
       todayTrainingTip: typeof gym.todayTrainingTip === 'string' ? gym.todayTrainingTip : (gym.todayTrainingTip?.today || ''),
       ownerName: gym.ownerName,
-      ownerEmail: gym.ownerEmail,
       annualSubscriptionFee: gym.annualSubscriptionFee || 20,
       subscriptionPaid: gym.subscriptionPaid || false,
       subscriptionPaidAt: gym.subscriptionPaidAt || null,
@@ -234,11 +294,18 @@ export const getGymsList = async (req, res) => {
       minPrice,
       maxPrice,
       hasTrainer,
+      guidanceTrainer,
+      personalTrainer,
       femaleFriendly,
       genderAccess = '',
       femaleTrainer,
+      hasOffers,
+      yearlyPlan,
+      minRating,
       area = '',
       trainingType = '',
+      facilityType = '',
+      gymType = '',
       sort = ''
     } = req.query || {};
 
@@ -308,6 +375,8 @@ export const getGymsList = async (req, res) => {
         id: g._id,
         name: g.name,
         branchName: g.branchName || g.name,
+        gymType: g.gymType || 'Fitness Facility',
+        facilityType: g.gymType || 'Fitness Facility',
         location: g.location,
         address: g.address || g.location,
         city: g.city || '',
@@ -316,6 +385,9 @@ export const getGymsList = async (req, res) => {
         googleMapsUrl: g.googleMapsUrl || '',
         approvalStatus: g.approvalStatus || 'Approved',
         monthlyFee: Number(g.monthlyFee) || 0,
+        hourlyRate: Number(g.hourlyRate) || 0,
+        bookingMode: g.bookingMode || 'OpenAccess',
+        ownerPaymentAccounts: g.ownerPaymentAccounts || null,
         admissionFee: Number(g.admissionFee) || 0,
         securityDeposit: Number.isFinite(g.securityDeposit) ? g.securityDeposit : 0,
         securityDepositRefundable: g.securityDepositRefundable ?? true,
@@ -367,6 +439,7 @@ export const getGymsList = async (req, res) => {
       results = results.filter(g =>
         (g.name || '').toLowerCase().includes(q) ||
         (g.branchName || '').toLowerCase().includes(q) ||
+        (g.gymType || '').toLowerCase().includes(q) ||
         (g.location || '').toLowerCase().includes(q) ||
         (g.city || '').toLowerCase().includes(q) ||
         (g.address || '').toLowerCase().includes(q) ||
@@ -386,6 +459,27 @@ export const getGymsList = async (req, res) => {
 
     if (String(hasTrainer).toLowerCase() === 'true') {
       results = results.filter(g => g.trainerIncluded);
+    }
+
+    if (String(guidanceTrainer).toLowerCase() === 'true') {
+      results = results.filter(g => g.trainerPolicy?.guidanceTrainer);
+    }
+
+    if (String(personalTrainer).toLowerCase() === 'true') {
+      results = results.filter(g => g.trainerPolicy?.personalTrainer);
+    }
+
+    if (String(hasOffers).toLowerCase() === 'true') {
+      results = results.filter(g => Array.isArray(g.activeOffers) && g.activeOffers.length > 0);
+    }
+
+    if (String(yearlyPlan).toLowerCase() === 'true') {
+      results = results.filter(g => g.offersYearlyPlan);
+    }
+
+    const minRat = Number(minRating);
+    if (Number.isFinite(minRat) && minRat > 0) {
+      results = results.filter(g => Number(g.rating || 0) >= minRat);
     }
 
     if (String(femaleFriendly).toLowerCase() === 'true' || String(genderAccess).toLowerCase() === 'women') {
@@ -412,6 +506,14 @@ export const getGymsList = async (req, res) => {
         (g.address || '').toLowerCase().includes(areaQ) ||
         (g.city || '').toLowerCase().includes(areaQ) ||
         (g.branchName || '').toLowerCase().includes(areaQ)
+      );
+    }
+
+    const requestedFacilityType = String(facilityType || gymType || '').trim().toLowerCase();
+    if (requestedFacilityType) {
+      results = results.filter(g =>
+        (g.gymType || '').toLowerCase().includes(requestedFacilityType) ||
+        (g.facilityType || '').toLowerCase().includes(requestedFacilityType)
       );
     }
 
@@ -570,6 +672,29 @@ export const getUserTourRequests = async (req, res) => {
   }
 };
 
+// @desc    Get real-time time slot availability & capacity for a facility
+// @route   GET /api/gyms/:id/slots
+// @access  Public
+export const getFacilitySlots = async (req, res) => {
+  try {
+    const gym = await Gym.findById(req.params.id).select('name timeSlots requireOwnerApproval timings');
+    if (!gym) {
+      return res.status(404).json({ message: 'Facility not found' });
+    }
+    const slots = await getFacilitySlotsAvailability(gym);
+    return res.json({
+      facilityId: gym._id,
+      facilityName: gym.name,
+      requireOwnerApproval: gym.requireOwnerApproval !== false,
+      timings: gym.timings || null,
+      slots
+    });
+  } catch (error) {
+    console.error('getFacilitySlots error:', error);
+    return res.status(500).json({ message: 'Failed to load facility time slots' });
+  }
+};
+
 // @desc    Submit a member review for a gym
 // @route   POST /api/gyms/:id/reviews
 // @access  Private
@@ -585,6 +710,20 @@ export const addGymReview = async (req, res) => {
     const gym = await Gym.findById(req.params.id);
     if (!gym) {
       return res.status(404).json({ message: 'Gym not found' });
+    }
+
+    const isOwner = Boolean(
+      (gym.owner && String(gym.owner) === String(req.user._id)) || gym.ownerName === req.user.name
+    );
+    if (isOwner) {
+      return res.status(403).json({ message: 'Gym owners cannot review their own facility.' });
+    }
+
+    const eligibleMember = await hasUserBeenGymMember(req.user, gym);
+    if (!eligibleMember) {
+      return res.status(403).json({
+        message: 'Only current or past members of this gym can leave a review.'
+      });
     }
 
     gym.reviews = gym.reviews || [];

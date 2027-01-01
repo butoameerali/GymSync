@@ -1,0 +1,796 @@
+{
+  "completed": {
+    "EX-PT-ARM-CIRCLES-01": {
+      "name": "Arm Circles",
+      "gif": "/exercises/arm-circles-01.gif",
+      "gifKb": 1510.0,
+      "timestamp": "2026-12-26T03:10:21Z"
+    },
+    "EX-HOME-CORE-01": {
+      "name": "Bird Dog",
+      "gif": "/exercises/bird-dog-01.gif",
+      "gifKb": 1650.6,
+      "timestamp": "2026-12-26T03:13:22Z"
+    },
+    "EX-HOME-GLUTE-01": {
+      "name": "Bodyweight Glute Kickback (Donkey Kicks)",
+      "gif": "/exercises/bodyweight-glute-kickback-01.gif",
+      "gifKb": 1522.8,
+      "timestamp": "2026-12-26T03:14:12Z"
+    },
+    "EX-PT-BUTT-KICKS-01": {
+      "name": "Butt Kicks",
+      "gif": "/exercises/butt-kicks-01.gif",
+      "gifKb": 1316.9,
+      "timestamp": "2026-12-26T03:15:02Z"
+    },
+    "EX-PT-HIP-CIRCLES-01": {
+      "name": "Hip Circles",
+      "gif": "/exercises/hip-circles-01.gif",
+      "gifKb": 1225.1,
+      "timestamp": "2026-12-26T03:15:56Z"
+    },
+    "EX-PT-NECK-ROLLS-01": {
+      "name": "Neck Rotations & Rolls",
+      "gif": "/exercises/neck-rotations-rolls-01.gif",
+      "gifKb": 1571.7,
+      "timestamp": "2026-12-26T03:16:45Z"
+    },
+    "EX-PT-SHOULDER-ROLLS-01": {
+      "name": "Shoulder Rolls & Shrugs",
+      "gif": "/exercises/shoulder-rolls-shrugs-01.gif",
+      "gifKb": 1182.0,
+      "timestamp": "2026-12-26T03:17:36Z"
+    },
+    "EX-PT-SIDE-BENDS-01": {
+      "name": "Standing Side Bends",
+      "gif": "/exercises/standing-side-bends-01.gif",
+      "gifKb": 1746.0,
+      "timestamp": "2026-12-26T03:18:29Z"
+    },
+    "EX-PT-TOE-TOUCH-01": {
+      "name": "Standing Toe Touches",
+      "gif": "/exercises/standing-toe-touches-01.gif",
+      "gifKb": 1378.8,
+      "timestamp": "2026-12-26T03:19:20Z"
+    },
+    "EX-PT-TORSO-TWISTS-01": {
+      "name": "Torso Twists",
+      "gif": "/exercises/torso-twists-01.gif",
+      "gifKb": 1558.6,
+      "timestamp": "2026-12-26T03:20:12Z"
+    },
+    "EX-PT-WRIST-ANKLE-01": {
+      "name": "Wrist & Ankle Rotations",
+      "gif": "/exercises/wrist-ankle-rotations-01.gif",
+      "gifKb": 1299.1,
+      "timestamp": "2026-12-26T03:21:11Z"
+    },
+    "EX-H-0436": {
+      "name": "Chest Tap Push-up (male)",
+      "gif": "/exercises/chest-tap-push-up-0436.gif",
+      "gifKb": 1505.8,
+      "timestamp": "2026-12-26T03:22:50Z"
+    },
+    "EX-H-0441": {
+      "name": "Clock Push-up",
+      "gif": "/exercises/clock-push-up-0441.gif",
+      "gifKb": 1559.6,
+      "timestamp": "2026-12-26T03:23:47Z"
+    },
+    "EX-H-0443": {
+      "name": "Close-grip Push-up",
+      "gif": "/exercises/close-grip-push-up-0443.gif",
+      "gifKb": 1317.2,
+      "timestamp": "2026-12-26T03:24:40Z"
+    },
+    "EX-H-0444": {
+      "name": "Close-grip Push-up (on Knees)",
+      "gif": "/exercises/close-grip-push-up-0444.gif",
+      "gifKb": 1379.8,
+      "timestamp": "2026-12-26T03:25:31Z"
+    },
+    "EX-H-0457": {
+      "name": "Decline Push-up",
+      "gif": "/exercises/decline-push-up-0457.gif",
+      "gifKb": 1477.0,
+      "timestamp": "2026-12-26T03:26:24Z"
+    },
+    "EX-H-0460": {
+      "name": "Diamond Push-up",
+      "gif": "/exercises/diamond-push-up-0460.gif",
+      "gifKb": 1434.2,
+      "timestamp": "2026-12-26T03:27:14Z"
+    },
+    "EX-H-0749": {
+      "name": "Elbow Lift - Reverse Push-up",
+      "gif": "/exercises/elbow-lift-reverse-push-up-0749.gif",
+      "gifKb": 1514.6,
+      "timestamp": "2026-12-26T03:28:09Z"
+    },
+    "EX-H-0813": {
+      "name": "Full Planche Push-up",
+      "gif": "/exercises/full-planche-push-up-0813.gif",
+      "gifKb": 1567.1,
+      "timestamp": "2026-12-26T03:28:58Z"
+    },
+    "EX-H-0829": {
+      "name": "Handstand Push-up",
+      "gif": "/exercises/handstand-push-up-0829.gif",
+      "gifKb": 1204.5,
+      "timestamp": "2026-12-26T03:29:49Z"
+    },
+    "EX-H-0846": {
+      "name": "Incline Close-grip Push-up",
+      "gif": "/exercises/incline-close-grip-push-up-0846.gif",
+      "gifKb": 1508.4,
+      "timestamp": "2026-12-26T03:30:43Z"
+    },
+    "EX-H-0849": {
+      "name": "Incline Push-up",
+      "gif": "/exercises/incline-push-up-0849.gif",
+      "gifKb": 1732.0,
+      "timestamp": "2026-12-26T03:31:33Z"
+    },
+    "EX-H-0850": {
+      "name": "Incline Push-up (on Box)",
+      "gif": "/exercises/incline-push-up-0850.gif",
+      "gifKb": 1624.6,
+      "timestamp": "2026-12-26T03:32:22Z"
+    },
+    "EX-H-0851": {
+      "name": "Incline Reverse Grip Push-up",
+      "gif": "/exercises/incline-reverse-grip-push-up-0851.gif",
+      "gifKb": 1684.8,
+      "timestamp": "2026-12-26T03:33:18Z"
+    },
+    "EX-H-0919": {
+      "name": "Kneeling Push-up (male)",
+      "gif": "/exercises/kneeling-push-up-0919.gif",
+      "gifKb": 1729.4,
+      "timestamp": "2026-12-26T03:34:12Z"
+    },
+    "EX-H-1021": {
+      "name": "Modified Hindu Push-up (male)",
+      "gif": "/exercises/modified-hindu-push-up-1021.gif",
+      "gifKb": 1496.8,
+      "timestamp": "2026-12-26T03:35:06Z"
+    },
+    "EX-CARDIO-01": {
+      "name": "Outdoor Running / Jogging",
+      "gif": "/exercises/outdoor-running-jogging-01.gif",
+      "gifKb": 1625.0,
+      "timestamp": "2026-12-26T03:35:57Z"
+    },
+    "EX-H-1043": {
+      "name": "Outside Leg Kick Push-up",
+      "gif": "/exercises/outside-leg-kick-push-up-1043.gif",
+      "gifKb": 1521.9,
+      "timestamp": "2026-12-26T03:36:48Z"
+    },
+    "EX-H-1048": {
+      "name": "Pike-to-cobra Push-up",
+      "gif": "/exercises/pike-to-cobra-push-up-1048.gif",
+      "gifKb": 1417.9,
+      "timestamp": "2026-12-26T03:37:37Z"
+    },
+    "EX-H-1064": {
+      "name": "Push-up",
+      "gif": "/exercises/push-up-1064.gif",
+      "gifKb": 1485.3,
+      "timestamp": "2026-12-26T03:38:36Z"
+    },
+    "EX-H-1068": {
+      "name": "Push-up (wall)",
+      "gif": "/exercises/push-up-1068.gif",
+      "gifKb": 1552.7,
+      "timestamp": "2026-12-26T03:39:25Z"
+    },
+    "EX-H-1069": {
+      "name": "Push-up (wall) V. 2",
+      "gif": "/exercises/push-up-v-2-1069.gif",
+      "gifKb": 1506.5,
+      "timestamp": "2026-12-26T03:40:18Z"
+    },
+    "EX-H-1071": {
+      "name": "Push-up Inside Leg Kick",
+      "gif": "/exercises/push-up-inside-leg-kick-1071.gif",
+      "gifKb": 1421.5,
+      "timestamp": "2026-12-26T03:41:07Z"
+    },
+    "EX-H-1073": {
+      "name": "Push-up On Lower Arms",
+      "gif": "/exercises/push-up-on-lower-arms-1073.gif",
+      "gifKb": 1193.5,
+      "timestamp": "2026-12-26T03:42:02Z"
+    },
+    "EX-H-1074": {
+      "name": "Push-up Plus",
+      "gif": "/exercises/push-up-plus-1074.gif",
+      "gifKb": 1559.6,
+      "timestamp": "2026-12-26T03:42:51Z"
+    },
+    "EX-H-1075": {
+      "name": "Push-up To Side Plank",
+      "gif": "/exercises/push-up-to-side-plank-1075.gif",
+      "gifKb": 1474.1,
+      "timestamp": "2026-12-26T03:43:54Z"
+    },
+    "EX-H-1079": {
+      "name": "Raise Single Arm Push-up",
+      "gif": "/exercises/raise-single-arm-push-up-1079.gif",
+      "gifKb": 1625.5,
+      "timestamp": "2026-12-26T03:44:42Z"
+    },
+    "EX-H-1115": {
+      "name": "Scapula Push-up",
+      "gif": "/exercises/scapula-push-up-1115.gif",
+      "gifKb": 1250.1,
+      "timestamp": "2026-12-26T03:45:36Z"
+    },
+    "EX-H-1132": {
+      "name": "Shoulder Tap Push-up",
+      "gif": "/exercises/shoulder-tap-push-up-1132.gif",
+      "gifKb": 1478.8,
+      "timestamp": "2026-12-26T03:46:29Z"
+    },
+    "EX-H-1141": {
+      "name": "Side Push-up",
+      "gif": "/exercises/side-push-up-1141.gif",
+      "gifKb": 1649.2,
+      "timestamp": "2026-12-26T03:47:23Z"
+    },
+    "EX-H-1145": {
+      "name": "Single Arm Push-up",
+      "gif": "/exercises/single-arm-push-up-1145.gif",
+      "gifKb": 1398.7,
+      "timestamp": "2026-12-26T03:48:14Z"
+    },
+    "EX-H-1248": {
+      "name": "Superman Push-up",
+      "gif": "/exercises/superman-push-up-1248.gif",
+      "gifKb": 1640.5,
+      "timestamp": "2026-12-26T03:49:06Z"
+    },
+    "EX-H-1250": {
+      "name": "Suspended Push-up",
+      "gif": "/exercises/suspended-push-up-1250.gif",
+      "gifKb": 1593.1,
+      "timestamp": "2026-12-26T03:49:59Z"
+    },
+    "EX-H-0051": {
+      "name": "Band Close-grip Push-up",
+      "gif": "/exercises/band-close-grip-push-up-0051.gif",
+      "gifKb": 1480.8,
+      "timestamp": "2026-12-26T03:50:58Z"
+    },
+    "EX-H-0901": {
+      "name": "Kettlebell Plyo Push-up",
+      "gif": "/exercises/kettlebell-plyo-push-up-0901.gif",
+      "gifKb": 1772.9,
+      "timestamp": "2026-12-26T03:51:50Z"
+    },
+    "EX-H-1027": {
+      "name": "Narrow Push-up On Exercise Ball",
+      "gif": "/exercises/narrow-push-up-on-exercise-ball-1027.gif",
+      "gifKb": 1781.4,
+      "timestamp": "2026-12-26T03:52:46Z"
+    },
+    "EX-H-1065": {
+      "name": "Push-up (bosu Ball)",
+      "gif": "/exercises/push-up-1065.gif",
+      "gifKb": 1499.1,
+      "timestamp": "2026-12-26T03:53:37Z"
+    },
+    "EX-H-1067": {
+      "name": "Push-up (on Stability Ball)",
+      "gif": "/exercises/push-up-1067.gif",
+      "gifKb": 1593.7,
+      "timestamp": "2026-12-26T03:54:38Z"
+    },
+    "EX-H-1070": {
+      "name": "Push-up Close-grip Off Dumbbell",
+      "gif": "/exercises/push-up-close-grip-off-dumbbell-1070.gif",
+      "gifKb": 1605.8,
+      "timestamp": "2026-12-26T03:55:52Z"
+    },
+    "EX-H-1072": {
+      "name": "Push-up Medicine Ball",
+      "gif": "/exercises/push-up-medicine-ball-1072.gif",
+      "gifKb": 1458.0,
+      "timestamp": "2026-12-26T03:56:58Z"
+    },
+    "EX-H-0001": {
+      "name": "3/4 Sit-up",
+      "gif": "/exercises/3-4-sit-up-0001.gif",
+      "gifKb": 1437.8,
+      "timestamp": "2026-12-26T03:58:09Z"
+    },
+    "EX-H-0002": {
+      "name": "45\u00b0 Side Bend",
+      "gif": "/exercises/45-side-bend-0002.gif",
+      "gifKb": 1649.8,
+      "timestamp": "2026-12-26T03:59:32Z"
+    },
+    "EX-H-0003": {
+      "name": "Air Bike",
+      "gif": "/exercises/air-bike-0003.gif",
+      "gifKb": 1597.6,
+      "timestamp": "2026-12-26T04:00:31Z"
+    },
+    "EX-H-0004": {
+      "name": "All Fours Quad Stretch",
+      "gif": "/exercises/all-fours-quad-stretch-0004.gif",
+      "gifKb": 1439.3,
+      "timestamp": "2026-12-26T04:01:48Z"
+    },
+    "EX-H-0005": {
+      "name": "Alternate Heel Touchers",
+      "gif": "/exercises/alternate-heel-touchers-0005.gif",
+      "gifKb": 1398.0,
+      "timestamp": "2026-12-26T04:02:45Z"
+    },
+    "EX-H-0007": {
+      "name": "Ankle Circles",
+      "gif": "/exercises/ankle-circles-0007.gif",
+      "gifKb": 1257.8,
+      "timestamp": "2026-12-26T04:03:39Z"
+    },
+    "EX-H-0008": {
+      "name": "Archer Pull Up",
+      "gif": "/exercises/archer-pull-up-0008.gif",
+      "gifKb": 1594.2,
+      "timestamp": "2026-12-26T04:04:44Z"
+    },
+    "EX-H-0009": {
+      "name": "Archer Push Up",
+      "gif": "/exercises/archer-push-up-0009.gif",
+      "gifKb": 1570.3,
+      "timestamp": "2026-12-26T04:05:47Z"
+    },
+    "EX-H-0010": {
+      "name": "Arm Slingers Hanging Bent Knee Legs",
+      "gif": "/exercises/arm-slingers-hanging-bent-knee-legs-0010.gif",
+      "gifKb": 1375.8,
+      "timestamp": "2026-12-26T04:06:58Z"
+    },
+    "EX-H-0011": {
+      "name": "Arm Slingers Hanging Straight Legs",
+      "gif": "/exercises/arm-slingers-hanging-straight-legs-0011.gif",
+      "gifKb": 1571.7,
+      "timestamp": "2026-12-26T04:08:06Z"
+    },
+    "EX-H-0012": {
+      "name": "Arms Apart Circular Toe Touch (male)",
+      "gif": "/exercises/arms-apart-circular-toe-touch-0012.gif",
+      "gifKb": 1703.5,
+      "timestamp": "2026-12-26T04:09:10Z"
+    },
+    "EX-H-0013": {
+      "name": "Arms Overhead Full Sit-up (male)",
+      "gif": "/exercises/arms-overhead-full-sit-up-0013.gif",
+      "gifKb": 1775.8,
+      "timestamp": "2026-12-26T04:10:25Z"
+    },
+    "EX-H-0036": {
+      "name": "Astride Jumps (male)",
+      "gif": "/exercises/astride-jumps-0036.gif",
+      "gifKb": 1828.5,
+      "timestamp": "2026-12-30T22:04:41Z"
+    },
+    "EX-H-0037": {
+      "name": "Back And Forth Step",
+      "gif": "/exercises/back-and-forth-step-0037.gif",
+      "gifKb": 1552.3,
+      "timestamp": "2026-12-30T22:05:42Z"
+    },
+    "EX-H-0039": {
+      "name": "Back Lever",
+      "gif": "/exercises/back-lever-0039.gif",
+      "gifKb": 1323.4,
+      "timestamp": "2026-12-30T22:06:29Z"
+    },
+    "EX-H-0040": {
+      "name": "Back Pec Stretch",
+      "gif": "/exercises/back-pec-stretch-0040.gif",
+      "gifKb": 1548.4,
+      "timestamp": "2026-12-30T22:07:33Z"
+    },
+    "EX-H-0041": {
+      "name": "Backward Jump",
+      "gif": "/exercises/backward-jump-0041.gif",
+      "gifKb": 1878.4,
+      "timestamp": "2026-12-30T22:08:26Z"
+    },
+    "EX-H-0042": {
+      "name": "Balance Board",
+      "gif": "/exercises/balance-board-0042.gif",
+      "gifKb": 1629.3,
+      "timestamp": "2026-12-30T22:09:18Z"
+    },
+    "EX-H-0238": {
+      "name": "Basic Toe Touch (male)",
+      "gif": "/exercises/basic-toe-touch-0238.gif",
+      "gifKb": 1253.7,
+      "timestamp": "2026-12-30T22:10:06Z"
+    },
+    "EX-H-0240": {
+      "name": "Bear Crawl",
+      "gif": "/exercises/bear-crawl-0240.gif",
+      "gifKb": 1320.4,
+      "timestamp": "2026-12-30T22:10:56Z"
+    },
+    "EX-H-0242": {
+      "name": "Bench Dip (knees Bent)",
+      "gif": "/exercises/bench-dip-0242.gif",
+      "gifKb": 1200.7,
+      "timestamp": "2026-12-30T22:12:02Z"
+    },
+    "EX-H-0243": {
+      "name": "Bench Dip On Floor",
+      "gif": "/exercises/bench-dip-on-floor-0243.gif",
+      "gifKb": 1419.0,
+      "timestamp": "2026-12-30T22:12:52Z"
+    },
+    "EX-H-0244": {
+      "name": "Bench Hip Extension",
+      "gif": "/exercises/bench-hip-extension-0244.gif",
+      "gifKb": 1330.6,
+      "timestamp": "2026-12-30T22:14:00Z"
+    },
+    "EX-H-0245": {
+      "name": "Bench Pull-ups",
+      "gif": "/exercises/bench-pull-ups-0245.gif",
+      "gifKb": 1799.7,
+      "timestamp": "2026-12-30T22:14:51Z"
+    },
+    "EX-H-0246": {
+      "name": "Bent Knee Lying Twist (male)",
+      "gif": "/exercises/bent-knee-lying-twist-0246.gif",
+      "gifKb": 1000.2,
+      "timestamp": "2026-12-30T22:15:45Z"
+    },
+    "EX-H-0248": {
+      "name": "Biceps Narrow Pull-ups",
+      "gif": "/exercises/biceps-narrow-pull-ups-0248.gif",
+      "gifKb": 1635.4,
+      "timestamp": "2026-12-30T22:18:13Z"
+    },
+    "EX-H-0249": {
+      "name": "Biceps Pull-up",
+      "gif": "/exercises/biceps-pull-up-0249.gif",
+      "gifKb": 1483.4,
+      "timestamp": "2026-12-30T22:19:30Z"
+    },
+    "EX-CORE-02": {
+      "name": "Bicycle Crunches",
+      "gif": "/exercises/bicycle-crunches-02.gif",
+      "gifKb": 2040.6,
+      "timestamp": "2026-12-30T22:20:40Z"
+    },
+    "EX-H-0250": {
+      "name": "Body-up",
+      "gif": "/exercises/body-up-0250.gif",
+      "gifKb": 1542.4,
+      "timestamp": "2026-12-30T22:21:38Z"
+    },
+    "EX-LEGS-02": {
+      "name": "Bodyweight Air Squat",
+      "gif": "/exercises/bodyweight-air-squat-02.gif",
+      "gifKb": 1388.4,
+      "timestamp": "2026-12-30T22:22:43Z"
+    },
+    "EX-H-0251": {
+      "name": "Bodyweight Drop Jump Squat",
+      "gif": "/exercises/bodyweight-drop-jump-squat-0251.gif",
+      "gifKb": 1575.7,
+      "timestamp": "2026-12-30T22:23:39Z"
+    },
+    "EX-H-0252": {
+      "name": "Bodyweight Incline Side Plank",
+      "gif": "/exercises/bodyweight-incline-side-plank-0252.gif",
+      "gifKb": 1520.4,
+      "timestamp": "2026-12-30T22:24:30Z"
+    },
+    "EX-H-0253": {
+      "name": "Bodyweight Kneeling Triceps Extension",
+      "gif": "/exercises/bodyweight-kneeling-triceps-extension-0253.gif",
+      "gifKb": 1132.9,
+      "timestamp": "2026-12-30T22:25:19Z"
+    },
+    "EX-H-0254": {
+      "name": "Bodyweight Side Lying Biceps Curl",
+      "gif": "/exercises/bodyweight-side-lying-biceps-curl-0254.gif",
+      "gifKb": 1171.7,
+      "timestamp": "2026-12-30T22:26:12Z"
+    },
+    "EX-H-0255": {
+      "name": "Bodyweight Squatting Row",
+      "gif": "/exercises/bodyweight-squatting-row-0255.gif",
+      "gifKb": 1405.5,
+      "timestamp": "2026-12-30T22:27:03Z"
+    },
+    "EX-H-0256": {
+      "name": "Bodyweight Squatting Row (with Towel)",
+      "gif": "/exercises/bodyweight-squatting-row-0256.gif",
+      "gifKb": 1653.0,
+      "timestamp": "2026-12-30T22:28:01Z"
+    },
+    "EX-H-0257": {
+      "name": "Bodyweight Standing Calf Raise",
+      "gif": "/exercises/bodyweight-standing-calf-raise-0257.gif",
+      "gifKb": 1464.8,
+      "timestamp": "2026-12-30T22:29:02Z"
+    },
+    "EX-H-0258": {
+      "name": "Bodyweight Standing Close-grip One Arm Row",
+      "gif": "/exercises/bodyweight-standing-close-grip-one-arm-row-0258.gif",
+      "gifKb": 1242.1,
+      "timestamp": "2026-12-30T22:29:54Z"
+    },
+    "EX-H-0259": {
+      "name": "Bodyweight Standing Close-grip Row",
+      "gif": "/exercises/bodyweight-standing-close-grip-row-0259.gif",
+      "gifKb": 1303.5,
+      "timestamp": "2026-12-30T22:30:54Z"
+    },
+    "EX-H-0260": {
+      "name": "Bodyweight Standing One Arm Row",
+      "gif": "/exercises/bodyweight-standing-one-arm-row-0260.gif",
+      "gifKb": 1278.4,
+      "timestamp": "2026-12-30T22:31:50Z"
+    },
+    "EX-H-0261": {
+      "name": "Bodyweight Standing One Arm Row (with Towel)",
+      "gif": "/exercises/bodyweight-standing-one-arm-row-0261.gif",
+      "gifKb": 1341.4,
+      "timestamp": "2026-12-30T22:32:42Z"
+    },
+    "EX-H-0262": {
+      "name": "Bodyweight Standing Row",
+      "gif": "/exercises/bodyweight-standing-row-0262.gif",
+      "gifKb": 1252.7,
+      "timestamp": "2026-12-30T22:33:36Z"
+    },
+    "EX-H-0263": {
+      "name": "Bodyweight Standing Row (with Towel)",
+      "gif": "/exercises/bodyweight-standing-row-0263.gif",
+      "gifKb": 1493.0,
+      "timestamp": "2026-12-30T22:34:35Z"
+    },
+    "EX-H-0264": {
+      "name": "Bottoms-up",
+      "gif": "/exercises/bottoms-up-0264.gif",
+      "gifKb": 1474.4,
+      "timestamp": "2026-12-30T22:35:25Z"
+    },
+    "EX-H-0265": {
+      "name": "Box Jump Down With One Leg Stabilization",
+      "gif": "/exercises/box-jump-down-with-one-leg-stabilization-0265.gif",
+      "gifKb": 1531.9,
+      "timestamp": "2026-12-30T22:36:23Z"
+    },
+    "EX-H-0266": {
+      "name": "Bridge - Mountain Climber (cross Body)",
+      "gif": "/exercises/bridge-mountain-climber-0266.gif",
+      "gifKb": 1519.1,
+      "timestamp": "2026-12-30T22:37:13Z"
+    },
+    "EX-H-0267": {
+      "name": "Burpee",
+      "gif": "/exercises/burpee-0267.gif",
+      "gifKb": 1736.5,
+      "timestamp": "2026-12-30T22:38:18Z"
+    },
+    "EX-H-0268": {
+      "name": "Butt-ups",
+      "gif": "/exercises/butt-ups-0268.gif",
+      "gifKb": 1322.5,
+      "timestamp": "2026-12-30T22:39:07Z"
+    },
+    "EX-H-0269": {
+      "name": "Butterfly Yoga Pose",
+      "gif": "/exercises/butterfly-yoga-pose-0269.gif",
+      "gifKb": 1299.7,
+      "timestamp": "2026-12-30T22:39:57Z"
+    },
+    "EX-H-0425": {
+      "name": "Calf Push Stretch With Hands Against Wall",
+      "gif": "/exercises/calf-push-stretch-with-hands-against-wall-0425.gif",
+      "gifKb": 1569.9,
+      "timestamp": "2026-12-30T22:40:45Z"
+    },
+    "EX-H-0426": {
+      "name": "Calf Stretch With Hands Against Wall",
+      "gif": "/exercises/calf-stretch-with-hands-against-wall-0426.gif",
+      "gifKb": 1548.7,
+      "timestamp": "2026-12-30T22:41:34Z"
+    },
+    "EX-H-0429": {
+      "name": "Captains Chair Straight Leg Raise",
+      "gif": "/exercises/captains-chair-straight-leg-raise-0429.gif",
+      "gifKb": 1302.5,
+      "timestamp": "2026-12-30T22:42:24Z"
+    },
+    "EX-H-0430": {
+      "name": "Chair Leg Extended Stretch",
+      "gif": "/exercises/chair-leg-extended-stretch-0430.gif",
+      "gifKb": 1357.8,
+      "timestamp": "2026-12-30T22:43:12Z"
+    },
+    "EX-H-0431": {
+      "name": "Chest And Front Of Shoulder Stretch",
+      "gif": "/exercises/chest-and-front-of-shoulder-stretch-0431.gif",
+      "gifKb": 1270.5,
+      "timestamp": "2026-12-30T22:44:04Z"
+    },
+    "EX-H-0432": {
+      "name": "Chest Dip",
+      "gif": "/exercises/chest-dip-0432.gif",
+      "gifKb": 1519.8,
+      "timestamp": "2026-12-30T22:44:54Z"
+    },
+    "EX-H-0433": {
+      "name": "Chest Dip (on Dip-pull-up Cage)",
+      "gif": "/exercises/chest-dip-0433.gif",
+      "gifKb": 1348.7,
+      "timestamp": "2026-12-30T22:45:43Z"
+    },
+    "EX-H-0434": {
+      "name": "Chest Dip On Straight Bar",
+      "gif": "/exercises/chest-dip-on-straight-bar-0434.gif",
+      "gifKb": 1548.5,
+      "timestamp": "2026-12-30T22:46:44Z"
+    },
+    "EX-H-0437": {
+      "name": "Chin-up",
+      "gif": "/exercises/chin-up-0437.gif",
+      "gifKb": 1394.0,
+      "timestamp": "2026-12-30T22:47:43Z"
+    },
+    "EX-H-0438": {
+      "name": "Chin-ups (narrow Parallel Grip)",
+      "gif": "/exercises/chin-ups-0438.gif",
+      "gifKb": 1656.6,
+      "timestamp": "2026-12-30T22:48:31Z"
+    },
+    "EX-H-0439": {
+      "name": "Circles Knee Stretch",
+      "gif": "/exercises/circles-knee-stretch-0439.gif",
+      "gifKb": 1226.4,
+      "timestamp": "2026-12-30T22:49:29Z"
+    },
+    "EX-HOME-GLUTE-03": {
+      "name": "Clamshells",
+      "gif": "/exercises/clamshells-03.gif",
+      "gifKb": 1271.6,
+      "timestamp": "2026-12-30T22:50:20Z"
+    },
+    "EX-H-0440": {
+      "name": "Clap Push Up",
+      "gif": "/exercises/clap-push-up-0440.gif",
+      "gifKb": 1700.8,
+      "timestamp": "2026-12-30T22:51:19Z"
+    },
+    "EX-H-0442": {
+      "name": "Close Grip Chin-up",
+      "gif": "/exercises/close-grip-chin-up-0442.gif",
+      "gifKb": 1703.8,
+      "timestamp": "2026-12-30T22:52:21Z"
+    },
+    "EX-H-0445": {
+      "name": "Cocoons",
+      "gif": "/exercises/cocoons-0445.gif",
+      "gifKb": 1635.5,
+      "timestamp": "2026-12-30T22:53:23Z"
+    },
+    "EX-H-0446": {
+      "name": "Crab Twist Toe Touch",
+      "gif": "/exercises/crab-twist-toe-touch-0446.gif",
+      "gifKb": 1758.9,
+      "timestamp": "2026-12-30T22:54:13Z"
+    },
+    "EX-H-0447": {
+      "name": "Cross Body Crunch",
+      "gif": "/exercises/cross-body-crunch-0447.gif",
+      "gifKb": 1444.5,
+      "timestamp": "2026-12-30T22:55:13Z"
+    },
+    "EX-H-0448": {
+      "name": "Crunch (hands Overhead)",
+      "gif": "/exercises/crunch-0448.gif",
+      "gifKb": 1489.1,
+      "timestamp": "2026-12-30T22:56:06Z"
+    },
+    "EX-H-0451": {
+      "name": "Crunch Floor",
+      "gif": "/exercises/crunch-floor-0451.gif",
+      "gifKb": 1384.7,
+      "timestamp": "2026-12-30T22:56:58Z"
+    },
+    "EX-H-0452": {
+      "name": "Curl-up",
+      "gif": "/exercises/curl-up-0452.gif",
+      "gifKb": 1113.7,
+      "timestamp": "2026-12-30T22:57:56Z"
+    },
+    "EX-H-0453": {
+      "name": "Curtsey Squat",
+      "gif": "/exercises/curtsey-squat-0453.gif",
+      "gifKb": 1680.2,
+      "timestamp": "2026-12-30T22:59:04Z"
+    },
+    "EX-H-0247": {
+      "name": "Biceps Leg Concentration Curl",
+      "gif": "/exercises/biceps-leg-concentration-curl-0247.gif",
+      "gifKb": 1333.7,
+      "timestamp": "2026-12-30T22:17:00Z"
+    },
+    "EX-HOME-LEGS-02": {
+      "name": "Curtsy Lunges",
+      "gif": "/exercises/curtsy-lunges-02.gif",
+      "gifKb": 350.3,
+      "timestamp": "2026-12-30T23:19:36Z"
+    },
+    "EX-H-0456": {
+      "name": "Decline Crunch",
+      "gif": "/exercises/decline-crunch-0456.gif",
+      "gifKb": 312.0,
+      "timestamp": "2026-12-30T23:28:53Z"
+    },
+    "EX-H-0455": {
+      "name": "Dead Bug",
+      "gif": "/exercises/dead-bug-0455.gif",
+      "gifKb": 428.1,
+      "timestamp": "2026-12-30T23:33:30Z"
+    },
+    "EX-H-0458": {
+      "name": "Decline Sit-up",
+      "gif": "/exercises/decline-sit-up-0458.gif",
+      "gifKb": 399.3,
+      "timestamp": "2026-12-30T23:34:31Z"
+    },
+    "EX-H-0461": {
+      "name": "Donkey Calf Raise",
+      "gif": "/exercises/donkey-calf-raise-0461.gif",
+      "gifKb": 330.9,
+      "timestamp": "2026-12-30T23:35:31Z"
+    },
+    "EX-H-0462": {
+      "name": "Drop Push Up",
+      "gif": "/exercises/drop-push-up-0462.gif",
+      "gifKb": 436.3,
+      "timestamp": "2026-12-30T23:36:43Z"
+    },
+    "EX-H-0747": {
+      "name": "Dynamic Chest Stretch (male)",
+      "gif": "/exercises/dynamic-chest-stretch-0747.gif",
+      "gifKb": 401.8,
+      "timestamp": "2026-12-30T23:37:50Z"
+    },
+    "EX-H-0748": {
+      "name": "Elbow Dips",
+      "gif": "/exercises/elbow-dips-0748.gif",
+      "gifKb": 336.2,
+      "timestamp": "2026-12-30T23:38:48Z"
+    },
+    "EX-H-0750": {
+      "name": "Elbow-to-knee",
+      "gif": "/exercises/elbow-to-knee-0750.gif",
+      "gifKb": 445.2,
+      "timestamp": "2026-12-30T23:39:51Z"
+    },
+    "EX-H-0751": {
+      "name": "Elevator",
+      "gif": "/exercises/elevator-0751.gif",
+      "gifKb": 358.3,
+      "timestamp": "2026-12-30T23:40:49Z"
+    }
+  },
+  "failed": {
+    "EX-HOME-GLUTE-02": {
+      "name": "Fire Hydrants",
+      "error": "Timed out waiting for new video card"
+    }
+  }
+}

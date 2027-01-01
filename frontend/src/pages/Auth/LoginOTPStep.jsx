@@ -12,13 +12,21 @@ const parseJsonSafe = async (res) => {
   }
 };
 
-export default function LoginOTPStep({ email, tempToken, onVerify, onCancel }) {
+export default function LoginOTPStep({
+  email,
+  tempToken,
+  canTrustDevice = true,
+  trustDurationDays = null,
+  onVerify,
+  onCancel,
+}) {
   const [otp, setOtp] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(60);
   const [currentTempToken, setCurrentTempToken] = useState(tempToken);
+  const [trustThisDevice, setTrustThisDevice] = useState(Boolean(canTrustDevice));
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -42,7 +50,12 @@ export default function LoginOTPStep({ email, tempToken, onVerify, onCancel }) {
       const res = await fetch('/api/auth/verify-login-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, otp, tempToken: currentTempToken })
+        body: JSON.stringify({
+          email,
+          otp,
+          tempToken: currentTempToken,
+          trustThisDevice: Boolean(canTrustDevice && trustThisDevice),
+        })
       });
       const data = await parseJsonSafe(res);
       
@@ -52,8 +65,19 @@ export default function LoginOTPStep({ email, tempToken, onVerify, onCancel }) {
         }
         throw new Error(data.message || 'OTP verification failed');
       }
+
+      if (data.trustedDeviceToken && email) {
+        try {
+          localStorage.setItem(
+            `gymsync_trusted_device_${String(email).trim().toLowerCase()}`,
+            data.trustedDeviceToken
+          );
+        } catch {
+          // ignore storage quota issues
+        }
+      }
       
-      toast.success('Two-factor authentication successful!');
+      toast.success('Two-factor email verification successful!');
       onVerify(data);
     } catch (err) {
       setError(err.message);
@@ -129,7 +153,35 @@ export default function LoginOTPStep({ email, tempToken, onVerify, onCancel }) {
           </div>
         </div>
 
-        <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '1rem' }} disabled={loading}>
+        {canTrustDevice && (
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: '8px',
+              marginBottom: '1rem',
+              fontSize: '0.84rem',
+              color: 'var(--text-secondary)',
+              cursor: 'pointer',
+              lineHeight: 1.4,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={trustThisDevice}
+              onChange={(e) => setTrustThisDevice(e.target.checked)}
+              style={{ marginTop: '2px', accentColor: '#3b82f6' }}
+            />
+            <span>
+              <strong style={{ color: 'var(--text-primary)' }}>Trust this device</strong>{' '}
+              {trustDurationDays
+                ? `(skip email code for ${trustDurationDays} days)`
+                : '(no 30-day limit — stays trusted until removed)'}
+            </span>
+          </label>
+        )}
+
+        <button type="submit" className="btn btn-primary" style={{ width: '100%', marginTop: '0.5rem' }} disabled={loading}>
           {loading ? 'Verifying...' : 'Verify Login'}
         </button>
 

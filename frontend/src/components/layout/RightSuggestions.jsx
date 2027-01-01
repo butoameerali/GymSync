@@ -28,7 +28,8 @@ const RightSuggestions = () => {
   const isGymOwner = normalizedRole === 'gymowner' || normalizedRole === 'gym_owner';
   const isStoreManager = normalizedRole === 'storemanager';
   const isFitnessInstructor = normalizedRole === 'fitnessinstructor';
-  const isStaffOrOwner = isGymOwner || isGymTrainer || isStoreManager || isFitnessInstructor;
+  const isAdminOrMod = normalizedRole === 'admin' || normalizedRole === 'superadmin' || normalizedRole === 'complaintmoderator';
+  const isStaffOrOwner = isGymOwner || isGymTrainer || isStoreManager || isFitnessInstructor || isAdminOrMod;
   const trainerGymName = localStorage.getItem('gymsync_user_gym') || 'Assigned Facility';
 
   const [candidates, setCandidates] = useState([]);

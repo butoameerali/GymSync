@@ -1,6 +1,7 @@
 import express from 'express';
 import { 
   getProducts, 
+  getCategories,
   createProduct, 
   updateProductStatus, 
   updateProduct,
@@ -15,14 +16,17 @@ import {
   getAdminStoreOverview
 } from '../controllers/storeController.js';
 import { protect, optionalProtect, authorizeRoles } from '../middleware/authMiddleware.js';
+import { rateLimiter } from '../middleware/securityMiddleware.js';
 
 const router = express.Router();
+const trackLimiter = rateLimiter({ windowMs: 10 * 60 * 1000, max: 30, scope: 'store_track' });
 
 router.get('/admin/overview', protect, authorizeRoles('Admin', 'SuperAdmin'), getAdminStoreOverview);
-router.get('/track/:code', trackOrderByCode);
+router.get('/categories', getCategories);
+router.get('/track/:code', trackLimiter, trackOrderByCode);
 
 router.route('/products')
-  .get(getProducts)
+  .get(optionalProtect, getProducts)
   .post(protect, authorizeRoles('StoreManager', 'Admin', 'SuperAdmin'), createProduct);
 
 router.route('/products/:id')

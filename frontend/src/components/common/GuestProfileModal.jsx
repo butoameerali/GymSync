@@ -53,7 +53,13 @@ const GuestProfileModal = () => {
   };
 
   useEffect(() => {
-    if (isGuest && !hasGuestBioDetails()) {
+    let skipped = false;
+    try {
+      skipped = sessionStorage.getItem('gymsync_guest_bio_skipped') === 'true';
+    } catch {
+      skipped = false;
+    }
+    if (isGuest && !hasGuestBioDetails() && !skipped) {
       loadExistingGuestBio();
       setIsOpen(true);
     }
@@ -67,6 +73,15 @@ const GuestProfileModal = () => {
     window.addEventListener('open-guest-bio-modal', handleOpen);
     return () => window.removeEventListener('open-guest-bio-modal', handleOpen);
   }, []);
+
+  const handleSkip = () => {
+    try {
+      sessionStorage.setItem('gymsync_guest_bio_skipped', 'true');
+    } catch {
+      // ignore
+    }
+    setIsOpen(false);
+  };
 
   if (!isGuest || !isOpen) return null;
 
@@ -157,28 +172,48 @@ const GuestProfileModal = () => {
           gap: '14px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div
+              style={{
+                width: '40px',
+                height: '40px',
+                borderRadius: '12px',
+                background: 'rgba(37, 99, 235, 0.2)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <User size={20} color="#38bdf8" />
+            </div>
+            <div>
+              <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                Complete Your Guest Profile
+              </h2>
+              <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                Required for accurate calories, stride distance &amp; workouts (saved locally on your device).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleSkip}
+            aria-label="Close guest profile modal"
             style={{
-              width: '40px',
-              height: '40px',
-              borderRadius: '12px',
-              background: 'rgba(37, 99, 235, 0.2)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              background: 'transparent',
+              border: 'none',
+              color: 'var(--text-secondary)',
+              fontSize: '1.15rem',
+              cursor: 'pointer',
+              padding: '4px 8px',
+              lineHeight: 1,
+              flexShrink: 0,
             }}
           >
-            <User size={20} color="#38bdf8" />
-          </div>
-          <div>
-            <h2 style={{ margin: 0, fontSize: '1.12rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-              Complete Your Guest Profile
-            </h2>
-            <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Required for accurate calories, stride distance &amp; workouts (saved locally on your device).
-            </p>
-          </div>
+            ✕
+          </button>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -353,22 +388,41 @@ const GuestProfileModal = () => {
           </div>
         </div>
 
-        <button
-          type="submit"
-          style={{
-            background: 'var(--primary-accent, #2563eb)',
-            color: '#fff',
-            border: 'none',
-            borderRadius: '12px',
-            padding: '12px',
-            fontSize: '0.94rem',
-            fontWeight: 800,
-            cursor: 'pointer',
-            marginTop: '4px',
-          }}
-        >
-          Save Guest Profile &amp; Continue
-        </button>
+        <div style={{ display: 'flex', gap: '10px', marginTop: '4px' }}>
+          <button
+            type="button"
+            onClick={handleSkip}
+            style={{
+              background: 'transparent',
+              color: 'var(--text-secondary)',
+              border: '1px solid var(--card-border)',
+              borderRadius: '12px',
+              padding: '12px 16px',
+              fontSize: '0.88rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            Skip for now
+          </button>
+          <button
+            type="submit"
+            style={{
+              flex: 1,
+              background: 'var(--primary-accent, #2563eb)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: '12px',
+              padding: '12px',
+              fontSize: '0.94rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            Save Guest Profile &amp; Continue
+          </button>
+        </div>
       </form>
     </div>
   );

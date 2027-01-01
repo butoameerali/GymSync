@@ -147,11 +147,18 @@ const SettingsPage = () => {
     };
   }, [userName, authToken, isGuest]);
 
+  const hasLocalPassword =
+    userData?.hasPassword === true
+      ? true
+      : userData?.hasPassword === false
+        ? false
+        : !Boolean(userData?.isGoogleApproved);
+
   const handleChangePassword = async (e) => {
     e.preventDefault();
     setPasswordError('');
     setPasswordMessage('');
-    if (!currentPassword || !newPassword || !confirmPassword) {
+    if ((hasLocalPassword && !currentPassword) || !newPassword || !confirmPassword) {
       setPasswordError('Please fill in all password fields.');
       return;
     }
@@ -159,8 +166,8 @@ const SettingsPage = () => {
       setPasswordError('New passwords do not match.');
       return;
     }
-    if (newPassword.length < 6) {
-      setPasswordError('New password must be at least 6 characters long.');
+    if (newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters long.');
       return;
     }
     try {
@@ -170,15 +177,17 @@ const SettingsPage = () => {
           'Content-Type': 'application/json',
           ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify(hasLocalPassword ? { currentPassword, newPassword } : { newPassword }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.message || 'Password update failed');
-      setPasswordMessage('Password updated successfully.');
+      const successMsg = data.message || (hasLocalPassword ? 'Password updated successfully.' : 'Password set successfully.');
+      setPasswordMessage(successMsg);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      toast.success('Password updated successfully!');
+      setUserData((prev) => ({ ...(prev || {}), hasPassword: true }));
+      toast.success(successMsg);
     } catch (err) {
       setPasswordError(err.message || 'Unable to update password.');
       toast.error(err.message || 'Unable to update password.');

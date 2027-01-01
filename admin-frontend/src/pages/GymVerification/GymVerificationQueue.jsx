@@ -111,10 +111,10 @@ const GymVerificationQueue = () => {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#fff', margin: '0 0 6px 0' }}>
-            Gym & Multi-Branch Verification Center
+            Facility &amp; Multi-Branch Verification Center
           </h1>
           <p style={{ color: '#9ca3af', fontSize: '0.88rem', margin: 0 }}>
-            Review premise evidence, inspect encrypted legal documents, and approve gym listings across the platform.
+            Review premise evidence, inspect encrypted legal documents, and approve facility listings (gym, yoga, futsal, sports &amp; more) across the platform.
           </p>
         </div>
         <button
@@ -221,7 +221,7 @@ const GymVerificationQueue = () => {
                 <Search size={18} style={{ position: 'absolute', left: '12px', top: '10px', color: '#6b7280' }} />
                 <input
                   type="text"
-                  placeholder="Search by Reference ID, Gym Name, City, or Applicant..."
+                  placeholder="Search by Reference ID, Facility Name, City, Type, or Applicant..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   style={{

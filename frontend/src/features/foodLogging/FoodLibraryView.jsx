@@ -87,7 +87,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
         </div>
 
         {fieldsToRender.length === 0 ? (
-          <div style={{ padding: '24px', borderRadius: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--card-border)', color: 'var(--text-secondary)' }}>
+          <div style={{ padding: '24px', borderRadius: '12px', background: 'var(--card-bg-light)', border: '1px solid var(--card-border)', color: 'var(--text-secondary)' }}>
             No details have been added for this food yet.
           </div>
         ) : (
@@ -98,7 +98,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                 style={{
                   padding: '16px',
                   borderRadius: '12px',
-                  background: 'rgba(255,255,255,0.03)',
+                  background: 'var(--card-bg-light)',
                   border: '1px solid var(--card-border)'
                 }}
               >
@@ -206,7 +206,7 @@ export const FoodLibraryView = ({ onLogFoodDirectly } = {}) => {
                   gap: '12px',
                   padding: '14px 16px',
                   borderRadius: '12px',
-                  background: 'rgba(255,255,255,0.03)',
+                  background: 'var(--card-bg-light)',
                   border: '1px solid var(--card-border)',
                   color: 'var(--text-primary)',
                   fontSize: '1rem',

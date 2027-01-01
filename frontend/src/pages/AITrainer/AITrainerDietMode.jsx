@@ -245,8 +245,8 @@ const AITrainerDietMode = ({ activeProgram, onBrowsePrograms }) => {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '8px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  background: 'var(--card-bg-light)',
+                  border: '1px solid var(--card-border)',
                   padding: '12px 20px',
                   borderRadius: '12px',
                   color: 'var(--text-primary)',
@@ -327,8 +327,8 @@ const AITrainerDietMode = ({ activeProgram, onBrowsePrograms }) => {
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '6px',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    background: 'var(--card-bg-light)',
+                    border: '1px solid var(--card-border)',
                     padding: '8px 14px',
                     borderRadius: '12px',
                     color: 'var(--text-secondary)',
@@ -399,12 +399,12 @@ const AITrainerDietMode = ({ activeProgram, onBrowsePrograms }) => {
                 </div>
 
                 {/* Bottom Progress & Action Link */}
-                <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--card-border)' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', marginBottom: '6px', color: 'var(--text-secondary)' }}>
                     <span>Diet Progress</span>
                     <strong style={{ color: progressPct === 100 ? '#34d399' : '#10b981' }}>{progressPct}% ({completedSessionsCount}/{totalDays} Days)</strong>
                   </div>
-                  <div style={{ height: '6px', borderRadius: '99px', background: 'rgba(255, 255, 255, 0.08)', overflow: 'hidden' }}>
+                  <div style={{ height: '6px', borderRadius: '99px', background: 'var(--card-bg-light)', overflow: 'hidden' }}>
                     <div
                       style={{
                         height: '100%',
@@ -484,8 +484,8 @@ const AITrainerDietMode = ({ activeProgram, onBrowsePrograms }) => {
           padding: '16px'
         }}>
           <div style={{
-            background: 'var(--card-bg, #0f172a)',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
+            background: 'var(--card-bg)',
+            border: '1px solid var(--card-border)',
             borderRadius: '20px',
             width: '100%',
             maxWidth: '920px',
@@ -502,7 +502,7 @@ const AITrainerDietMode = ({ activeProgram, onBrowsePrograms }) => {
                 position: 'absolute',
                 top: '20px',
                 right: '20px',
-                background: 'rgba(255, 255, 255, 0.08)',
+                background: 'var(--card-bg-light)',
                 border: 'none',
                 borderRadius: '50%',
                 width: '36px',

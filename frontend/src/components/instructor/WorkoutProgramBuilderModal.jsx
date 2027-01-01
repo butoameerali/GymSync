@@ -774,7 +774,7 @@ const WorkoutProgramBuilderModal = ({
                       padding: '8px 10px',
                       borderRadius: '8px',
                       border: '1px solid var(--card-border)',
-                      background: 'rgba(255,255,255,0.02)'
+                      background: 'var(--card-bg-light)'
                     }}
                   >
                     <input
@@ -1071,7 +1071,7 @@ const WorkoutProgramBuilderModal = ({
             </div>
 
             {/* Expected Loss in Month 1 */}
-            <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--card-border)', borderRadius: '10px', padding: '12px 14px' }}>
+            <div style={{ background: 'var(--card-bg-light)', border: '1px solid var(--card-border)', borderRadius: '10px', padding: '12px 14px' }}>
               <h4 style={{ margin: '0 0 8px 0', fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Activity size={16} /> Month 1 Safe Expected Loss Range (Estimate)
               </h4>
@@ -1146,7 +1146,7 @@ const WorkoutProgramBuilderModal = ({
 
             {/* Current Active Week Focus */}
             {weeks[activeWeekIndex] && (
-              <div style={{ background: 'rgba(255,255,255,0.03)', padding: '14px', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+              <div style={{ background: 'var(--card-bg-light)', padding: '14px', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
                 <div style={{ marginBottom: '12px' }}>
                   <label style={{ display: 'block', fontSize: '0.82rem', marginBottom: '4px', fontWeight: 600 }}>
                     Week {weeks[activeWeekIndex].weekNumber} Focus
@@ -1167,7 +1167,7 @@ const WorkoutProgramBuilderModal = ({
                       key={dayIdx}
                       style={{
                         background: 'rgba(0,0,0,0.25)',
-                        border: '1px solid rgba(255,255,255,0.08)',
+                        border: '1px solid var(--card-border)',
                         borderRadius: '10px',
                         padding: '14px'
                       }}
@@ -1610,7 +1610,7 @@ const WorkoutProgramBuilderModal = ({
             </div>
 
             {/* Live Per-Meal Calorie Split Preview */}
-            <div style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--card-border)', background: 'rgba(255,255,255,0.02)' }}>
+            <div style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--card-border)', background: 'var(--card-bg-light)' }}>
               <div style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Droplets size={14} color="#0ea5e9" /> Dynamic Per-Meal Split Preview ({dietMealsPerDay} Meals/Day • {dietWaterLiters} L Water)
               </div>

@@ -121,7 +121,7 @@ const pkFoodSchema = new mongoose.Schema({
   },
   source: {
     type: String,
-    default: 'Pakistan Food Composition Database / USDA / Institutional Recipe Analysis'
+    default: 'USDA FoodData Central / Standard Nutrition Reference'
   },
   confidence: {
     type: String,

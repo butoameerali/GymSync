@@ -230,16 +230,23 @@ const AuthPortal = () => {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const googleWrapperRef = useRef(null);
-  const [googleBtnWidth, setGoogleBtnWidth] = useState(356);
+  const [googleBtnWidth, setGoogleBtnWidth] = useState(() => {
+    if (typeof window !== 'undefined' && window.innerWidth <= 480) {
+      return Math.min(356, Math.max(200, window.innerWidth - 96));
+    }
+    return 356;
+  });
 
   useEffect(() => {
     const updateWidth = () => {
       if (googleWrapperRef.current) {
         const w = Math.floor(googleWrapperRef.current.clientWidth);
-        if (w > 0) setGoogleBtnWidth(Math.min(356, Math.max(220, w)));
+        if (w > 0) {
+          const next = Math.min(356, Math.max(200, w));
+          setGoogleBtnWidth((prev) => (Math.abs(prev - next) >= 12 ? next : prev));
+        }
       }
     };
-    updateWidth();
     window.addEventListener('resize', updateWidth);
     return () => window.removeEventListener('resize', updateWidth);
   }, []);
@@ -343,10 +350,17 @@ const AuthPortal = () => {
     try {
       let backendRole = 'User';
       if (formData.role === 'gym_owner') backendRole = 'GymOwner';
+      const storedDeviceToken = (() => {
+        try {
+          return localStorage.getItem(`gymsync_trusted_device_${String(formData.email || '').trim().toLowerCase()}`) || '';
+        } catch {
+          return '';
+        }
+      })();
       const payload = googleData
         ? { email: googleData.email, displayName: formData.name, role: formData.role, picture: googleData.picture }
         : isLogin
-        ? { email: formData.email, password: formData.password }
+        ? { email: formData.email, password: formData.password, ...(storedDeviceToken ? { deviceToken: storedDeviceToken } : {}) }
         : { name: formData.name, email: formData.email, password: formData.password, role: backendRole };
       if (payload.name) payload.name = payload.name.trim();
 
@@ -355,7 +369,12 @@ const AuthPortal = () => {
       if (!res.ok) throw new Error(data.message || 'Authentication failed');
       
       if (data.requiresOtp) {
-        setTwoFaData({ email: data.email, tempToken: data.tempToken });
+        setTwoFaData({
+          email: data.email,
+          tempToken: data.tempToken,
+          canTrustDevice: data.canTrustDevice !== false,
+          trustDurationDays: data.trustDurationDays ?? null,
+        });
         setNeeds2FA(true);
         return;
       }
@@ -409,16 +428,33 @@ const AuthPortal = () => {
     setError('');
     setIsSubmitting(true);
     try {
+      const storedDeviceToken = (() => {
+        try {
+          return localStorage.getItem(`gymsync_trusted_device_${String(formData.email || '').trim().toLowerCase()}`) || '';
+        } catch {
+          return '';
+        }
+      })();
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: formData.email, password: formData.password, role: selectedRole })
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+          role: selectedRole,
+          ...(storedDeviceToken ? { deviceToken: storedDeviceToken } : {}),
+        })
       });
       const data = await parseJsonSafe(res);
       if (!res.ok) throw new Error(data.message || 'Authentication failed');
       setAvailableLoginRoles([]);
       if (data.requiresOtp) {
-        setTwoFaData({ email: data.email, tempToken: data.tempToken });
+        setTwoFaData({
+          email: data.email,
+          tempToken: data.tempToken,
+          canTrustDevice: data.canTrustDevice !== false,
+          trustDurationDays: data.trustDurationDays ?? null,
+        });
         setNeeds2FA(true);
         return;
       }
@@ -551,6 +587,8 @@ const AuthPortal = () => {
             <LoginOTPStep 
               email={twoFaData.email} 
               tempToken={twoFaData.tempToken} 
+              canTrustDevice={twoFaData.canTrustDevice}
+              trustDurationDays={twoFaData.trustDurationDays}
               onVerify={storeAndRedirect} 
               onCancel={() => setNeeds2FA(false)} 
             />

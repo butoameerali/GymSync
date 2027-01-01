@@ -86,11 +86,14 @@ const allowedOrigins = [
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin) return callback(null, true);
+    const isProd = process.env.NODE_ENV === 'production';
     if (
-      origin.startsWith('http://localhost:') ||
-      origin === 'http://localhost' ||
-      origin.startsWith('http://127.0.0.1:') ||
-      origin === 'http://127.0.0.1' ||
+      (!isProd && (
+        origin.startsWith('http://localhost:') ||
+        origin === 'http://localhost' ||
+        origin.startsWith('http://127.0.0.1:') ||
+        origin === 'http://127.0.0.1'
+      )) ||
       allowedOrigins.includes(origin)
     ) {
       return callback(null, true);
@@ -112,6 +115,9 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use('/uploads/private_docs', (req, res) => {
+  res.status(403).json({ message: 'Direct access to private verification documents is forbidden.' });
+});
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Apply rate limiter to auth & AI endpoints (MongoDB-backed, test-elevated dynamically)
@@ -194,7 +200,7 @@ if (process.env.NODE_ENV !== 'test' && !process.env.FUNCTION_TARGET && !process.
 // Export Firebase Cloud Functions v2 HTTPS handler
 export const api = onRequest(
   {
-    cors: true,
+    cors: false,
     maxInstances: 10,
     timeoutSeconds: 60,
     memory: '512MiB'

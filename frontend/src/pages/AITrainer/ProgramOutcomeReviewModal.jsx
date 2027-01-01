@@ -190,8 +190,8 @@ export const ProgramOutcomeReviewModal = ({
     >
       <div
         style={{
-          background: 'var(--card-bg, #0f172a)',
-          border: '1px solid rgba(255, 255, 255, 0.12)',
+          background: 'var(--card-bg)',
+          border: '1px solid var(--card-border)',
           borderRadius: '20px',
           width: '100%',
           maxWidth: '780px',
@@ -206,11 +206,11 @@ export const ProgramOutcomeReviewModal = ({
         <div
           style={{
             padding: '20px 24px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            borderBottom: '1px solid var(--card-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: 'rgba(255, 255, 255, 0.02)'
+            background: 'var(--card-bg-light)'
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -242,8 +242,8 @@ export const ProgramOutcomeReviewModal = ({
             type="button"
             onClick={onClose}
             style={{
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
+              background: 'var(--card-bg-light)',
+              border: '1px solid var(--card-border)',
               borderRadius: '8px',
               color: 'var(--text-secondary)',
               width: '32px',
@@ -327,8 +327,8 @@ export const ProgramOutcomeReviewModal = ({
                     width: '100%',
                     padding: '10px 14px',
                     borderRadius: '10px',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    background: 'var(--card-bg-light)',
+                    border: '1px solid var(--card-border)',
                     color: 'var(--text-primary)',
                     fontSize: '0.88rem'
                   }}
@@ -370,8 +370,8 @@ export const ProgramOutcomeReviewModal = ({
                       width: '100%',
                       padding: '10px 14px',
                       borderRadius: '10px',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      background: 'var(--card-bg-light)',
+                      border: '1px solid var(--card-border)',
                       color: 'var(--text-primary)',
                       fontSize: '0.85rem'
                     }}
@@ -390,8 +390,8 @@ export const ProgramOutcomeReviewModal = ({
                       width: '100%',
                       padding: '10px 14px',
                       borderRadius: '10px',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(255, 255, 255, 0.12)',
+                      background: 'var(--card-bg-light)',
+                      border: '1px solid var(--card-border)',
                       color: 'var(--text-primary)',
                       fontSize: '0.85rem'
                     }}
@@ -413,8 +413,8 @@ export const ProgramOutcomeReviewModal = ({
                     width: '100%',
                     padding: '10px 14px',
                     borderRadius: '10px',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    background: 'var(--card-bg-light)',
+                    border: '1px solid var(--card-border)',
                     color: 'var(--text-primary)',
                     fontSize: '0.85rem',
                     resize: 'none'
@@ -495,7 +495,7 @@ export const ProgramOutcomeReviewModal = ({
                         width: '68px',
                         height: '68px',
                         borderRadius: '50%',
-                        background: '#0f172a',
+                        background: 'var(--card-bg)',
                         display: 'flex',
                         flexDirection: 'column',
                         alignItems: 'center',
@@ -541,8 +541,8 @@ export const ProgramOutcomeReviewModal = ({
                   style={{
                     padding: '8px 14px',
                     borderRadius: '8px',
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
-                    background: 'rgba(255, 255, 255, 0.05)',
+                    border: '1px solid var(--card-border)',
+                    background: 'var(--card-bg-light)',
                     color: 'var(--text-secondary)',
                     fontSize: '0.82rem',
                     cursor: 'pointer',
@@ -611,8 +611,8 @@ export const ProgramOutcomeReviewModal = ({
               {/* Trainer Feedback Note */}
               {activeReport?.aiAnalysis?.trainerFeedbackNotes && (
                 <div style={{
-                  background: 'rgba(255, 255, 255, 0.03)',
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  background: 'var(--card-bg-light)',
+                  border: '1px solid var(--card-border)',
                   borderRadius: '12px',
                   padding: '16px'
                 }}>

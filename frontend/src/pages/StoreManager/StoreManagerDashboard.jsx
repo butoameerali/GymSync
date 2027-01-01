@@ -367,7 +367,7 @@ const StoreManagerDashboard = () => {
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '14px' }}>
-                  {['All', 'Proteins', 'Supplements', 'Gym Wear', 'Accessories', 'Equipment'].map((cat) => {
+                  {['All', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean))).sort()].map((cat) => {
                     const count = cat === 'All' ? products.length : products.filter((p) => p.category === cat).length;
                     const active = categoryFilter === cat;
                     return (
@@ -563,13 +563,20 @@ const StoreManagerDashboard = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '4px' }}>Category</label>
-                <select className="search-input" value={productForm.category} onChange={e => setProductForm({ ...productForm, category: e.target.value })}>
-                  <option value="Proteins">Proteins</option>
-                  <option value="Supplements">Supplements</option>
-                  <option value="Gym Wear">Gym Wear</option>
-                  <option value="Accessories">Accessories</option>
-                  <option value="Equipment">Equipment</option>
-                </select>
+                <input
+                  type="text"
+                  required
+                  list="manager-dynamic-categories"
+                  placeholder="Type or choose a category"
+                  className="search-input"
+                  value={productForm.category}
+                  onChange={e => setProductForm({ ...productForm, category: e.target.value })}
+                />
+                <datalist id="manager-dynamic-categories">
+                  {Array.from(new Set(products.map((p) => p.category).filter(Boolean))).sort().map((cat) => (
+                    <option key={cat} value={cat} />
+                  ))}
+                </datalist>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '4px' }}>Promotional Badge</label>

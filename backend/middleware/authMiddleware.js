@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { findAccountById } from '../utils/accountResolver.js';
 import { isSessionRevoked } from '../utils/sessionManager.js';
+import { hasAnyRole } from '../utils/roleUtils.js';
 
 // Protect routes - Strict JWT-based Authentication
 export const protect = async (req, res, next) => {
@@ -8,8 +9,6 @@ export const protect = async (req, res, next) => {
 
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     token = req.headers.authorization.split(' ')[1];
-  } else if (req.query && req.query.token) {
-    token = req.query.token;
   }
 
   if (token) {
@@ -29,7 +28,6 @@ export const protect = async (req, res, next) => {
       if (!user) {
         return res.status(401).json({ message: 'Not authorized, user not found' });
       }
-
       // Check if this session has been revoked
       const revoked = await isSessionRevoked(user._id, token);
       if (revoked) {
@@ -71,8 +69,6 @@ export const optionalProtect = async (req, res, next) => {
   let token;
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     token = req.headers.authorization.split(' ')[1];
-  } else if (req.query && req.query.token) {
-    token = req.query.token;
   }
 
   if (token) {
@@ -91,6 +87,10 @@ export const optionalProtect = async (req, res, next) => {
       });
       if (!user) {
         return res.status(401).json({ message: 'Not authorized, user not found' });
+      }
+      const revoked = await isSessionRevoked(user._id, token);
+      if (revoked) {
+        return res.status(401).json({ message: 'Session has been revoked or expired. Please log in again.' });
       }
       if (user.isDeleted) {
         return res.status(401).json({ message: 'Not authorized, account is deleted' });
@@ -121,10 +121,8 @@ export const authorizeRoles = (...roles) => {
     }
 
     const userRole = req.user.role || 'User';
-    const normalizedUserRole = userRole.toLowerCase();
-    const allowedRoles = roles.map(r => r.toLowerCase());
 
-    if (!allowedRoles.includes(normalizedUserRole)) {
+    if (!hasAnyRole(userRole, roles)) {
       return res.status(403).json({
         message: `Role '${userRole}' is not authorized to access this resource`
       });

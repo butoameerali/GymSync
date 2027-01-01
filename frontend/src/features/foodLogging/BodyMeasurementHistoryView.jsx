@@ -42,8 +42,8 @@ export const BodyMeasurementHistoryView = ({ onOpenAddModal }) => {
       
       {/* ── TOP STATS CARD: STARTING VS CURRENT PROGRESSION ── */}
       <div style={{
-        background: 'var(--card-bg, #0f172a)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
+        background: 'var(--card-bg)',
+        border: '1px solid var(--card-border)',
         borderRadius: '16px',
         padding: '24px',
         display: 'flex',
@@ -109,8 +109,8 @@ export const BodyMeasurementHistoryView = ({ onOpenAddModal }) => {
       }}>
         {/* Starting Weight */}
         <div style={{
-          background: 'var(--card-bg, #0f172a)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          background: 'var(--card-bg)',
+          border: '1px solid var(--card-border)',
           borderRadius: '14px',
           padding: '18px 20px'
         }}>
@@ -125,7 +125,7 @@ export const BodyMeasurementHistoryView = ({ onOpenAddModal }) => {
 
         {/* Current Weight */}
         <div style={{
-          background: 'var(--card-bg, #0f172a)',
+          background: 'var(--card-bg)',
           border: '1px solid rgba(16, 185, 129, 0.3)',
           borderRadius: '14px',
           padding: '18px 20px'
@@ -143,8 +143,8 @@ export const BodyMeasurementHistoryView = ({ onOpenAddModal }) => {
 
         {/* Net Change */}
         <div style={{
-          background: 'var(--card-bg, #0f172a)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          background: 'var(--card-bg)',
+          border: '1px solid var(--card-border)',
           borderRadius: '14px',
           padding: '18px 20px'
         }}>
@@ -173,8 +173,8 @@ export const BodyMeasurementHistoryView = ({ onOpenAddModal }) => {
 
       {/* ── TIMELINE AUDIT HISTORY TABLE ── */}
       <div style={{
-        background: 'var(--card-bg, #0f172a)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
+        background: 'var(--card-bg)',
+        border: '1px solid var(--card-border)',
         borderRadius: '16px',
         padding: '24px',
         display: 'flex',
@@ -197,7 +197,7 @@ export const BodyMeasurementHistoryView = ({ onOpenAddModal }) => {
             textAlign: 'center',
             padding: '36px 20px',
             borderRadius: '12px',
-            background: 'rgba(255, 255, 255, 0.02)',
+            background: 'var(--card-bg-light)',
             border: '1px dashed rgba(255, 255, 255, 0.1)',
             color: '#94a3b8'
           }}>
@@ -308,7 +308,7 @@ export const BodyMeasurementHistoryView = ({ onOpenAddModal }) => {
                     fontSize: '0.72rem',
                     padding: '3px 8px',
                     borderRadius: '6px',
-                    background: 'rgba(255, 255, 255, 0.06)',
+                    background: 'var(--card-bg-light)',
                     color: '#94a3b8',
                     fontWeight: 600
                   }}>

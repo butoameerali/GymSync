@@ -5,20 +5,20 @@ import ActivityLog from '../models/ActivityLog.js';
 import SiteContent from '../models/SiteContent.js';
 import { computeTodaysEnergy } from '../services/nutrition/dailyEnergyAggregator.js';
 
-// Pakistani food categories with bilingual labels
+// Standard fitness food categories
 export const FOOD_CATEGORIES = [
-  { id: 'daal', label: 'Daal (Lentils & Pulses)', urdu: 'دالیں' },
-  { id: 'sabzi', label: 'Sabzi (Vegetables)', urdu: 'سبزیاں' },
-  { id: 'gosht', label: 'Gosht (Meat, Chicken & Fish)', urdu: 'گوشت و مرغی' },
-  { id: 'chawal', label: 'Chawal (Rice & Biryani)', urdu: 'چاول' },
-  { id: 'roti_paratha', label: 'Roti & Paratha (Breads)', urdu: 'روٹی و پراٹھا' },
-  { id: 'nashta', label: 'Nashta (Breakfast Items)', urdu: 'روایتی ناشتہ' },
-  { id: 'drinks', label: 'Drinks & Chai (Lassi, Sharbat, Tea)', urdu: 'مشروبات و چائے' },
-  { id: 'sweets', label: 'Mithai & Desserts', urdu: 'مٹھائیاں' },
-  { id: 'fast_food', label: 'Desi Fast Food (Burgers & Rolls)', urdu: 'فاسٹ فوڈ' },
-  { id: 'snacks', label: 'Chaat & Snacks (Samosa, Pakora)', urdu: 'سیکس و چاٹ' },
-  { id: 'bbq', label: 'BBQ & Kababs', urdu: 'تکہ کباب' },
-  { id: 'chutney_raita', label: 'Raita & Chutney', urdu: 'رائتہ و چٹنی' }
+  { id: 'eggs_dairy', label: 'Eggs & Dairy', urdu: '' },
+  { id: 'meat_poultry', label: 'Meat & Poultry', urdu: '' },
+  { id: 'fish_seafood', label: 'Fish & Seafood', urdu: '' },
+  { id: 'vegetables', label: 'Vegetables', urdu: '' },
+  { id: 'fruits', label: 'Fruits', urdu: '' },
+  { id: 'grains_carbs', label: 'Grains & Complex Carbs', urdu: '' },
+  { id: 'legumes_beans', label: 'Beans & Legumes', urdu: '' },
+  { id: 'nuts_seeds', label: 'Nuts, Seeds & Healthy Fats', urdu: '' },
+  { id: 'breakfast', label: 'Breakfast & Oats', urdu: '' },
+  { id: 'healthy_meals', label: 'Balanced Fitness Meals', urdu: '' },
+  { id: 'snacks_supplements', label: 'Healthy Snacks & Protein', urdu: '' },
+  { id: 'drinks', label: 'Hydration & Healthy Drinks', urdu: '' }
 ];
 
 /**
@@ -266,6 +266,11 @@ export const updateFood = async (req, res) => {
     if (!food) {
       return res.status(404).json({ message: 'Food item not found' });
     }
+    const canModify = ['Admin', 'SuperAdmin', 'FitnessInstructor'].includes(req.user?.role) ||
+      (food.createdBy && req.user?.name && food.createdBy === req.user.name);
+    if (!canModify) {
+      return res.status(403).json({ message: 'Not authorized to modify this global food item' });
+    }
 
     if (name !== undefined && String(name).trim()) {
       food.name = String(name).trim();
@@ -302,10 +307,16 @@ export const updateFood = async (req, res) => {
 export const deleteFood = async (req, res) => {
   try {
     const { id } = req.params;
-    const deleted = await PkFood.findOneAndDelete({ $or: [{ foodId: id }, { _id: id }] });
-    if (!deleted) {
+    const existing = await PkFood.findOne({ $or: [{ foodId: id }, { _id: id }] });
+    if (!existing) {
       return res.status(404).json({ message: 'Food item not found' });
     }
+    const canDelete = ['Admin', 'SuperAdmin', 'FitnessInstructor'].includes(req.user?.role) ||
+      (existing.createdBy && req.user?.name && existing.createdBy === req.user.name);
+    if (!canDelete) {
+      return res.status(403).json({ message: 'Not authorized to delete this global food item' });
+    }
+    await existing.deleteOne();
     return res.json({ success: true, message: 'Food item deleted' });
   } catch (error) {
     console.error('Error deleting food item:', error);

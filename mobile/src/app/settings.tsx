@@ -33,6 +33,7 @@ import {
   View,
 } from 'react-native';
 import { ProfileCardCarousel } from '../components/ProfileCardCarousel';
+import { SecurityDevicesCard } from '../components/settings/SecurityDevicesCard';
 import {
   CARD_COLORS,
   CARD_DESIGNS,
@@ -1410,6 +1411,9 @@ export default function SettingsScreen() {
                 />
               </View>
             </View>
+
+            {/* Email Verification, 2FA Mode, Trusted Devices & Active Sessions */}
+            <SecurityDevicesCard twoFactorEnabled={twoFactorEnabled} />
 
             {/* Change Password */}
             <View

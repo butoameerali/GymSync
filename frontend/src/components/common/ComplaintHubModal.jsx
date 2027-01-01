@@ -224,23 +224,23 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
           overflowY: 'auto', 
           borderRadius: '16px', 
           padding: '24px',
-          background: 'var(--card-bg, #111827)',
-          border: '1px solid var(--card-border, rgba(255,255,255,0.1))',
+          background: 'var(--card-bg)',
+          border: '1px solid var(--card-border)',
           boxShadow: '0 20px 50px rgba(0,0,0,0.5)'
         }}
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '12px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', borderBottom: '1px solid var(--card-border)', paddingBottom: '12px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <div style={{ background: 'rgba(239, 68, 68, 0.15)', padding: '8px', borderRadius: '10px', color: '#ef4444' }}>
               <LifeBuoy size={24} />
             </div>
             <div>
-              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'var(--text-primary, #fff)' }}>
+              <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
                 Help & Grievance Support Hub
               </h2>
-              <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary, #94a3b8)', margin: 0 }}>
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: 0 }}>
                 Formal ticket redressal & administrative dispute resolution
               </p>
             </div>
@@ -248,7 +248,7 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
           <button 
             onClick={onClose}
             className="btn btn-icon"
-            style={{ background: 'none', border: 'none', color: 'var(--text-secondary, #94a3b8)', cursor: 'pointer', padding: '6px' }}
+            style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '6px' }}
           >
             <X size={20} />
           </button>
@@ -264,7 +264,7 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
             <a 
               href="/admin?tab=complaints" 
               onClick={onClose} 
-              style={{ fontSize: '0.8rem', color: '#fff', background: 'var(--primary-accent, #6366f1)', padding: '6px 12px', borderRadius: '6px', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+              style={{ fontSize: '0.8rem', color: '#fff', background: 'var(--primary-accent)', padding: '6px 12px', borderRadius: '6px', textDecoration: 'none', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
             >
               Open Admin Complaint Desk &rarr;
             </a>
@@ -272,7 +272,7 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
         )}
 
         {/* Navigation Tabs */}
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', background: 'rgba(255,255,255,0.04)', padding: '4px', borderRadius: '10px' }}>
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', background: 'var(--card-bg-light)', padding: '4px', borderRadius: '10px' }}>
           {!isAdmin && (
             <button
               type="button"
@@ -289,8 +289,8 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '6px',
-                background: activeTab === 'file' ? 'var(--primary-accent, #6366f1)' : 'transparent',
-                color: activeTab === 'file' ? '#fff' : 'var(--text-secondary, #94a3b8)',
+                background: activeTab === 'file' ? 'var(--primary-accent)' : 'transparent',
+                color: activeTab === 'file' ? '#fff' : 'var(--text-secondary)',
                 transition: 'all 0.2s ease'
               }}
             >
@@ -312,8 +312,8 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
               alignItems: 'center',
               justifyContent: 'center',
               gap: '6px',
-              background: activeTab === 'my_tickets' ? 'var(--primary-accent, #6366f1)' : 'transparent',
-              color: activeTab === 'my_tickets' ? '#fff' : 'var(--text-secondary, #94a3b8)',
+              background: activeTab === 'my_tickets' ? 'var(--primary-accent)' : 'transparent',
+              color: activeTab === 'my_tickets' ? '#fff' : 'var(--text-secondary)',
               transition: 'all 0.2s ease'
             }}
           >
@@ -332,17 +332,17 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                 Grievance Category *
               </label>
               <select
                 className="search-input"
                 value={category}
                 onChange={e => setCategory(e.target.value)}
-                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: 'var(--text-primary, #fff)' }}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--card-border)', color: 'var(--text-primary)' }}
               >
                 {categories.map(cat => (
-                  <option key={typeof cat === 'string' ? cat : cat.value} value={typeof cat === 'string' ? cat : cat.value} style={{ background: '#1e293b', color: '#fff' }}>
+                  <option key={typeof cat === 'string' ? cat : cat.value} value={typeof cat === 'string' ? cat : cat.value} style={{ background: 'var(--card-bg-light)', color: '#fff' }}>
                     {typeof cat === 'string' ? cat : cat.label}
                   </option>
                 ))}
@@ -350,7 +350,7 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                 Subject / Issue Summary *
               </label>
               <input
@@ -360,12 +360,12 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                 value={title}
                 onChange={e => setTitle(e.target.value)}
                 className="search-input"
-                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: 'var(--text-primary, #fff)' }}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--card-border)', color: 'var(--text-primary)' }}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                 Comprehensive Description *
               </label>
               <textarea
@@ -375,12 +375,12 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                 value={description}
                 onChange={e => setDescription(e.target.value)}
                 className="search-input"
-                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: 'var(--text-primary, #fff)', resize: 'vertical' }}
+                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--card-border)', color: 'var(--text-primary)', resize: 'vertical' }}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary, #94a3b8)', marginBottom: '6px' }}>
+              <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '6px' }}>
                 Supporting Evidence / Screenshot (Optional)
               </label>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -398,12 +398,12 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                     alignItems: 'center',
                     gap: '6px',
                     padding: '8px 14px',
-                    background: 'rgba(255,255,255,0.08)',
+                    background: 'var(--card-bg-light)',
                     borderRadius: '8px',
                     cursor: 'pointer',
                     fontSize: '0.84rem',
-                    color: 'var(--text-primary, #fff)',
-                    border: '1px solid rgba(255,255,255,0.12)'
+                    color: 'var(--text-primary)',
+                    border: '1px solid var(--card-border)'
                   }}
                 >
                   <Paperclip size={16} /> {attachment ? attachment.name : 'Attach File or Screenshot'}
@@ -462,9 +462,9 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                       fontSize: '0.78rem',
                       fontWeight: 600,
                       cursor: 'pointer',
-                      border: '1px solid rgba(255,255,255,0.1)',
+                      border: '1px solid var(--card-border)',
                       background: statusFilter === filter ? 'rgba(99, 102, 241, 0.3)' : 'transparent',
-                      color: statusFilter === filter ? '#fff' : 'var(--text-secondary, #94a3b8)'
+                      color: statusFilter === filter ? '#fff' : 'var(--text-secondary)'
                     }}
                   >
                     {filter}
@@ -476,21 +476,21 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                 onClick={fetchMyTickets}
                 className="btn btn-icon"
                 title="Refresh Tickets"
-                style={{ background: 'rgba(255,255,255,0.06)', border: 'none', color: 'var(--text-secondary, #94a3b8)', padding: '6px', borderRadius: '6px', cursor: 'pointer' }}
+                style={{ background: 'var(--card-bg-light)', border: 'none', color: 'var(--text-secondary)', padding: '6px', borderRadius: '6px', cursor: 'pointer' }}
               >
                 <RefreshCw size={16} className={isLoadingTickets ? 'spin' : ''} />
               </button>
             </div>
 
             {isLoadingTickets ? (
-              <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-secondary, #94a3b8)' }}>
+              <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-secondary)' }}>
                 Loading your grievance tickets...
               </div>
             ) : filteredTickets.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px 20px', background: 'rgba(255,255,255,0.02)', borderRadius: '12px', border: '1px dashed rgba(255,255,255,0.1)' }}>
-                <LifeBuoy size={36} color="var(--text-secondary, #94a3b8)" style={{ opacity: 0.5, marginBottom: '10px' }} />
-                <h4 style={{ color: 'var(--text-primary, #fff)', margin: '0 0 6px 0' }}>No support tickets found</h4>
-                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary, #94a3b8)', margin: '0 0 16px 0' }}>
+              <div style={{ textAlign: 'center', padding: '40px 20px', background: 'var(--card-bg-light)', borderRadius: '12px', border: '1px dashed rgba(255,255,255,0.1)' }}>
+                <LifeBuoy size={36} color="var(--text-secondary)" style={{ opacity: 0.5, marginBottom: '10px' }} />
+                <h4 style={{ color: 'var(--text-primary)', margin: '0 0 6px 0' }}>No support tickets found</h4>
+                <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0 0 16px 0' }}>
                   {statusFilter === 'All' ? 'You have not submitted any grievance tickets yet.' : `No tickets with status "${statusFilter}".`}
                 </p>
                 {isAdmin ? (
@@ -524,9 +524,9 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                     <div 
                       key={ticket._id}
                       style={{
-                        background: 'rgba(255,255,255,0.03)',
+                        background: 'var(--card-bg-light)',
                         borderRadius: '12px',
-                        border: '1px solid rgba(255,255,255,0.08)',
+                        border: '1px solid var(--card-border)',
                         padding: '14px',
                         transition: 'all 0.2s ease'
                       }}
@@ -541,10 +541,10 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                                 cursor: 'pointer', 
                                 fontFamily: 'monospace', 
                                 fontSize: '0.8rem', 
-                                background: 'rgba(255,255,255,0.08)', 
+                                background: 'var(--card-bg-light)', 
                                 padding: '2px 6px', 
                                 borderRadius: '4px', 
-                                color: 'var(--text-primary, #fff)',
+                                color: 'var(--text-primary)',
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '4px'
@@ -554,14 +554,14 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                               #{ticket.complaintId || ticket._id?.slice(-8)} <Copy size={11} />
                             </span>
                             {getStatusBadge(ticket.status)}
-                            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary, #94a3b8)', background: 'rgba(255,255,255,0.05)', padding: '2px 6px', borderRadius: '4px' }}>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', background: 'var(--card-bg-light)', padding: '2px 6px', borderRadius: '4px' }}>
                               {ticket.category || ticket.reportedEntityType || 'General'}
                             </span>
                           </div>
-                          <h4 style={{ margin: '4px 0', fontSize: '0.95rem', color: 'var(--text-primary, #fff)' }}>
+                          <h4 style={{ margin: '4px 0', fontSize: '0.95rem', color: 'var(--text-primary)' }}>
                             {ticket.title || ticket.reportedEntityTitle || ticket.reason || 'Support Inquiry'}
                           </h4>
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary, #94a3b8)' }}>
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                             Filed on {new Date(ticket.createdAt).toLocaleDateString()} at {new Date(ticket.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </div>
@@ -570,7 +570,7 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                           type="button"
                           onClick={() => setExpandedTicketId(isExpanded ? null : ticket._id)}
                           className="btn btn-icon"
-                          style={{ background: 'none', border: 'none', color: 'var(--text-secondary, #94a3b8)', cursor: 'pointer', padding: '4px' }}
+                          style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: '4px' }}
                         >
                           {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
                         </button>
@@ -578,14 +578,14 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
 
                       {/* Ticket Description & Expanded Details */}
                       {isExpanded && (
-                        <div style={{ marginTop: '12px', borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '10px' }}>
+                        <div style={{ marginTop: '12px', borderTop: '1px solid var(--card-border)', paddingTop: '10px' }}>
                           <p style={{ fontSize: '0.85rem', color: 'var(--text-primary, #e2e8f0)', whiteSpace: 'pre-wrap', lineHeight: 1.5, margin: '0 0 10px 0' }}>
                             {ticket.description}
                           </p>
 
                           {ticket.evidenceUrls && ticket.evidenceUrls.length > 0 && (
                             <div style={{ marginBottom: '10px' }}>
-                              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary, #94a3b8)' }}>Attachment:</span>
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>Attachment:</span>
                               <div style={{ marginTop: '4px' }}>
                                 <a 
                                   href={ticket.evidenceUrls[0]} 
@@ -649,13 +649,13 @@ const ComplaintHubModal = ({ isOpen, onClose, initialTab = 'file' }) => {
                                 value={reopenReason}
                                 onChange={e => setReopenReason(e.target.value)}
                                 placeholder="Explain why the resolution was insufficient or what issue remains..."
-                                style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', background: 'rgba(0,0,0,0.3)', border: '1px solid rgba(255,255,255,0.15)', color: '#fff', fontSize: '0.82rem', marginBottom: '8px' }}
+                                style={{ width: '100%', padding: '8px 10px', borderRadius: '6px', background: 'rgba(0,0,0,0.3)', border: '1px solid var(--card-border)', color: '#fff', fontSize: '0.82rem', marginBottom: '8px' }}
                               />
                               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
                                 <button
                                   type="button"
                                   onClick={() => setReopenTargetId(null)}
-                                  style={{ padding: '6px 10px', borderRadius: '6px', background: 'transparent', border: '1px solid rgba(255,255,255,0.2)', color: 'var(--text-secondary, #94a3b8)', cursor: 'pointer', fontSize: '0.8rem' }}
+                                  style={{ padding: '6px 10px', borderRadius: '6px', background: 'transparent', border: '1px solid var(--card-border)', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '0.8rem' }}
                                 >
                                   Cancel
                                 </button>

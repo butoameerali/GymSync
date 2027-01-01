@@ -12,10 +12,19 @@ export const getProducts = async (req, res) => {
   try {
     const { category, status } = req.query;
     let filter = {};
+    const canViewNonApproved = req.user && ['StoreManager', 'Admin', 'SuperAdmin'].includes(req.user.role);
 
-    if (category && category !== 'All') filter.category = category;
-    if (status && status.toLowerCase() !== 'all') filter.status = status;
-    else if (!status) filter.status = 'Approved';
+    if (category && category !== 'All') {
+      const cats = String(category).split(',').map((c) => c.trim()).filter(Boolean);
+      if (cats.length === 1) filter.category = cats[0];
+      else if (cats.length > 1) filter.category = { $in: cats };
+    }
+    if (canViewNonApproved) {
+      if (status && status.toLowerCase() !== 'all') filter.status = status;
+      else if (!status) filter.status = 'Approved';
+    } else {
+      filter.status = 'Approved';
+    }
 
     const products = await Product.find(filter).sort({ createdAt: -1 });
 
@@ -23,6 +32,30 @@ export const getProducts = async (req, res) => {
   } catch (error) {
     console.error('getProducts error:', error);
     res.status(500).json({ message: 'Failed to fetch store products' });
+  }
+};
+
+// @desc    Get dynamic store categories derived from live inventory
+// @route   GET /api/store/categories
+// @access  Public
+export const getCategories = async (req, res) => {
+  try {
+    const includeAll = String(req.query.status || '').toLowerCase() === 'all';
+    const filter = includeAll ? {} : { status: 'Approved' };
+    const agg = await Product.aggregate([
+      { $match: filter },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+      { $sort: { _id: 1 } }
+    ]);
+
+    const categories = agg
+      .filter((row) => row._id && String(row._id).trim())
+      .map((row) => ({ name: String(row._id).trim(), count: row.count }));
+
+    res.json({ categories });
+  } catch (error) {
+    console.error('getCategories error:', error);
+    res.status(500).json({ message: 'Failed to fetch store categories' });
   }
 };
 
@@ -35,8 +68,17 @@ export const createProduct = async (req, res) => {
     const actorName = req.user?.name || 'Store Manager';
     const actorRole = req.user?.role || 'StoreManager';
 
-    if (!name || !category || !price) {
+    if (!name || !category || price === undefined || price === null || price === '') {
       return res.status(400).json({ message: 'Name, category, and price are required' });
+    }
+
+    const numericPrice = Number(price);
+    const numericStock = stock !== undefined ? Number(stock) : 50;
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      return res.status(400).json({ message: 'Product price must be a positive number' });
+    }
+    if (!Number.isFinite(numericStock) || numericStock < 0 || !Number.isInteger(numericStock)) {
+      return res.status(400).json({ message: 'Product stock must be a non-negative integer' });
     }
 
     const defaultImage = 'https://images.unsplash.com/photo-1593095948071-474c5cc2989d?q=80&w=1470&auto=format&fit=crop';
@@ -44,8 +86,8 @@ export const createProduct = async (req, res) => {
     const product = await Product.create({
       name,
       category,
-      price: Number(price),
-      stock: Number(stock) || 50,
+      price: numericPrice,
+      stock: numericStock,
       image: image || defaultImage,
       badge: badge || '',
       status: isDirectApproved ? 'Approved' : 'Pending',
@@ -176,11 +218,27 @@ export const updateProduct = async (req, res) => {
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
     }
+    const isAdmin = ['Admin', 'SuperAdmin'].includes(actorRole);
+    if (!isAdmin && product.createdBy && product.createdBy !== actorName) {
+      return res.status(403).json({ message: 'Not authorized to modify another manager\'s product' });
+    }
 
     if (name) product.name = name;
     if (category) product.category = category;
-    if (price !== undefined) product.price = Number(price);
-    if (stock !== undefined) product.stock = Number(stock);
+    if (price !== undefined) {
+      const numericPrice = Number(price);
+      if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+        return res.status(400).json({ message: 'Product price must be a positive number' });
+      }
+      product.price = numericPrice;
+    }
+    if (stock !== undefined) {
+      const numericStock = Number(stock);
+      if (!Number.isFinite(numericStock) || numericStock < 0 || !Number.isInteger(numericStock)) {
+        return res.status(400).json({ message: 'Product stock must be a non-negative integer' });
+      }
+      product.stock = numericStock;
+    }
     if (image) product.image = image;
     if (badge !== undefined) product.badge = badge;
     if (status) {
@@ -212,6 +270,10 @@ export const deleteProduct = async (req, res) => {
     const product = await Product.findById(id);
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
+    }
+    const isAdmin = ['Admin', 'SuperAdmin'].includes(actorRole);
+    if (!isAdmin && product.createdBy && product.createdBy !== actorName) {
+      return res.status(403).json({ message: 'Not authorized to delete another manager\'s product' });
     }
 
     await Product.findByIdAndDelete(id);
@@ -245,34 +307,47 @@ export const createOrder = async (req, res) => {
       return res.status(400).json({ message: 'Valid payment record is required before creating an order' });
     }
 
-    if (req.user && payment.userName !== userName && payment.userName !== 'Guest User') {
-      return res.status(403).json({ message: 'Payment record does not belong to the authenticated user' });
+    if (req.user) {
+      const ownsById = payment.userId && String(payment.userId) === String(req.user._id);
+      const ownsByName = !payment.userId && payment.userName === userName;
+      if (!ownsById && !ownsByName) {
+        return res.status(403).json({ message: 'Payment record does not belong to the authenticated user' });
+      }
     }
 
     if (payment.paymentType !== 'StoreOrder') {
       return res.status(400).json({ message: 'Payment record is not linked to a store order' });
     }
 
-    // Verify item prices server-side against Product database catalog
+    // Prevent payment replay: one Payment record can only fulfill one Order
+    const existingOrderForPayment = await Order.findOne({ paymentId: payment.paymentId }).lean();
+    if (existingOrderForPayment) {
+      return res.status(409).json({ message: 'This payment has already been used for another order' });
+    }
+
+    // Verify item prices server-side against Product database catalog (never trust client price)
     let verifiedTotal = 0;
     const verifiedItems = [];
 
     for (const item of items) {
-      const quantity = Math.max(1, Number(item.quantity) || 1);
-      const itemId = item.id || item._id;
+      const quantity = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      const itemId = item.productId || item.id || item._id;
 
-      if (!itemId) {
+      if (!itemId || !isValidObjectId(itemId)) {
         return res.status(400).json({ message: 'Invalid item payload' });
       }
 
       const dbProduct = await Product.findById(itemId);
-      const itemPrice = dbProduct ? dbProduct.price : Number(item.price);
-
-      if (!dbProduct && (!item.price || isNaN(item.price))) {
+      if (!dbProduct) {
         return res.status(400).json({ message: `Product ${item.name || itemId} not found` });
       }
 
-      if (dbProduct && typeof dbProduct.stock === 'number' && dbProduct.stock < quantity) {
+      const itemPrice = Number(dbProduct.price);
+      if (!Number.isFinite(itemPrice) || itemPrice < 0) {
+        return res.status(400).json({ message: `Invalid catalog price for '${dbProduct.name}'` });
+      }
+
+      if (typeof dbProduct.stock === 'number' && dbProduct.stock < quantity) {
         return res.status(400).json({
           message: `Insufficient stock for '${dbProduct.name}'. Available: ${dbProduct.stock}, requested: ${quantity}`
         });
@@ -283,9 +358,9 @@ export const createOrder = async (req, res) => {
       verifiedItems.push({
         productId: String(itemId),
         id: String(itemId),
-        name: dbProduct ? dbProduct.name : item.name,
+        name: dbProduct.name,
         price: itemPrice,
-        image: dbProduct ? dbProduct.image : item.image,
+        image: dbProduct.image,
         quantity
       });
     }
@@ -296,37 +371,63 @@ export const createOrder = async (req, res) => {
       return res.status(400).json({ message: `Payment amount ($${payment.amount}) does not match catalog item total ($${roundedVerifiedTotal})` });
     }
 
-    const orderId = `ORD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-    const trackingCode = `GS-ORD-${Math.floor(100000 + Math.random() * 900000)}`;
-
-    const order = await Order.create({
-      orderId,
-      trackingCode,
-      userName,
-      guestEmail: guestEmail || payment.customerEmail || '',
-      guestPhone: guestPhone || payment.customerPhone || '',
-      isGuestOrder,
-      paymentId: payment.paymentId,
-      items: verifiedItems,
-      totalAmount: roundedVerifiedTotal,
-      shippingAddress,
-      paymentStatus: payment.status === 'Completed' ? 'Paid' : 'Pending',
-      orderStatus: payment.status === 'Completed' ? 'Processing' : 'Pending'
-    });
-
-    // Atomically decrement stock and increment sales tracking for products
+    // Atomically reserve stock BEFORE creating order (rollback on failure)
+    const reservedItems = [];
     for (const item of verifiedItems) {
       const itemRev = (Number(item.price) || 0) * (Number(item.quantity) || 1);
-      await Product.updateOne(
+      const stockResult = await Product.updateOne(
         { _id: item.id, stock: { $gte: item.quantity } },
-        { 
-          $inc: { 
+        {
+          $inc: {
             stock: -item.quantity,
             unitsSold: item.quantity,
             revenueGenerated: itemRev
-          } 
+          }
         }
       );
+      if (stockResult.modifiedCount === 0) {
+        for (const r of reservedItems) {
+          const rRev = (Number(r.price) || 0) * (Number(r.quantity) || 1);
+          await Product.updateOne(
+            { _id: r.id },
+            { $inc: { stock: r.quantity, unitsSold: -r.quantity, revenueGenerated: -rRev } }
+          );
+        }
+        return res.status(409).json({ message: `Insufficient stock for '${item.name}'. Please update your cart.` });
+      }
+      reservedItems.push(item);
+    }
+
+    const orderId = `ORD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+    const trackingCode = `GS-ORD-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+    let order;
+    try {
+      order = await Order.create({
+        orderId,
+        trackingCode,
+        userName,
+        guestEmail: guestEmail || payment.customerEmail || '',
+        guestPhone: guestPhone || payment.customerPhone || '',
+        isGuestOrder,
+        paymentId: payment.paymentId,
+        items: verifiedItems,
+        totalAmount: roundedVerifiedTotal,
+        shippingAddress,
+        paymentStatus: payment.status === 'Completed' ? 'Paid' : 'Pending',
+        // All new orders (including Stripe-paid orders) start at 'Pending' (Order Placed)
+        // until the Store Manager confirms/receives the order (or Cash/Wallet payment is approved).
+        orderStatus: 'Pending'
+      });
+    } catch (createErr) {
+      for (const r of reservedItems) {
+        const rRev = (Number(r.price) || 0) * (Number(r.quantity) || 1);
+        await Product.updateOne(
+          { _id: r.id },
+          { $inc: { stock: r.quantity, unitsSold: -r.quantity, revenueGenerated: -rRev } }
+        );
+      }
+      throw createErr;
     }
 
     res.status(201).json(order);
@@ -341,7 +442,24 @@ export const createOrder = async (req, res) => {
 // @access  Private / StoreManager, Admin
 export const getOrders = async (req, res) => {
   try {
-    const orders = await Order.find().sort({ createdAt: -1 });
+    const isAdmin = ['Admin', 'SuperAdmin'].includes(req.user?.role);
+    if (isAdmin) {
+      const orders = await Order.find().sort({ createdAt: -1 });
+      return res.json(orders);
+    }
+    // StoreManager: scope orders to those containing at least one product created by this manager
+    const myProducts = await Product.find({ createdBy: req.user?.name }).select('_id name').lean();
+    const myProductIds = myProducts.map(p => String(p._id));
+    const myProductNames = myProducts.map(p => p.name);
+    if (myProductIds.length === 0) {
+      return res.json([]);
+    }
+    const orders = await Order.find({
+      $or: [
+        { 'items.productId': { $in: myProductIds } },
+        { 'items.name': { $in: myProductNames } }
+      ]
+    }).sort({ createdAt: -1 });
     res.json(orders);
   } catch (error) {
     console.error('getOrders error:', error);
@@ -366,13 +484,16 @@ export const cancelMyOrder = async (req, res) => {
     if (!isValidObjectId(req.params.id)) {
       return res.status(404).json({ message: 'Order not found' });
     }
-    const order = await Order.findOne({ _id: req.params.id, userName: req.user.name });
-    if (!order) return res.status(404).json({ message: 'Order not found' });
-    if (!['Pending', 'Processing'].includes(order.orderStatus)) {
+    const order = await Order.findOneAndUpdate(
+      { _id: req.params.id, userName: req.user.name, orderStatus: { $in: ['Pending', 'Processing'] } },
+      { $set: { orderStatus: 'Cancelled' } },
+      { returnDocument: 'after' }
+    );
+    if (!order) {
+      const exists = await Order.findOne({ _id: req.params.id, userName: req.user.name }).lean();
+      if (!exists) return res.status(404).json({ message: 'Order not found' });
       return res.status(400).json({ message: 'This order can no longer be cancelled.' });
     }
-    order.orderStatus = 'Cancelled';
-    await order.save();
 
     // Restock inventory
     if (Array.isArray(order.items)) {
@@ -417,23 +538,36 @@ export const updateOrderStatus = async (req, res) => {
     const { id } = req.params;
     const { orderStatus, handledBy, courierName, trackingNumber, estimatedDeliveryDate, refundStatus } = req.body;
 
+    const validOrderStatuses = ['Pending', 'Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled', 'Refunded'];
+    if (orderStatus && !validOrderStatuses.includes(orderStatus)) {
+      return res.status(400).json({ message: `Invalid order status '${orderStatus}'` });
+    }
+
     const order = await Order.findById(id);
     if (!order) {
       return res.status(404).json({ message: 'Order not found' });
     }
 
-    order.orderStatus = orderStatus;
-    if (handledBy) order.handledBy = handledBy;
+    const fulfillmentStatuses = ['Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered'];
+    if (orderStatus && fulfillmentStatuses.includes(orderStatus) && order.paymentStatus !== 'Paid') {
+      return res.status(400).json({
+        message: 'Payment must be confirmed (Paid) before moving this order to Processing or beyond.'
+      });
+    }
+
+    const actorName = req.user?.name || 'Store Manager';
+    if (orderStatus) order.orderStatus = orderStatus;
+    order.handledBy = actorName;
     if (typeof courierName === 'string') order.courierName = courierName;
     if (typeof trackingNumber === 'string') order.trackingNumber = trackingNumber;
     if (estimatedDeliveryDate !== undefined) order.estimatedDeliveryDate = estimatedDeliveryDate || null;
     if (['Approved', 'Rejected'].includes(refundStatus) && order.refundStatus === 'Requested') {
       order.refundStatus = refundStatus;
-      order.refundReviewedBy = req.user?.name || handledBy || 'Admin';
+      order.refundReviewedBy = actorName;
     }
     await order.save();
 
-    logAuditTrail(handledBy || req.user?.name || 'Store Manager', req.user?.role || 'StoreManager', 'Updated Order Status', order.orderId, `Status: ${orderStatus}; Refund: ${order.refundStatus}`, req);
+    logAuditTrail(actorName, req.user?.role || 'StoreManager', 'Updated Order Status', order.orderId, `Status: ${order.orderStatus}; Refund: ${order.refundStatus}`, req);
     res.json(order);
   } catch (error) {
     console.error('updateOrderStatus error:', error);
@@ -461,15 +595,13 @@ export const trackOrderByCode = async (req, res) => {
       return res.status(404).json({ message: 'No order found with this tracking code' });
     }
 
+    // Return non-PII tracking summary publicly
     res.json({
       type: 'StoreOrder',
       orderId: order.orderId,
       trackingCode: order.trackingCode || order.orderId,
-      userName: order.userName,
-      guestEmail: order.guestEmail,
-      items: order.items,
+      items: (order.items || []).map(i => ({ name: i.name, quantity: i.quantity, price: i.price })),
       totalAmount: order.totalAmount,
-      shippingAddress: order.shippingAddress,
       paymentStatus: order.paymentStatus,
       orderStatus: order.orderStatus,
       courierName: order.courierName,

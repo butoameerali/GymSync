@@ -75,10 +75,10 @@ const GymVerificationDetailModal = ({ application, onClose, onRefresh }) => {
   const handleDownloadDoc = async (docId) => {
     if (!docId) return;
     setPreviewingDocId(docId);
-    const adminToken = token || localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token') || '';
+    const adminToken = token || localStorage.getItem('gymsync_admin_token') || '';
 
     try {
-      const res = await fetch(`/api/gym-verification/document/${docId}?token=${encodeURIComponent(adminToken)}`, {
+      const res = await fetch(`/api/gym-verification/document/${docId}`, {
         headers: adminToken ? { 'Authorization': `Bearer ${adminToken}` } : {}
       });
 
@@ -89,15 +89,11 @@ const GymVerificationDetailModal = ({ application, onClose, onRefresh }) => {
 
       const blob = await res.blob();
       const objectUrl = window.URL.createObjectURL(blob);
-      window.open(objectUrl, '_blank');
+      window.open(objectUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => window.URL.revokeObjectURL(objectUrl), 60000);
     } catch (err) {
       console.error('Preview error:', err);
-      // Fallback: try opening direct route with token query parameter
-      if (adminToken) {
-        window.open(`/api/gym-verification/document/${docId}?token=${encodeURIComponent(adminToken)}`, '_blank');
-      } else {
-        toast.error(err.message || 'Error loading document preview');
-      }
+      toast.error(err.message || 'Error loading document preview');
     } finally {
       setPreviewingDocId(null);
     }
@@ -111,7 +107,7 @@ const GymVerificationDetailModal = ({ application, onClose, onRefresh }) => {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 700, color: '#fff' }}>
-                Branch Verification Review
+                Facility Verification Review
               </h3>
               <span className="admin-badge">{application.referenceId}</span>
             </div>
@@ -137,10 +133,29 @@ const GymVerificationDetailModal = ({ application, onClose, onRefresh }) => {
                 <strong style={{ fontSize: '0.9rem' }}>Branch Facility Profile</strong>
               </div>
               <div style={{ fontSize: '0.88rem', color: '#e5e7eb' }}>
-                <div><strong>Gym Name:</strong> {branch.name || 'N/A'}</div>
+                <div><strong>Facility Name:</strong> {branch.name || 'N/A'}</div>
+                <div><strong>Facility Type:</strong> <span style={{ color: '#93c5fd' }}>{branch.gymType || branch.facilityType || 'Fitness Facility'}</span></div>
                 <div><strong>Branch:</strong> {branch.branchName || branch.name || 'Main Branch'}</div>
                 <div><strong>Address:</strong> {branch.address || branch.location || 'N/A'}</div>
                 <div><strong>City / Country:</strong> {branch.city || 'N/A'}, {branch.country || 'Pakistan'}</div>
+                <div><strong>Monthly Fee:</strong> Rs. {Number(branch.monthlyFee || 0).toLocaleString()}</div>
+                <div>
+                  <strong>Coach / Trainer:</strong>{' '}
+                  {branch.trainerPolicy?.guidanceTrainer || branch.trainerPolicy?.personalTrainer || branch.trainerIncluded ? (
+                    <span style={{ color: '#34d399' }}>
+                      Available (
+                      {[
+                        branch.trainerPolicy?.guidanceTrainer ? 'Guidance Coach' : null,
+                        branch.trainerPolicy?.personalTrainer
+                          ? `Personal Coach${branch.trainerPolicy?.personalTrainerMonthlyFee ? ` — Rs. ${Number(branch.trainerPolicy.personalTrainerMonthlyFee).toLocaleString()}/mo` : ''}`
+                          : null
+                      ].filter(Boolean).join(', ') || 'Included'}
+                      )
+                    </span>
+                  ) : (
+                    <span style={{ color: '#fbbf24' }}>Not Available (Self-Practice / Open Play)</span>
+                  )}
+                </div>
                 {branch.coordinates?.lat && branch.coordinates?.lng && (
                   <div style={{ marginTop: '6px' }}>
                     <a

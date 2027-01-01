@@ -134,8 +134,27 @@ export const getNotifications = async (req, res) => {
 // @access  Private
 export const createNotification = async (req, res) => {
   const { userId, type, title, message, link, relatedId, eventKey } = req.body;
-  const targetId = userId || String(req.user?._id);
+  const selfId = String(req.user?._id);
+  const targetId = userId ? String(userId) : selfId;
   const authenticatedSender = req.user?.name || 'System';
+  const isStaff = ['Admin', 'SuperAdmin', 'ComplaintModerator', 'GymOwner', 'GymTrainer', 'FitnessInstructor'].includes(req.user?.role);
+
+  if (targetId !== selfId && !isStaff) {
+    return res.status(403).json({ message: 'Not authorized to send notifications directly to other users' });
+  }
+  if (type === 'system' && !['Admin', 'SuperAdmin'].includes(req.user?.role)) {
+    return res.status(403).json({ message: 'Only administrators can create system notifications' });
+  }
+
+  let safeLink = '';
+  if (link) {
+    const trimmed = String(link).trim();
+    if (/^(https?:\/\/|\/(?!\/))/i.test(trimmed)) {
+      safeLink = trimmed;
+    } else {
+      return res.status(400).json({ message: 'Notification link must be a valid http(s) URL or internal relative path.' });
+    }
+  }
 
   try {
     const notification = new Notification({
@@ -143,7 +162,7 @@ export const createNotification = async (req, res) => {
       type,
       title: title || '',
       message,
-      link: link || '',
+      link: safeLink,
       relatedId: relatedId || '',
       sender: authenticatedSender,
       eventKey: eventKey || undefined

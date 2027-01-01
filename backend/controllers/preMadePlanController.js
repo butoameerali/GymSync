@@ -27,8 +27,9 @@ export const getPreMadePlans = async (req, res) => {
     const { type, status, goal, difficulty, dietaryType, search, cursor, page, limit = 12, paginate, myPlans, matchBio } = req.query;
     let query = {};
 
-    if (type) {
-      query.type = { $regex: new RegExp(`^${type}$`, 'i') };
+    if (typeof type === 'string' && type.trim()) {
+      const escapedType = type.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      query.type = { $regex: new RegExp(`^${escapedType}$`, 'i') };
     }
 
     // Role-based visibility: Normal users & unauthenticated callers only get published content
@@ -176,6 +177,20 @@ export const getPreMadePlanById = async (req, res) => {
   try {
     const plan = await PreMadePlan.findById(req.params.id);
     if (!plan) return res.status(404).json({ error: 'Plan not found' });
+
+    const isPublic = plan.status === 'published' && plan.isShared !== false;
+    if (!isPublic) {
+      const caller = req.user;
+      const isGlobalStaff = caller && hasAnyRole(caller.role, ['Admin', 'SuperAdmin', 'FitnessInstructor']);
+      const isOwner = caller && (
+        (plan.createdById && String(plan.createdById) === String(caller._id)) ||
+        (plan.createdBy && plan.createdBy === caller.name)
+      );
+      if (!isGlobalStaff && !isOwner) {
+        return res.status(403).json({ error: 'Not authorized to view this unpublished or private plan' });
+      }
+    }
+
     const planObj = plan.toObject();
     if (planObj.type === 'Workout' && planObj.weeks && planObj.weeks.length < (planObj.durationWeeks || 4)) {
       planObj.weeks = expandTemplateWeeks(planObj.weeks, planObj.durationWeeks || 4);
@@ -506,6 +521,14 @@ export const clonePreMadePlan = async (req, res) => {
   try {
     const source = await PreMadePlan.findById(req.params.id).lean();
     if (!source) return res.status(404).json({ error: 'Source program not found' });
+
+    const isPublic = source.status === 'published' && source.isShared !== false;
+    const isGlobalStaff = hasAnyRole(req.user?.role, ['Admin', 'SuperAdmin', 'FitnessInstructor']);
+    const isOwner = (source.createdById && String(source.createdById) === String(req.user?._id)) ||
+      (source.createdBy && source.createdBy === req.user?.name);
+    if (!isPublic && !isGlobalStaff && !isOwner) {
+      return res.status(403).json({ error: 'Not authorized to clone this private or unpublished plan' });
+    }
 
     const { _id, createdAt, updatedAt, __v, ...rest } = source;
     const isSharedCopy = req.body?.isShared !== undefined ? Boolean(req.body.isShared) : false;
@@ -1563,7 +1586,16 @@ export const submitProgramCompletionFeedback = async (req, res) => {
 // GET /api/plans/trainer/analytics — Trainer dashboard analytics: views, enrollments, reports, completion responses
 export const getTrainerAnalytics = async (req, res) => {
   try {
-    const plans = await PreMadePlan.find({ type: { $in: ['Workout', 'workout', 'Exercise', 'exercise'] } })
+    const isGlobalAdmin = hasAnyRole(req.user?.role, ['Admin', 'SuperAdmin']);
+    const filter = { type: { $in: ['Workout', 'workout', 'Exercise', 'exercise'] } };
+    if (!isGlobalAdmin) {
+      filter.$or = [
+        { createdById: req.user._id },
+        { createdBy: req.user.name }
+      ];
+    }
+
+    const plans = await PreMadePlan.find(filter)
       .select('title status difficulty durationWeeks viewCount reports completionQuestions completionResponses createdBy createdById createdAt')
       .sort({ createdAt: -1 })
       .lean();
@@ -1621,14 +1653,35 @@ export const getTrainerUsers = async (req, res) => {
     const regex = safeRegex(q);
     if (!regex) return res.status(200).json([]);
 
-    const users = await User.find({
+    const callerRole = req.user?.role;
+    const isGlobalStaff = hasAnyRole(callerRole, ['Admin', 'SuperAdmin', 'FitnessInstructor']);
+    const userFilter = {
       isSuspended: { $ne: true },
       $or: [
         { name: regex },
         { email: regex }
       ]
-    })
-      .select('_id name email role')
+    };
+
+    if (!isGlobalStaff) {
+      // GymOwner / GymTrainer: strictly scope user search to their own gym's members
+      let gymNames = [];
+      if (hasAnyRole(callerRole, ['GymOwner'])) {
+        const ownerGyms = await Gym.find({
+          $or: [{ owner: req.user._id }, { ownerName: req.user.name }]
+        }).select('name').lean();
+        gymNames = ownerGyms.map(g => g.name).filter(Boolean);
+      } else if (req.user?.assignedGymName) {
+        gymNames = [req.user.assignedGymName];
+      }
+      if (gymNames.length === 0) {
+        return res.status(200).json([]);
+      }
+      userFilter.subscribedGymName = { $in: gymNames };
+    }
+
+    const users = await User.find(userFilter)
+      .select(isGlobalStaff ? '_id name email role' : '_id name role subscribedGymName')
       .sort({ name: 1 })
       .limit(15)
       .lean();

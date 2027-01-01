@@ -1016,7 +1016,7 @@ const GymOwnerDashboard = () => {
                                 {(b.subscriptionPaid || b.isOnline) && (
                                   <button
                                     type="button"
-                                    onClick={() => window.open(`/gym/${b._id}`, '_blank')}
+                                    onClick={() => window.open(`/gym/${b._id}`, '_blank', 'noopener,noreferrer')}
                                     className="btn btn-outline btn-sm"
                                     style={{ fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                                     title="View public gym profile on Explore Gyms"
@@ -1237,7 +1237,7 @@ const GymOwnerDashboard = () => {
                               </div>
                             </div>
 
-                            {item.screenshotUrl && (item.screenshotUrl.startsWith('http') || item.screenshotUrl.startsWith('data:')) && (
+                            {item.screenshotUrl && /^(https?:\/\/|data:image\/)/i.test(item.screenshotUrl) && (
                               <div style={{ marginBottom: '14px' }}>
                                 <a href={item.screenshotUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: '0.82rem', color: '#38bdf8', textDecoration: 'underline' }}>
                                   🖼️ View Payment Screenshot Proof

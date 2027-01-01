@@ -8,7 +8,7 @@ import { protect } from '../middleware/authMiddleware.js';
 import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 import { OAuth2Client } from 'google-auth-library';
-import { createSession, getUserSessions, revokeSessionById, revokeAllOtherSessions } from '../utils/sessionManager.js';
+import { createSession, getUserSessions, revokeSessionById, revokeAllOtherSessions, revokeAllUserSessions } from '../utils/sessionManager.js';
 import { generateSecureOtp, hashToken } from '../utils/cryptoUtils.js';
 import {
   normalizeRole,
@@ -280,7 +280,9 @@ export const loginUser = async (req, res) => {
       });
     }
 
-    const isMatch = await user.matchPassword(password);
+    const isMatch = (user.role === 'User' && !user.hasPassword && user.isGoogleApproved)
+      ? false
+      : await user.matchPassword(password);
     if (!isMatch) {
       user.failedLoginAttempts = (user.failedLoginAttempts || 0) + 1;
       if (user.failedLoginAttempts >= 5) {
@@ -327,8 +329,23 @@ export const loginUser = async (req, res) => {
       user.accountStatus = 'Active';
     }
 
-    const requires2FA = Boolean(user.twoFactorEnabled);
-    
+    const getIsPermanentTrust = (role) => role === 'User';
+    const checkTrustedDevice = (acct, rawToken) => {
+      if (!rawToken || !Array.isArray(acct.trustedDevices) || acct.trustedDevices.length === 0) return false;
+      const incomingHash = hashToken(String(rawToken).trim());
+      const now = Date.now();
+      return acct.trustedDevices.some((d) => {
+        if (d.deviceTokenHash !== incomingHash) return false;
+        if (d.expiresAt && new Date(d.expiresAt).getTime() <= now) return false;
+        return true;
+      });
+    };
+
+    const twoFactorMode = user.twoFactorMode || 'trusted_device';
+    const deviceTrusted =
+      twoFactorMode === 'trusted_device' && checkTrustedDevice(user, req.body?.deviceToken);
+    const requires2FA = Boolean(user.twoFactorEnabled) && !deviceTrusted;
+
     if (requires2FA) {
       const otp = crypto.randomInt(100000, 999999).toString();
       console.log(`🔑 [2FA OTP] Generated login OTP code for ${user.email}: ${otp}`);
@@ -341,7 +358,7 @@ export const loginUser = async (req, res) => {
           html: `
             <div style="font-family:Arial,sans-serif;max-width:500px;margin:0 auto;background:#0f172a;color:#f8fafc;padding:40px;border-radius:16px;border:1px solid #1e293b;">
               <h2 style="color:#3b82f6;margin-bottom:8px;">GymSync Login</h2>
-              <p style="color:#94a3b8;margin-bottom:24px;">Your secure two-factor authentication code is below.</p>
+              <p style="color:#94a3b8;margin-bottom:24px;">Your secure two-factor email verification code is below.</p>
               <div style="background:#1e293b;padding:24px;border-radius:12px;text-align:center;margin-bottom:24px;">
                 <span style="font-size:2.5rem;font-weight:bold;color:#10b981;letter-spacing:8px;">${otp}</span>
               </div>
@@ -361,7 +378,16 @@ export const loginUser = async (req, res) => {
       user.lastOtpSentAt = new Date();
       await user.save();
 
-      return res.json({ code: 'TWO_FACTOR_OTP_REQUIRED', requiresOtp: true, email: user.email, role: user.role, tempToken: generateToken(user._id, '5m', user.role) });
+      return res.json({
+        code: 'TWO_FACTOR_OTP_REQUIRED',
+        requiresOtp: true,
+        email: user.email,
+        role: user.role,
+        twoFactorMode,
+        canTrustDevice: twoFactorMode === 'trusted_device',
+        trustDurationDays: getIsPermanentTrust(user.role) ? null : 30,
+        tempToken: generateToken(user._id, '5m', user.role),
+      });
     }
 
     await user.save();
@@ -374,6 +400,10 @@ export const loginUser = async (req, res) => {
       email: user.email,
       role: user.role,
       isEmailVerified: user.isEmailVerified,
+      isGoogleApproved: Boolean(user.isGoogleApproved),
+      hasPassword: user.hasPassword === true ? true : (user.hasPassword === false ? false : !user.isGoogleApproved),
+      twoFactorEnabled: Boolean(user.twoFactorEnabled),
+      twoFactorMode,
       disclaimerAcceptedAt: user.disclaimerAcceptedAt || null,
       disclaimerVersion: user.disclaimerVersion || null,
       token,
@@ -384,15 +414,15 @@ export const loginUser = async (req, res) => {
   }
 };
 
-// @desc    Change password for current user
+// @desc    Change or set password for current user
 // @route   PUT /api/auth/change-password
 // @access  Private
 export const changePassword = async (req, res) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
-    if (!currentPassword || !newPassword) {
-      return res.status(400).json({ message: 'Current password and new password are required' });
+    if (!newPassword) {
+      return res.status(400).json({ message: 'New password is required' });
     }
     if (newPassword.length < 8) {
       return res.status(400).json({ message: 'New password must be at least 8 characters long' });
@@ -406,15 +436,28 @@ export const changePassword = async (req, res) => {
       return res.status(404).json({ message: 'User not found' });
     }
 
-    const isMatch = await user.matchPassword(currentPassword);
-    if (!isMatch) {
-      return res.status(401).json({ message: 'Current password is incorrect' });
+    const accountHasPassword = user.hasPassword !== false && !(user.isGoogleApproved && user.hasPassword !== true);
+
+    if (accountHasPassword) {
+      if (!currentPassword) {
+        return res.status(400).json({ message: 'Current password and new password are required' });
+      }
+      const isMatch = await user.matchPassword(currentPassword);
+      if (!isMatch) {
+        return res.status(401).json({ message: 'Current password is incorrect' });
+      }
     }
 
     user.password = newPassword;
+    user.hasPassword = true;
     await user.save();
 
-    return res.json({ message: 'Password updated successfully' });
+    return res.json({
+      message: accountHasPassword
+        ? 'Password updated successfully'
+        : 'Password set successfully. You can now sign in with email and password.',
+      hasPassword: true,
+    });
   } catch (error) {
     console.error('Password change error:', error);
     return res.status(500).json({ message: 'An internal error occurred while changing password.' });
@@ -618,6 +661,7 @@ export const resetPassword = async (req, res) => {
       {
         $set: {
           password: hashedPassword,
+          hasPassword: true,
           resetPasswordToken: null,
           resetPasswordExpires: null,
           otpCode: null,
@@ -628,7 +672,10 @@ export const resetPassword = async (req, res) => {
       },
       { returnDocument: 'after' }
     );
-    if (resUpdate) updatedCount += 1;
+    if (resUpdate) {
+      updatedCount += 1;
+      await revokeAllUserSessions(resUpdate._id);
+    }
   }
 
   if (updatedCount === 0) {
@@ -721,6 +768,8 @@ export const googleAuth = async (req, res) => {
         email: existing.email,
         role: existing.role,
         isEmailVerified: existing.isEmailVerified,
+        isGoogleApproved: Boolean(existing.isGoogleApproved),
+        hasPassword: existing.hasPassword === true ? true : (existing.hasPassword === false ? false : !existing.isGoogleApproved),
         disclaimerAcceptedAt: existing.disclaimerAcceptedAt || null,
         disclaimerVersion: existing.disclaimerVersion || null,
         token,
@@ -795,6 +844,8 @@ export const googleAuth = async (req, res) => {
       email: existing.email,
       role: existing.role,
       isEmailVerified: existing.isEmailVerified,
+      isGoogleApproved: Boolean(existing.isGoogleApproved),
+      hasPassword: existing.hasPassword === true ? true : (existing.hasPassword === false ? false : !existing.isGoogleApproved),
       disclaimerAcceptedAt: existing.disclaimerAcceptedAt || null,
       disclaimerVersion: existing.disclaimerVersion || null,
       token,
@@ -852,6 +903,7 @@ export const googleRegister = async (req, res) => {
       role: backendRole,
       isEmailVerified: true,
       isGoogleApproved: true,
+      hasPassword: false,
       profilePic: picture || ''
     });
 
@@ -864,6 +916,8 @@ export const googleRegister = async (req, res) => {
       email: user.email,
       role: user.role,
       isEmailVerified: user.isEmailVerified,
+      isGoogleApproved: true,
+      hasPassword: false,
       disclaimerAcceptedAt: user.disclaimerAcceptedAt || null,
       disclaimerVersion: user.disclaimerVersion || null,
       token,
@@ -906,6 +960,13 @@ export const getMe = async (req, res) => {
       isEmailVerified: user.isEmailVerified,
       isGoogleApproved: user.isGoogleApproved,
       isBanned: user.isBanned,
+      isGoogleApproved: Boolean(user.isGoogleApproved),
+      hasPassword: user.hasPassword === true ? true : (user.hasPassword === false ? false : !user.isGoogleApproved),
+      twoFactorEnabled: Boolean(user.twoFactorEnabled),
+      twoFactorMode: user.twoFactorMode || 'trusted_device',
+      trustedDeviceCount: Array.isArray(user.trustedDevices)
+        ? user.trustedDevices.filter((d) => !d.expiresAt || new Date(d.expiresAt).getTime() > Date.now()).length
+        : 0,
       disclaimerAcceptedAt: user.disclaimerAcceptedAt || null,
       disclaimerVersion: user.disclaimerVersion || null
     });
@@ -981,6 +1042,36 @@ export const verifyLoginOtp = async (req, res) => {
     user.otpVerified = true;
     user.failedLoginAttempts = 0;
     user.lockUntil = null;
+
+    // Optional trusted device registration (Email 2FA only)
+    let trustedDeviceToken = null;
+    const effectiveMode = user.twoFactorMode || 'trusted_device';
+    if (req.body?.trustThisDevice && effectiveMode === 'trusted_device') {
+      trustedDeviceToken = crypto.randomBytes(32).toString('hex');
+      const isPermanent = user.role === 'User';
+      const ua = String(req.headers['user-agent'] || '').slice(0, 180);
+      const label = /mobile|android|iphone/i.test(ua)
+        ? 'Mobile Browser'
+        : /chrome/i.test(ua)
+          ? 'Chrome Browser'
+          : /firefox/i.test(ua)
+            ? 'Firefox Browser'
+            : /safari/i.test(ua)
+              ? 'Safari Browser'
+              : 'Trusted Browser';
+      const existingDevices = Array.isArray(user.trustedDevices) ? user.trustedDevices : [];
+      const activeDevices = existingDevices.filter((d) => !d.expiresAt || new Date(d.expiresAt).getTime() > Date.now());
+      activeDevices.push({
+        deviceTokenHash: hashToken(trustedDeviceToken),
+        label,
+        userAgent: ua,
+        ipAddress: String(req.ip || req.headers['x-forwarded-for'] || '').slice(0, 64),
+        trustedAt: new Date(),
+        expiresAt: isPermanent ? null : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+      user.trustedDevices = activeDevices.slice(-10);
+    }
+
     await user.save();
 
     const token = generateToken(user._id, '30d', user.role);
@@ -992,9 +1083,14 @@ export const verifyLoginOtp = async (req, res) => {
       email: user.email,
       role: user.role,
       isEmailVerified: user.isEmailVerified,
+      isGoogleApproved: Boolean(user.isGoogleApproved),
+      hasPassword: user.hasPassword === true ? true : (user.hasPassword === false ? false : !user.isGoogleApproved),
+      twoFactorEnabled: Boolean(user.twoFactorEnabled),
+      twoFactorMode: effectiveMode,
       disclaimerAcceptedAt: user.disclaimerAcceptedAt || null,
       disclaimerVersion: user.disclaimerVersion || null,
       token,
+      ...(trustedDeviceToken ? { trustedDeviceToken } : {}),
     });
 
   } catch (error) {
@@ -1380,17 +1476,27 @@ export const updateMyProfile = async (req, res) => {
 
 export const updateTwoFactor = async (req, res) => {
   try {
-    const { enabled, action, otpCode } = req.body;
-    const privilegedRoles = ['Admin', 'SuperAdmin'];
+    const { enabled, mode, action, otpCode } = req.body;
+    const validModes = ['trusted_device', 'every_login'];
 
-    if (!enabled && privilegedRoles.includes(req.user.role)) {
-      return res.status(403).json({
-        message: 'Two-factor verification is mandatory for privileged administrative accounts and cannot be disabled.'
+    // Mode-only update while keeping 2FA active
+    if (mode && validModes.includes(mode) && enabled === undefined) {
+      req.user.twoFactorMode = mode;
+      if (mode === 'every_login') {
+        req.user.trustedDevices = [];
+      }
+      await req.user.save();
+      return res.json({
+        message: mode === 'trusted_device'
+          ? 'Email 2FA set to Trusted Devices.'
+          : 'Email 2FA set to Every Login.',
+        twoFactorEnabled: Boolean(req.user.twoFactorEnabled),
+        twoFactorMode: req.user.twoFactorMode,
       });
     }
 
-    // Turning OFF 2-Step requires completing 2-Step OTP verification
-    if (!enabled && req.user.twoFactorEnabled) {
+    // Turning OFF 2-Step requires completing Email OTP verification
+    if (enabled === false && req.user.twoFactorEnabled) {
       if (action === 'send_disable_otp' || !otpCode) {
         const otp = generateSecureOtp(6);
         req.user.otpCode = hashToken(otp);
@@ -1403,7 +1509,7 @@ export const updateTwoFactor = async (req, res) => {
             from: `"GymSync Security" <${process.env.EMAIL_USER}>`,
             to: req.user.email,
             subject: 'GymSync — Confirm Turning OFF 2-Step Verification',
-            html: `<p>Your 6-digit code to turn OFF 2-Step Verification is: <strong style="font-size:20px;letter-spacing:4px;">${otp}</strong> (expires in 5 minutes).</p>`
+            html: `<p>Your 6-digit code to turn OFF 2-Step Email Verification is: <strong style="font-size:20px;letter-spacing:4px;">${otp}</strong> (expires in 5 minutes).</p>`
           });
         } catch (mailErr) {
           console.warn('2FA disable OTP email warning:', mailErr.message);
@@ -1428,18 +1534,62 @@ export const updateTwoFactor = async (req, res) => {
 
       req.user.otpCode = null;
       req.user.otpExpiresAt = null;
+      req.user.trustedDevices = [];
     }
 
-    req.user.twoFactorEnabled = Boolean(enabled);
+    if (enabled !== undefined) {
+      req.user.twoFactorEnabled = Boolean(enabled);
+    }
+    if (mode && validModes.includes(mode)) {
+      req.user.twoFactorMode = mode;
+    }
     await req.user.save();
 
     res.json({
-      message: `Two-factor verification ${req.user.twoFactorEnabled ? 'enabled' : 'disabled'} successfully`,
-      twoFactorEnabled: req.user.twoFactorEnabled
+      message: `Email 2-Step verification ${req.user.twoFactorEnabled ? 'enabled' : 'disabled'} successfully`,
+      twoFactorEnabled: req.user.twoFactorEnabled,
+      twoFactorMode: req.user.twoFactorMode || 'trusted_device',
     });
   } catch (error) {
     console.error('updateTwoFactor error:', error);
     res.status(500).json({ message: 'Failed to update two-factor settings' });
+  }
+};
+
+export const getTrustedDevices = async (req, res) => {
+  try {
+    const now = Date.now();
+    const devices = (Array.isArray(req.user.trustedDevices) ? req.user.trustedDevices : [])
+      .filter((d) => !d.expiresAt || new Date(d.expiresAt).getTime() > now)
+      .map((d) => ({
+        _id: d._id,
+        label: d.label,
+        userAgent: d.userAgent,
+        ipAddress: d.ipAddress,
+        trustedAt: d.trustedAt,
+        expiresAt: d.expiresAt || null,
+      }));
+    res.json({ devices });
+  } catch (error) {
+    console.error('getTrustedDevices error:', error);
+    res.status(500).json({ message: 'Failed to fetch trusted devices' });
+  }
+};
+
+export const revokeTrustedDevice = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const before = Array.isArray(req.user.trustedDevices) ? req.user.trustedDevices.length : 0;
+    req.user.trustedDevices = (Array.isArray(req.user.trustedDevices) ? req.user.trustedDevices : [])
+      .filter((d) => String(d._id) !== String(id));
+    if (req.user.trustedDevices.length === before) {
+      return res.status(404).json({ message: 'Trusted device not found' });
+    }
+    await req.user.save();
+    res.json({ message: 'Trusted device removed successfully' });
+  } catch (error) {
+    console.error('revokeTrustedDevice error:', error);
+    res.status(500).json({ message: 'Failed to remove trusted device' });
   }
 };
 

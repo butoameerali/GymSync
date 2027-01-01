@@ -1,11 +1,21 @@
+import { Href, useRouter } from 'expo-router';
 import {
+  Activity,
+  Apple,
+  ArrowLeft,
+  ArrowUpRight,
+  BookOpen,
   CheckCircle,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
+  Compass,
   Dumbbell,
-  Lock,
+  Newspaper,
   Play,
+  Scale,
+  Sparkles,
+  Timer,
+  Utensils,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -18,20 +28,36 @@ import {
   Text,
   View,
 } from 'react-native';
+import { ArticlesTab } from '../../components/ArticlesTab';
+import { DietPlanTab } from '../../components/DietPlanTab';
+import { ExerciseLibraryTab } from '../../components/ExerciseLibraryTab';
+import { FoodLogTab } from '../../components/FoodLogTab';
+import { NeatTrackerCard } from '../../components/NeatTrackerCard';
+import { PreMadePlansTab } from '../../components/PreMadePlansTab';
+import { AppButton, EmptyState, FormField, ModalSheet, StatusBadge, SurfaceCard } from '../../components/ui/Primitives';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/use-theme';
-import { apiRequest } from '../../services/api';
-import { NeatTrackerCard } from '../../components/NeatTrackerCard';
-import { ExerciseLibraryTab } from '../../components/ExerciseLibraryTab';
-import { PreMadePlansTab } from '../../components/PreMadePlansTab';
-import { FoodLogTab } from '../../components/FoodLogTab';
+import { apiGet, apiPost } from '../../services/api';
+import { asArray } from '../../utils/format';
 
-type HubTab = 'program' | 'exercises' | 'plans' | 'food';
-const HUB_TABS: Array<{ key: HubTab; label: string }> = [
-  { key: 'program', label: 'My Program' },
-  { key: 'exercises', label: 'Exercises' },
-  { key: 'plans', label: 'Programs' },
-  { key: 'food', label: 'Food Log' },
+type HubMode = null | 'program' | 'neat' | 'diet' | 'food' | 'exercises' | 'plans' | 'articles';
+
+const HUB_SECTIONS: Array<{
+  key: Exclude<HubMode, null>;
+  index: string;
+  title: string;
+  subtitle: string;
+  tag: string;
+  color: string;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
+}> = [
+  { key: 'program', index: '01', title: 'My Workout Plan', subtitle: 'Active daily split, mission runner & progress', tag: 'Primary', color: '#2563eb', icon: Sparkles },
+  { key: 'neat', index: '02', title: 'NEAT Activity Tracker', subtitle: 'Live step counter, GPS walk & daily burn', tag: 'Live Telemetry', color: '#10b981', icon: Activity },
+  { key: 'diet', index: '03', title: 'Diet Plan', subtitle: 'Meal protocol, macros & plan vs reality', tag: 'Nutrition', color: '#f59e0b', icon: Utensils },
+  { key: 'food', index: '04', title: 'Food Library & Log', subtitle: 'Pakistani food database & daily diary', tag: 'Database', color: '#ef4444', icon: Apple },
+  { key: 'exercises', index: '05', title: 'Exercise Library', subtitle: 'Form guides, filters & muscle cues', tag: 'Movements', color: '#0ea5e9', icon: BookOpen },
+  { key: 'plans', index: '06', title: 'Workout Programs', subtitle: 'Structured multi-week instructor programs', tag: 'Catalogue', color: '#6366f1', icon: Compass },
+  { key: 'articles', index: '07', title: 'Fit Blogs & Guides', subtitle: 'Training, recovery & nutrition articles', tag: 'Editorial', color: '#64748b', icon: Newspaper },
 ];
 
 interface ExerciseItem {
@@ -40,7 +66,6 @@ interface ExerciseItem {
   reps?: number | string;
   duration?: number;
   prescriptionMode?: 'sets_reps' | 'duration';
-  aiDetectorId?: string;
   restSeconds?: number;
   targetMuscle?: string;
 }
@@ -52,8 +77,8 @@ interface DayItem {
   isRestDay?: boolean;
   estimatedCalories?: number;
   exercises?: ExerciseItem[];
-  warmup?: Array<{ text?: string; duration?: number } | string>;
-  cooldown?: Array<{ text?: string; duration?: number } | string>;
+  warmup?: Array<{ text?: string } | string>;
+  cooldown?: Array<{ text?: string } | string>;
 }
 
 interface WeekItem {
@@ -62,26 +87,11 @@ interface WeekItem {
   days?: DayItem[];
 }
 
-interface DietRules {
-  minCalories?: number;
-  maxCalories?: number;
-  mealsPerDay?: number;
-  waterTargetLiters?: number;
-  mealSplits?: Array<{
-    mealNumber: number;
-    label?: string;
-    minCalories: number;
-    maxCalories: number;
-  }>;
-  notes?: string;
-}
-
 interface UserProgram {
   _id: string;
   title: string;
   isActive?: boolean;
   isCompleted?: boolean;
-  dietRules?: DietRules;
   progress?: {
     currentWeek?: number;
     currentDay?: number;
@@ -98,17 +108,30 @@ function isSessionCompleted(prog: UserProgram | null, weekNum: number, dayNum: n
 
 export default function WorkoutTabScreen() {
   const colors = useTheme();
+  const router = useRouter();
   const { isGuest } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<HubTab>('program');
+  const [mode, setMode] = useState<HubMode>(null);
   const [program, setProgram] = useState<UserProgram | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [expandedWeek, setExpandedWeek] = useState<number>(1);
+  const [expandedWeek, setExpandedWeek] = useState(1);
   const [selectedDay, setSelectedDay] = useState<{ weekNum: number; day: DayItem } | null>(null);
   const [showWarmup, setShowWarmup] = useState(false);
   const [showCooldown, setShowCooldown] = useState(false);
   const [completing, setCompleting] = useState(false);
+  const [restSecondsLeft, setRestSecondsLeft] = useState(0);
+
+  // Outcome review modal
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewRating, setReviewRating] = useState('5');
+  const [reviewNotes, setReviewNotes] = useState('');
+
+  useEffect(() => {
+    if (restSecondsLeft <= 0) return;
+    const t = setInterval(() => setRestSecondsLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [restSecondsLeft]);
 
   const loadPrograms = useCallback(async () => {
     if (isGuest) {
@@ -117,13 +140,11 @@ export default function WorkoutTabScreen() {
       return;
     }
     try {
-      const data = await apiRequest<UserProgram[] | { programs?: UserProgram[] }>('/plans/user-programs');
-      const list = Array.isArray(data) ? data : data?.programs || [];
+      const data = await apiGet<UserProgram[] | { programs?: UserProgram[] }>('/plans/user-programs');
+      const list = asArray<UserProgram>(data, 'programs');
       const active = list.find((p) => p.isActive && !p.isCompleted) || list[0] || null;
       setProgram(active);
-      if (active?.progress?.currentWeek) {
-        setExpandedWeek(active.progress.currentWeek);
-      }
+      if (active?.progress?.currentWeek) setExpandedWeek(active.progress.currentWeek);
     } catch {
       setProgram(null);
     } finally {
@@ -140,12 +161,12 @@ export default function WorkoutTabScreen() {
     if (!program) return;
     setCompleting(true);
     try {
-      await apiRequest(`/plans/user-programs/${program._id}/progress`, {
-        method: 'POST',
-        body: JSON.stringify({ weekNumber: weekNum, dayNumber: dayNum }),
+      await apiPost(`/plans/user-programs/${program._id}/progress`, {
+        weekNumber: weekNum,
+        dayNumber: dayNum,
       });
       await loadPrograms();
-      Alert.alert('Session Completed', `Week ${weekNum} • Day ${dayNum} marked as done!`);
+      Alert.alert('Session Completed', `Week ${weekNum} • Day ${dayNum} marked complete!`);
     } catch (err) {
       Alert.alert('Error', err instanceof Error ? err.message : 'Could not save progress');
     } finally {
@@ -153,73 +174,164 @@ export default function WorkoutTabScreen() {
     }
   };
 
-  const renderTabBar = () => (
-    <View
-      style={[
-        styles.hubTabsWrap,
-        { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-      ]}
+  const handleSubmitOutcome = async () => {
+    if (!program) return;
+    try {
+      await apiPost(`/plans/user-programs/${program._id}/review`, {
+        rating: Number(reviewRating) || 5,
+        notes: reviewNotes.trim(),
+      });
+      setReviewOpen(false);
+      Alert.alert('Review Saved', 'Thanks for sharing your program outcome!');
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Could not save review');
+    }
+  };
+
+  const renderBackBar = (title: string) => (
+    <Pressable
+      onPress={() => {
+        if (selectedDay) setSelectedDay(null);
+        else setMode(null);
+      }}
+      style={[styles.backBar, { backgroundColor: colors.backgroundElement, borderBottomColor: colors.border }]}
     >
-      {HUB_TABS.map((t) => {
-        const active = activeTab === t.key;
-        return (
-          <Pressable
-            key={t.key}
-            onPress={() => setActiveTab(t.key)}
-            style={[styles.hubTabBtn, active && { backgroundColor: colors.primary }]}
-          >
-            <Text
-              style={[
-                styles.hubTabText,
-                { color: active ? '#ffffff' : colors.textSecondary },
-              ]}
-              numberOfLines={1}
-            >
-              {t.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
+      <ArrowLeft size={18} color={colors.text} />
+      <Text style={[styles.backTitle, { color: colors.text }]}>{selectedDay ? 'Back to Program' : title}</Text>
+    </Pressable>
   );
 
-  if (activeTab === 'exercises') {
+  // ── 7-MODULE LAUNCHER GRID (Matches Web AITrainer.jsx) ──
+  if (mode === null) {
+    return (
+      <ScrollView
+        style={[styles.screen, { backgroundColor: colors.background }]}
+        contentContainerStyle={styles.launcherContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadPrograms(); }} />}
+      >
+        <View style={styles.quickActionRow}>
+          <Pressable
+            onPress={() => router.push('/ai-coach' as Href)}
+            style={[styles.quickBtn, { backgroundColor: colors.purpleSoft, borderColor: 'rgba(139,92,246,0.3)' }]}
+          >
+            <Sparkles size={16} color={colors.purple} />
+            <Text style={{ color: colors.purple, fontWeight: '800', fontSize: 12.5 }}>AI Coach</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/weight-loss' as Href)}
+            style={[styles.quickBtn, { backgroundColor: colors.successSoft, borderColor: 'rgba(16,185,129,0.3)' }]}
+          >
+            <Scale size={16} color={colors.success} />
+            <Text style={{ color: colors.success, fontWeight: '800', fontSize: 12.5 }}>Weight Loss</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/running' as Href)}
+            style={[styles.quickBtn, { backgroundColor: colors.cyanSoft, borderColor: 'rgba(6,182,212,0.3)' }]}
+          >
+            <Activity size={16} color={colors.cyan} />
+            <Text style={{ color: colors.cyan, fontWeight: '800', fontSize: 12.5 }}>GPS Run</Text>
+          </Pressable>
+        </View>
+
+        {HUB_SECTIONS.map((s) => {
+          const Icon = s.icon;
+          const isPrimary = s.key === 'program';
+          return (
+            <Pressable
+              key={s.key}
+              onPress={() => setMode(s.key)}
+              style={[
+                styles.hubCard,
+                {
+                  backgroundColor: colors.backgroundElement,
+                  borderColor: isPrimary ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <View style={[styles.hubIcon, { backgroundColor: `${s.color}20` }]}>
+                <Icon size={22} color={s.color} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '800' }}>{s.index}</Text>
+                  <StatusBadge label={s.tag} tone={isPrimary ? 'primary' : 'muted'} />
+                </View>
+                <Text style={[styles.hubTitle, { color: colors.text }]}>{s.title}</Text>
+                <Text style={{ color: colors.textSecondary, fontSize: 12.5 }} numberOfLines={2}>
+                  {s.subtitle}
+                </Text>
+              </View>
+              <ArrowUpRight size={18} color={colors.textMuted} />
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+    );
+  }
+
+  if (mode === 'exercises') {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        {renderTabBar()}
+        {renderBackBar('Exercise Library')}
         <ExerciseLibraryTab />
       </View>
     );
   }
-
-  if (activeTab === 'plans') {
+  if (mode === 'plans') {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        {renderTabBar()}
+        {renderBackBar('Workout Programs')}
         <PreMadePlansTab
           onEnrolled={() => {
-            setActiveTab('program');
+            setMode('program');
             loadPrograms();
           }}
         />
       </View>
     );
   }
-
-  if (activeTab === 'food') {
+  if (mode === 'food') {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        {renderTabBar()}
+        {renderBackBar('Food Library & Log')}
         <FoodLogTab />
       </View>
     );
   }
+  if (mode === 'diet') {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {renderBackBar('Diet Plan')}
+        <DietPlanTab />
+      </View>
+    );
+  }
+  if (mode === 'articles') {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {renderBackBar('Fit Blogs & Guides')}
+        <ArticlesTab />
+      </View>
+    );
+  }
+  if (mode === 'neat') {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {renderBackBar('NEAT Activity Tracker')}
+        <ScrollView contentContainerStyle={styles.launcherContent}>
+          <NeatTrackerCard />
+          <AppButton label="Open Full GPS Route Map" variant="outline" onPress={() => router.push('/running' as Href)} />
+        </ScrollView>
+      </View>
+    );
+  }
 
+  // ── MY WORKOUT PLAN MODE ──
   if (loading) {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        {renderTabBar()}
-        <View style={styles.centerBox}>
+        {renderBackBar('My Workout Plan')}
+        <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       </View>
@@ -229,71 +341,20 @@ export default function WorkoutTabScreen() {
   if (isGuest || !program) {
     return (
       <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        {renderTabBar()}
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          style={styles.screen}
-          contentContainerStyle={styles.emptyWrap}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={() => {
-                setRefreshing(true);
-                loadPrograms();
-              }}
-            />
-          }
-        >
-          <NeatTrackerCard />
-          <View
-            style={[
-              styles.emptyCard,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-          >
-            <Dumbbell size={32} color={colors.primary} />
-            <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              {isGuest ? 'Sign in for Your Workout Plan' : 'No Active Workout Program'}
-            </Text>
-            <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-              {isGuest
-                ? 'Create a free account to sync your AI & instructor workout programs.'
-                : 'Browse instructor programs in the Programs tab to start training.'}
-            </Text>
-            {!isGuest ? (
-              <Pressable
-                onPress={() => setActiveTab('plans')}
-                style={[styles.browseBtn, { backgroundColor: colors.primary }]}
-              >
-                <Text style={styles.browseBtnText}>Browse Programs</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </ScrollView>
+        {renderBackBar('My Workout Plan')}
+        <View style={{ padding: 14 }}>
+          <EmptyState
+            icon={<Dumbbell size={28} color={colors.primary} />}
+            title={isGuest ? 'Sign In for Your Workout Plan' : 'No Active Program'}
+            message="Browse structured instructor programs or chat with GymSync AI Coach to start training."
+            actionLabel={isGuest ? 'Sign In' : 'Browse Programs'}
+            onAction={() => (isGuest ? router.push('/(auth)/login' as Href) : setMode('plans'))}
+          />
+        </View>
       </View>
     );
   }
 
-  const weeks = program.weeks || [];
-  const totalWorkout = weeks.reduce(
-    (acc, w) => acc + (w.days || []).filter((d) => !d.isRestDay).length,
-    0
-  );
-  const completedCount = (program.progress?.completedSessions || []).length;
-  const progressPct = totalWorkout > 0 ? Math.round((completedCount / totalWorkout) * 100) : 0;
-
-  let nextSession: { weekNum: number; day: DayItem } | null = null;
-  for (const wk of weeks) {
-    for (const d of wk.days || []) {
-      if (!d.isRestDay && !isSessionCompleted(program, wk.weekNumber, d.dayNumber)) {
-        nextSession = { weekNum: wk.weekNumber, day: d };
-        break;
-      }
-    }
-    if (nextSession) break;
-  }
-
-  // ── DAY DETAIL VIEW (Zero scroll waste, essential info) ─────────────────
   if (selectedDay) {
     const { weekNum, day } = selectedDay;
     const isDone = isSessionCompleted(program, weekNum, day.dayNumber);
@@ -302,680 +363,213 @@ export default function WorkoutTabScreen() {
     const cooldown = day.cooldown || [];
 
     return (
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        style={[styles.screen, { backgroundColor: colors.background }]}
-        contentContainerStyle={styles.content}
-      >
-        <View style={styles.topRow}>
-          <Pressable
-            onPress={() => setSelectedDay(null)}
-            style={[
-              styles.backBtn,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-          >
-            <ChevronLeft size={16} color={colors.text} />
-            <Text style={[styles.backBtnText, { color: colors.text }]}>Plans</Text>
-          </Pressable>
-
-          <View style={styles.dayBadge}>
-            <Text style={styles.dayBadgeText}>
-              W{weekNum} &bull; Day {day.dayNumber}
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        {renderBackBar('My Workout Plan')}
+        <ScrollView contentContainerStyle={styles.launcherContent}>
+          <SurfaceCard>
+            <StatusBadge label={`Week ${weekNum} • Day ${day.dayNumber}`} tone="primary" />
+            <Text style={[styles.dayTitle, { color: colors.text }]}>
+              {day.focus || day.title || 'Workout Session'}
             </Text>
-          </View>
-        </View>
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              {exercises.length} exercises {day.estimatedCalories ? `• ~${day.estimatedCalories} kcal` : ''}
+            </Text>
+            {restSecondsLeft > 0 ? (
+              <View style={[styles.timerBanner, { backgroundColor: colors.warningSoft }]}>
+                <Timer size={16} color={colors.warning} />
+                <Text style={{ color: colors.warning, fontWeight: '800' }}>
+                  Rest Timer: {restSecondsLeft}s remaining
+                </Text>
+              </View>
+            ) : null}
+            {!isDone ? (
+              <AppButton
+                label="Mark Session Complete"
+                icon={<CheckCircle size={16} color="#fff" />}
+                loading={completing}
+                onPress={() => handleCompleteDay(weekNum, day.dayNumber)}
+              />
+            ) : (
+              <StatusBadge label="Completed" tone="success" icon={<CheckCircle size={12} color={colors.success} />} />
+            )}
+          </SurfaceCard>
 
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.dayHeroTitle, { color: colors.text }]}>
-            {day.focus || day.title || 'Workout Session'}
-          </Text>
-          <Text style={[styles.dayMeta, { color: colors.textSecondary }]}>
-            {exercises.length} Exercise{exercises.length !== 1 ? 's' : ''}
-            {day.estimatedCalories ? ` • ~${day.estimatedCalories} kcal` : ''}
-            {isDone ? ' • Done' : ''}
-          </Text>
+          <SurfaceCard>
+            <Text style={[styles.secHeading, { color: colors.text }]}>Exercises ({exercises.length})</Text>
+            {exercises.map((ex, idx) => (
+              <View key={`${ex.name}-${idx}`} style={[styles.exRow, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                <View style={[styles.exNum, { backgroundColor: colors.primarySoft }]}>
+                  <Text style={{ color: colors.primary, fontWeight: '800', fontSize: 12 }}>#{idx + 1}</Text>
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>{ex.name}</Text>
+                  <Text style={{ color: colors.textSecondary, fontSize: 12 }}>
+                    {ex.prescriptionMode === 'duration' || (ex.duration && ex.duration > 0)
+                      ? `${Math.max(1, Math.round((ex.duration || 60) / 60))} mins`
+                      : `${ex.sets ?? 3} sets × ${ex.reps ?? 10}`}
+                    {ex.restSeconds ? ` • ${ex.restSeconds}s rest` : ''}
+                  </Text>
+                </View>
+                {ex.restSeconds ? (
+                  <Pressable
+                    onPress={() => setRestSecondsLeft(ex.restSeconds || 60)}
+                    style={[styles.restBtn, { backgroundColor: colors.cardLight }]}
+                  >
+                    <Timer size={14} color={colors.text} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ))}
+          </SurfaceCard>
 
-          {!isDone ? (
-            <Pressable
-              disabled={completing}
-              onPress={() => handleCompleteDay(weekNum, day.dayNumber)}
-              style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-            >
-              {completing ? (
-                <ActivityIndicator color="#ffffff" />
-              ) : (
-                <>
-                  <CheckCircle size={16} color="#ffffff" />
-                  <Text style={styles.primaryBtnText}>Mark Session Complete</Text>
-                </>
-              )}
-            </Pressable>
+          {warmup.length > 0 ? (
+            <SurfaceCard>
+              <Pressable onPress={() => setShowWarmup((p) => !p)} style={styles.collapseRow}>
+                <Text style={[styles.secHeading, { color: colors.text }]}>Warm-Up ({warmup.length})</Text>
+                {showWarmup ? <ChevronDown size={16} color={colors.textSecondary} /> : <ChevronRight size={16} color={colors.textSecondary} />}
+              </Pressable>
+              {showWarmup ? warmup.map((w, i) => (
+                <Text key={i} style={{ color: colors.textSecondary, fontSize: 13 }}>
+                  • {typeof w === 'string' ? w : w.text || 'Warm-up'}
+                </Text>
+              )) : null}
+            </SurfaceCard>
           ) : null}
-        </View>
 
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.sectionHeading, { color: colors.text }]}>
-            Exercises ({exercises.length})
-          </Text>
-          {exercises.map((ex, idx) => (
-            <View
-              key={`${ex.name}-${idx}`}
-              style={[
-                styles.exerciseRow,
-                { backgroundColor: colors.inputBg, borderColor: colors.border },
-              ]}
-            >
-              <View style={styles.exerciseNum}>
-                <Text style={styles.exerciseNumText}>#{idx + 1}</Text>
-              </View>
-              <View style={styles.exerciseBody}>
-                <Text style={[styles.exerciseName, { color: colors.text }]} numberOfLines={1}>
-                  {ex.name}
+          {cooldown.length > 0 ? (
+            <SurfaceCard>
+              <Pressable onPress={() => setShowCooldown((p) => !p)} style={styles.collapseRow}>
+                <Text style={[styles.secHeading, { color: colors.text }]}>Cool-Down ({cooldown.length})</Text>
+                {showCooldown ? <ChevronDown size={16} color={colors.textSecondary} /> : <ChevronRight size={16} color={colors.textSecondary} />}
+              </Pressable>
+              {showCooldown ? cooldown.map((c, i) => (
+                <Text key={i} style={{ color: colors.textSecondary, fontSize: 13 }}>
+                  • {typeof c === 'string' ? c : c.text || 'Cool-down'}
                 </Text>
-                <Text style={[styles.exerciseMetrics, { color: colors.textSecondary }]}>
-                  {ex.prescriptionMode === 'duration' || (ex.duration && ex.duration > 0)
-                    ? `${Math.max(1, Math.round((ex.duration || 60) / 60))} mins`
-                    : `${ex.sets ?? 3} sets × ${ex.reps ?? 10}`}
-                  {ex.restSeconds ? ` • ${ex.restSeconds}s rest` : ''}
-                  {ex.targetMuscle ? ` • ${ex.targetMuscle}` : ''}
-                  {ex.aiDetectorId ? ` • AI: ${ex.aiDetectorId}` : ''}
-                </Text>
-              </View>
-            </View>
-          ))}
-        </View>
-
-        {warmup.length > 0 ? (
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-          >
-            <Pressable
-              onPress={() => setShowWarmup((p) => !p)}
-              style={styles.collapseHeader}
-            >
-              <Text style={[styles.sectionHeading, { color: colors.text }]}>
-                Warm-Up ({warmup.length})
-              </Text>
-              {showWarmup ? (
-                <ChevronDown size={16} color={colors.textSecondary} />
-              ) : (
-                <ChevronRight size={16} color={colors.textSecondary} />
-              )}
-            </Pressable>
-            {showWarmup
-              ? warmup.map((w, i) => (
-                  <Text key={i} style={[styles.routineLine, { color: colors.textSecondary }]}>
-                    &bull; {typeof w === 'string' ? w : w.text || 'Warm-up'}
-                  </Text>
-                ))
-              : null}
-          </View>
-        ) : null}
-
-        {cooldown.length > 0 ? (
-          <View
-            style={[
-              styles.card,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-          >
-            <Pressable
-              onPress={() => setShowCooldown((p) => !p)}
-              style={styles.collapseHeader}
-            >
-              <Text style={[styles.sectionHeading, { color: colors.text }]}>
-                Cool-Down ({cooldown.length})
-              </Text>
-              {showCooldown ? (
-                <ChevronDown size={16} color={colors.textSecondary} />
-              ) : (
-                <ChevronRight size={16} color={colors.textSecondary} />
-              )}
-            </Pressable>
-            {showCooldown
-              ? cooldown.map((c, i) => (
-                  <Text key={i} style={[styles.routineLine, { color: colors.textSecondary }]}>
-                    &bull; {typeof c === 'string' ? c : c.text || 'Cool-down'}
-                  </Text>
-                ))
-              : null}
-          </View>
-        ) : null}
-      </ScrollView>
+              )) : null}
+            </SurfaceCard>
+          ) : null}
+        </ScrollView>
+      </View>
     );
   }
 
-  // ── PROGRAM OVERVIEW ────────────────────────────────────────────────────
+  const weeks = program.weeks || [];
+  const totalWorkout = weeks.reduce((acc, w) => acc + (w.days || []).filter((d) => !d.isRestDay).length, 0);
+  const completedCount = (program.progress?.completedSessions || []).length;
+  const pct = totalWorkout > 0 ? Math.round((completedCount / totalWorkout) * 100) : 0;
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      {renderTabBar()}
+      {renderBackBar('My Workout Plan')}
       <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        style={styles.screen}
-        contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              loadPrograms();
-            }}
-          />
-        }
+        contentContainerStyle={styles.launcherContent}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadPrograms(); }} />}
       >
-      <NeatTrackerCard />
-      <View
-        style={[
-          styles.card,
-          { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-        ]}
-      >
-        <View style={styles.heroHeader}>
-          <View style={styles.heroIconBox}>
-            <Dumbbell size={20} color="#3b82f6" />
-          </View>
-          <Text style={[styles.programTitle, { color: colors.text }]}>{program.title}</Text>
-        </View>
-
-        <View style={styles.progressBlock}>
-          <View style={styles.progressMeta}>
-            <Text style={[styles.progressLabel, { color: colors.textSecondary }]}>
-              Week {program.progress?.currentWeek || 1} &bull; Day {program.progress?.currentDay || 1}
-            </Text>
-            <Text style={styles.progressPct}>
-              {progressPct}% ({completedCount}/{totalWorkout})
-            </Text>
-          </View>
+        <SurfaceCard>
+          <StatusBadge label={`${pct}% Complete`} tone="success" />
+          <Text style={[styles.dayTitle, { color: colors.text }]}>{program.title}</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+            {completedCount} of {totalWorkout} sessions completed
+          </Text>
           <View style={[styles.progressTrack, { backgroundColor: colors.inputBg }]}>
-            <View style={[styles.progressFill, { width: `${progressPct}%` }]} />
+            <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: colors.success }]} />
           </View>
-        </View>
+          <AppButton label="Review Outcome" variant="outline" size="sm" onPress={() => setReviewOpen(true)} />
+        </SurfaceCard>
 
-        {nextSession ? (
-          <Pressable
-            onPress={() => {
-              setShowWarmup(false);
-              setShowCooldown(false);
-              setSelectedDay({ weekNum: nextSession!.weekNum, day: nextSession!.day });
-            }}
-            style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
-          >
-            <Play size={16} color="#ffffff" />
-            <Text style={styles.primaryBtnText}>
-              {completedCount === 0
-                ? `Start Week ${nextSession.weekNum} • Day ${nextSession.day.dayNumber}`
-                : `Continue Week ${nextSession.weekNum} • Day ${nextSession.day.dayNumber}`}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-
-      {program?.dietRules ? (
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-          ]}
-        >
-          <Text style={[styles.sectionHeading, { color: colors.text }]}>
-            Diet &amp; Hydration Targets
-          </Text>
-          <Text style={[styles.exerciseMetrics, { color: colors.textSecondary }]}>
-            Daily Calories: {program.dietRules.minCalories ?? 1800} – {program.dietRules.maxCalories ?? 2100} kcal
-            {' • '}
-            {program.dietRules.mealsPerDay ?? 3} Meals/Day
-            {' • '}
-            Water: {program.dietRules.waterTargetLiters ?? 3.0} L
-          </Text>
-          {Array.isArray(program.dietRules.mealSplits) && program.dietRules.mealSplits.length > 0 ? (
-            <View style={{ gap: 6, marginTop: 4 }}>
-              {program.dietRules.mealSplits.map((m) => (
-                <View
-                  key={m.mealNumber}
-                  style={[
-                    styles.exerciseRow,
-                    { backgroundColor: colors.inputBg, borderColor: colors.border, paddingVertical: 8 },
-                  ]}
-                >
-                  <Text style={[styles.exerciseName, { color: colors.text, flex: 1 }]}>
-                    {m.label || `Meal ${m.mealNumber}`}
-                  </Text>
-                  <Text style={[styles.exerciseMetrics, { color: colors.success, fontWeight: '700' }]}>
-                    {m.minCalories} – {m.maxCalories} kcal
-                  </Text>
+        {weeks.map((wk) => {
+          const isOpen = expandedWeek === wk.weekNumber;
+          return (
+            <SurfaceCard key={wk.weekNumber}>
+              <Pressable onPress={() => setExpandedWeek(isOpen ? 0 : wk.weekNumber)} style={styles.collapseRow}>
+                <View>
+                  <Text style={[styles.secHeading, { color: colors.text }]}>Week {wk.weekNumber}</Text>
+                  {wk.focus ? <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{wk.focus}</Text> : null}
                 </View>
-              ))}
-            </View>
-          ) : null}
-          {program.dietRules.notes ? (
-            <Text style={[styles.exerciseMetrics, { color: colors.textSecondary, marginTop: 2 }]}>
-              {program.dietRules.notes}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-
-      {weeks.map((wk) => {
-        const isExpanded = expandedWeek === wk.weekNumber;
-        const wkDays = wk.days || [];
-        const wkDone = wkDays.filter(
-          (d) => !d.isRestDay && isSessionCompleted(program, wk.weekNumber, d.dayNumber)
-        ).length;
-        const wkTotal = wkDays.filter((d) => !d.isRestDay).length;
-
-        return (
-          <View
-            key={wk.weekNumber}
-            style={[
-              styles.weekCard,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-          >
-            <Pressable
-              onPress={() => setExpandedWeek(isExpanded ? -1 : wk.weekNumber)}
-              style={styles.weekTrigger}
-            >
-              <View style={styles.weekLeft}>
-                <View style={styles.weekBadge}>
-                  <Text style={styles.weekBadgeText}>W{wk.weekNumber}</Text>
-                </View>
-                <View style={styles.weekInfo}>
-                  <Text style={[styles.weekTitle, { color: colors.text }]}>
-                    Week {wk.weekNumber}
-                  </Text>
-                  {wk.focus ? (
-                    <Text
-                      style={[styles.weekFocus, { color: colors.textSecondary }]}
-                      numberOfLines={1}
-                    >
-                      {wk.focus}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-              <View style={styles.weekRight}>
-                <Text style={[styles.weekCount, { color: colors.textSecondary }]}>
-                  {wkDone}/{wkTotal}
-                </Text>
-                {isExpanded ? (
-                  <ChevronDown size={16} color={colors.textSecondary} />
-                ) : (
-                  <ChevronRight size={16} color={colors.textSecondary} />
-                )}
-              </View>
-            </Pressable>
-
-            {isExpanded
-              ? wkDays.map((day) => {
-                  const done = !day.isRestDay && isSessionCompleted(program, wk.weekNumber, day.dayNumber);
-                  const locked =
-                    !day.isRestDay &&
-                    !done &&
-                    Boolean(nextSession) &&
-                    (wk.weekNumber > nextSession!.weekNum ||
-                      (wk.weekNumber === nextSession!.weekNum &&
-                        day.dayNumber > nextSession!.day.dayNumber));
-
-                  return (
-                    <Pressable
-                      key={day.dayNumber}
-                      onPress={() => {
-                        if (!day.isRestDay) {
-                          setShowWarmup(false);
-                          setShowCooldown(false);
-                          setSelectedDay({ weekNum: wk.weekNumber, day });
-                        }
-                      }}
-                      style={[
-                        styles.dayRow,
-                        { backgroundColor: colors.inputBg, borderColor: colors.border },
-                      ]}
-                    >
-                      <View style={styles.dayRowLeft}>
-                        <Text style={[styles.dayRowTitle, { color: colors.text }]} numberOfLines={1}>
-                          Day {day.dayNumber}: {day.focus || day.title || (day.isRestDay ? 'Rest' : 'Workout')}
-                        </Text>
-                        <Text style={[styles.dayRowSub, { color: colors.textSecondary }]}>
-                          {day.isRestDay
-                            ? 'Rest Day'
-                            : `${(day.exercises || []).length} Exercises`}
-                        </Text>
-                      </View>
-                      {done ? (
-                        <Text style={styles.doneTag}>Done</Text>
-                      ) : locked ? (
-                        <Lock size={14} color={colors.textSecondary} />
-                      ) : !day.isRestDay ? (
-                        <Text style={styles.startTag}>Start &rsaquo;</Text>
-                      ) : null}
-                    </Pressable>
-                  );
-                })
-              : null}
-          </View>
-        );
-      })}
+                {isOpen ? <ChevronDown size={18} color={colors.textSecondary} /> : <ChevronRight size={18} color={colors.textSecondary} />}
+              </Pressable>
+              {isOpen
+                ? (wk.days || []).map((d) => {
+                    const done = isSessionCompleted(program, wk.weekNumber, d.dayNumber);
+                    return (
+                      <Pressable
+                        key={`${wk.weekNumber}-${d.dayNumber}`}
+                        onPress={() => !d.isRestDay && setSelectedDay({ weekNum: wk.weekNumber, day: d })}
+                        style={[styles.dayRow, { backgroundColor: colors.inputBg, borderColor: colors.border }]}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ color: colors.text, fontWeight: '700', fontSize: 13.5 }}>
+                            Day {d.dayNumber} — {d.isRestDay ? 'Rest Day' : d.focus || d.title || 'Workout'}
+                          </Text>
+                          {!d.isRestDay ? (
+                            <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>
+                              {(d.exercises || []).length} exercises
+                            </Text>
+                          ) : null}
+                        </View>
+                        {done ? (
+                          <CheckCircle size={18} color={colors.success} />
+                        ) : !d.isRestDay ? (
+                          <Play size={16} color={colors.primary} />
+                        ) : null}
+                      </Pressable>
+                    );
+                  })
+                : null}
+            </SurfaceCard>
+          );
+        })}
       </ScrollView>
+
+      <ModalSheet
+        visible={reviewOpen}
+        title="Program Outcome Review"
+        onClose={() => setReviewOpen(false)}
+        footer={<AppButton label="Submit Review" onPress={handleSubmitOutcome} />}
+      >
+        <FormField label="Rating (1–5)" inputProps={{ value: reviewRating, onChangeText: setReviewRating, keyboardType: 'number-pad' }} />
+        <FormField label="Notes" inputProps={{ value: reviewNotes, onChangeText: setReviewNotes, multiline: true, placeholder: 'How did this program feel?' }} />
+      </ModalSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
+  screen: { flex: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  launcherContent: { padding: 14, gap: 11, paddingBottom: 28 },
+  quickActionRow: { flexDirection: 'row', gap: 8 },
+  quickBtn: {
     flex: 1,
-  },
-  hubTabsWrap: {
-    flexDirection: 'row',
-    marginHorizontal: 14,
-    marginTop: 10,
-    marginBottom: 4,
-    padding: 4,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
-    gap: 4,
-  },
-  hubTabBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 9,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 6,
   },
-  hubTabText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  browseBtn: {
-    marginTop: 8,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 10,
-  },
-  browseBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  centerBox: {
-    flex: 1,
+  hubCard: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  content: {
-    padding: 14,
     gap: 12,
-  },
-  emptyWrap: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: 20,
-  },
-  emptyCard: {
-    borderRadius: 18,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 24,
-    alignItems: 'center',
-    gap: 10,
-  },
-  emptyTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  emptySub: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 19,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-  },
-  backBtnText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  dayBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(59, 130, 246, 0.14)',
-  },
-  dayBadgeText: {
-    color: '#3b82f6',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  card: {
+    padding: 14,
     borderRadius: 16,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 14,
-    gap: 10,
-  },
-  heroHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  heroIconBox: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    backgroundColor: 'rgba(59, 130, 246, 0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  programTitle: {
-    flex: 1,
-    fontSize: 17,
-    fontWeight: '800',
-    lineHeight: 22,
-  },
-  progressBlock: {
-    gap: 6,
-  },
-  progressMeta: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  progressLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  progressPct: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#3b82f6',
-  },
-  progressTrack: {
-    height: 6,
-    borderRadius: 99,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 99,
-    backgroundColor: '#3b82f6',
-  },
-  primaryBtn: {
-    height: 44,
-    borderRadius: 11,
-    borderCurve: 'continuous',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  primaryBtnText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  weekCard: {
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 12,
-    gap: 8,
-  },
-  weekTrigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  weekLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
-  },
-  weekBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: 'rgba(59, 130, 246, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  weekBadgeText: {
-    color: '#3b82f6',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  weekInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  weekTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  weekFocus: {
-    fontSize: 12,
-  },
-  weekRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  weekCount: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  dayRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 10,
-    borderRadius: 10,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    gap: 8,
-  },
-  dayRowLeft: {
-    flex: 1,
-    minWidth: 0,
-  },
-  dayRowTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  dayRowSub: {
-    fontSize: 11,
-  },
-  doneTag: {
-    color: '#10b981',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  startTag: {
-    color: '#3b82f6',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  dayHeroTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-  },
-  dayMeta: {
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  sectionHeading: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  exerciseRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 10,
-    borderRadius: 10,
-    borderCurve: 'continuous',
     borderWidth: 1,
   },
-  exerciseNum: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    backgroundColor: 'rgba(59, 130, 246, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  exerciseNumText: {
-    color: '#3b82f6',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  exerciseBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  exerciseName: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  exerciseMetrics: {
-    fontSize: 12,
-  },
-  collapseHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  routineLine: {
-    fontSize: 13,
-    lineHeight: 19,
-  },
+  hubIcon: { width: 46, height: 46, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  hubTitle: { fontSize: 15.5, fontWeight: '800' },
+  backBar: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderBottomWidth: 1 },
+  backTitle: { fontSize: 15, fontWeight: '800' },
+  dayTitle: { fontSize: 20, fontWeight: '900' },
+  secHeading: { fontSize: 15, fontWeight: '800' },
+  timerBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 10 },
+  exRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 11, borderRadius: 11, borderWidth: 1 },
+  exNum: { width: 32, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  restBtn: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  collapseRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4 },
+  dayRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 11, borderRadius: 11, borderWidth: 1 },
 });

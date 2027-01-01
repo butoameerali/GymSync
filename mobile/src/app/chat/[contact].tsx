@@ -1,8 +1,9 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Send } from 'lucide-react-native';
-import React, { useCallback, useEffect, useState } from 'react';
+import { Send, Trash2 } from 'lucide-react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -14,13 +15,15 @@ import {
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/use-theme';
-import { apiRequest } from '../../services/api';
+import { apiDelete, apiGet, apiPatch, apiPost } from '../../services/api';
+import { formatRelativeTime, stripMarkdown } from '../../utils/format';
 
 interface ChatMessage {
   _id: string;
   sender: string;
   receiver: string;
-  content: string;
+  text?: string;
+  content?: string;
   createdAt?: string;
 }
 
@@ -34,6 +37,7 @@ export default function ChatDetailScreen() {
   const [text, setText] = useState('');
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const listRef = useRef<FlatList<ChatMessage>>(null);
 
   const loadMessages = useCallback(async () => {
     if (!userName || !contactName) {
@@ -41,11 +45,11 @@ export default function ChatDetailScreen() {
       return;
     }
     try {
-      const data = await apiRequest<ChatMessage[] | { messages?: ChatMessage[] }>(
+      const data = await apiGet<ChatMessage[] | { messages?: ChatMessage[] }>(
         `/chat/${encodeURIComponent(userName)}/${encodeURIComponent(contactName)}`
       );
       setMessages(Array.isArray(data) ? data : data?.messages || []);
-      apiRequest(`/chat/read/${encodeURIComponent(contactName)}`, { method: 'PATCH' }).catch(() => {});
+      apiPatch(`/chat/read/${encodeURIComponent(contactName)}`, {}).catch(() => {});
     } catch {
       setMessages([]);
     } finally {
@@ -55,32 +59,49 @@ export default function ChatDetailScreen() {
 
   useEffect(() => {
     loadMessages();
+    const timer = setInterval(loadMessages, 10000);
+    return () => clearInterval(timer);
   }, [loadMessages]);
 
   const handleSend = async () => {
-    const content = text.trim();
-    if (!content || sending) return;
+    const bodyText = text.trim();
+    if (!bodyText || sending) return;
     setSending(true);
     try {
-      const created = await apiRequest<ChatMessage>('/chat', {
-        method: 'POST',
-        body: JSON.stringify({
-          sender: userName,
-          receiver: contactName,
-          content,
-        }),
+      const created = await apiPost<ChatMessage | { userMessage?: ChatMessage; aiReply?: ChatMessage }>('/chat', {
+        receiver: contactName,
+        text: bodyText,
       });
-      if (created?._id) {
+      setText('');
+      if (created && '_id' in created && created._id) {
         setMessages((prev) => [...prev, created]);
       } else {
         await loadMessages();
       }
-      setText('');
-    } catch {
-      // ignore
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 120);
+    } catch (err) {
+      Alert.alert('Send Failed', err instanceof Error ? err.message : 'Unable to send message');
     } finally {
       setSending(false);
     }
+  };
+
+  const handleClear = () => {
+    Alert.alert('Clear Conversation', `Delete all messages with ${contactName}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Clear',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiDelete(`/chat/conversation/${encodeURIComponent(contactName)}`);
+            setMessages([]);
+          } catch (err) {
+            Alert.alert('Error', err instanceof Error ? err.message : 'Could not clear chat');
+          }
+        },
+      },
+    ]);
   };
 
   return (
@@ -89,7 +110,17 @@ export default function ChatDetailScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={90}
     >
-      <Stack.Screen options={{ title: contactName || 'Chat', headerShown: true }} />
+      <Stack.Screen
+        options={{
+          title: contactName || 'Chat',
+          headerShown: true,
+          headerRight: () => (
+            <Pressable onPress={handleClear} hitSlop={8} style={{ marginRight: 8 }}>
+              <Trash2 size={18} color={colors.textSecondary} />
+            </Pressable>
+          ),
+        }}
+      />
 
       {loading ? (
         <View style={styles.center}>
@@ -97,26 +128,48 @@ export default function ChatDetailScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={messages}
           keyExtractor={(item, idx) => item._id || String(idx)}
           contentContainerStyle={styles.list}
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
           renderItem={({ item }) => {
-            const isMine = item.sender?.toLowerCase() === userName.toLowerCase();
+            const isMine = (item.sender || '').toLowerCase() === userName.toLowerCase();
+            const msgText = stripMarkdown(item.text || item.content || '');
             return (
               <View
                 style={[
                   styles.bubble,
                   isMine
                     ? [styles.bubbleMine, { backgroundColor: colors.primary }]
-                    : [styles.bubbleTheirs, { backgroundColor: colors.backgroundElement, borderColor: colors.border }],
+                    : [
+                        styles.bubbleTheirs,
+                        { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+                      ],
                 ]}
               >
-                <Text style={{ color: isMine ? '#ffffff' : colors.text, fontSize: 14 }}>
-                  {item.content}
+                <Text style={{ color: isMine ? '#ffffff' : colors.text, fontSize: 14, lineHeight: 20 }}>
+                  {msgText}
                 </Text>
+                {item.createdAt ? (
+                  <Text
+                    style={{
+                      color: isMine ? 'rgba(255,255,255,0.7)' : colors.textMuted,
+                      fontSize: 10,
+                      alignSelf: 'flex-end',
+                    }}
+                  >
+                    {formatRelativeTime(item.createdAt)}
+                  </Text>
+                ) : null}
               </View>
             );
           }}
+          ListEmptyComponent={
+            <Text style={{ color: colors.textSecondary, textAlign: 'center', padding: 32, fontSize: 13 }}>
+              Say hello to {contactName}!
+            </Text>
+          }
         />
       )}
 
@@ -130,18 +183,15 @@ export default function ChatDetailScreen() {
           value={text}
           onChangeText={setText}
           placeholder="Write a message..."
-          placeholderTextColor={colors.textSecondary}
-          style={[
-            styles.input,
-            { backgroundColor: colors.inputBg, color: colors.text },
-          ]}
+          placeholderTextColor={colors.textMuted}
+          style={[styles.input, { backgroundColor: colors.inputBg, color: colors.text }]}
         />
         <Pressable
           onPress={handleSend}
           disabled={sending || !text.trim()}
           style={[styles.sendBtn, { backgroundColor: colors.primary }]}
         >
-          <Send size={16} color="#ffffff" />
+          {sending ? <ActivityIndicator size="small" color="#fff" /> : <Send size={16} color="#fff" />}
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -152,34 +202,10 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   list: { padding: 14, gap: 8 },
-  bubble: {
-    maxWidth: '78%',
-    paddingHorizontal: 13,
-    paddingVertical: 9,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-  },
+  bubble: { maxWidth: '80%', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 14, gap: 3 },
   bubbleMine: { alignSelf: 'flex-end' },
   bubbleTheirs: { alignSelf: 'flex-start', borderWidth: 1 },
-  inputBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 10,
-    borderTopWidth: 1,
-  },
-  input: {
-    flex: 1,
-    height: 42,
-    borderRadius: 11,
-    paddingHorizontal: 12,
-    fontSize: 14,
-  },
-  sendBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  inputBar: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderTopWidth: 1 },
+  input: { flex: 1, height: 42, borderRadius: 11, paddingHorizontal: 12, fontSize: 14 },
+  sendBtn: { width: 42, height: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
 });

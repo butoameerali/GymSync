@@ -13,7 +13,10 @@ export const getDocumentEncryptionKey = () => {
     }
     return crypto.createHash('sha256').update(envKey).digest();
   }
-  const fallbackSecret = process.env.JWT_SECRET || 'gymsync_default_secure_fallback_secret_32b';
+  const fallbackSecret = process.env.JWT_SECRET;
+  if (!fallbackSecret) {
+    throw new Error('CRITICAL: DOCUMENT_ENCRYPTION_KEY or JWT_SECRET must be set for document encryption.');
+  }
   return crypto.createHash('sha256').update(fallbackSecret).digest();
 };
 

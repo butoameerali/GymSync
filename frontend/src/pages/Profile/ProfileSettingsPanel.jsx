@@ -186,6 +186,81 @@ const ProfileSettingsPanel = ({
     }
   };
 
+  const [twoFactorMode, setTwoFactorMode] = useState(userData?.twoFactorMode || 'trusted_device');
+  const [trustedDevices, setTrustedDevices] = useState([]);
+  const [loadingTrustedDevices, setLoadingTrustedDevices] = useState(false);
+
+  const fetchTrustedDevices = async () => {
+    setLoadingTrustedDevices(true);
+    try {
+      const token = localStorage.getItem('gymsync_token') || '';
+      const res = await fetch('/api/auth/trusted-devices', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setTrustedDevices(Array.isArray(data.devices) ? data.devices : []);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingTrustedDevices(false);
+    }
+  };
+
+  useEffect(() => {
+    if (userData?.twoFactorMode) setTwoFactorMode(userData.twoFactorMode);
+  }, [userData?.twoFactorMode]);
+
+  useEffect(() => {
+    if (activeSettingSection === 'security' && twoFactorEnabled) {
+      fetchTrustedDevices();
+    }
+  }, [activeSettingSection, twoFactorEnabled]);
+
+  const handleUpdateTwoFactorMode = async (nextMode) => {
+    setTogglingTwoFactor(true);
+    try {
+      const token = localStorage.getItem('gymsync_token') || '';
+      const res = await fetch('/api/auth/two-factor', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ mode: nextMode })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Failed to update 2FA mode');
+      setTwoFactorMode(data.twoFactorMode || nextMode);
+      toast.success(data.message || '2FA verification mode updated.');
+      if (nextMode === 'every_login') setTrustedDevices([]);
+      if (onProfileUpdate) {
+        onProfileUpdate({ ...userData, twoFactorMode: data.twoFactorMode || nextMode });
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setTogglingTwoFactor(false);
+    }
+  };
+
+  const handleRemoveTrustedDevice = async (deviceId) => {
+    try {
+      const token = localStorage.getItem('gymsync_token') || '';
+      const res = await fetch(`/api/auth/trusted-devices/${deviceId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Failed to remove trusted device');
+      setTrustedDevices((prev) => prev.filter((d) => String(d._id) !== String(deviceId)));
+      toast.success('Trusted device removed.');
+    } catch (err) {
+      toast.error(err.message);
+    }
+  };
+
   const handleToggleTwoFactor = async () => {
     const privilegedRoles = ['Admin', 'SuperAdmin', 'ComplaintModerator', 'FitnessInstructor'];
     if (privilegedRoles.includes(userRole) && twoFactorEnabled) {
@@ -1068,9 +1143,9 @@ const ProfileSettingsPanel = ({
                     <ShieldCheck size={22} />
                   </div>
                   <div>
-                    <h4 style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)', fontWeight: 700 }}>Two-Factor Authentication (2FA)</h4>
+                    <h4 style={{ margin: 0, fontSize: '1rem', color: 'var(--text-primary)', fontWeight: 700 }}>Two-Factor Email Verification (2FA)</h4>
                     <p style={{ margin: '4px 0 0 0', color: 'var(--text-secondary)', fontSize: '0.82rem', lineHeight: '1.4' }}>
-                      Require a 6-digit security code sent to your email on new sign-ins.
+                      Email OTP only (no authenticator app). Active only when turned ON.
                     </p>
                   </div>
                 </div>
@@ -1097,6 +1172,91 @@ const ProfileSettingsPanel = ({
                   {twoFactorEnabled ? 'ON' : 'OFF'}
                 </button>
               </div>
+
+              {twoFactorEnabled && (
+                <div style={{ marginTop: '18px', paddingTop: '16px', borderTop: '1px solid var(--card-border)', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                      When to ask for Email OTP
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
+                      <button
+                        type="button"
+                        disabled={togglingTwoFactor}
+                        onClick={() => handleUpdateTwoFactorMode('trusted_device')}
+                        style={{
+                          textAlign: 'left',
+                          padding: '12px 14px',
+                          borderRadius: '10px',
+                          border: twoFactorMode === 'trusted_device' ? '1.5px solid #10b981' : '1px solid var(--card-border)',
+                          background: twoFactorMode === 'trusted_device' ? 'rgba(16, 185, 129, 0.1)' : 'transparent',
+                          color: 'var(--text-primary)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>Trust This Device</div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                          {userRole === 'User'
+                            ? 'No 30-day limit — stays trusted until you remove it.'
+                            : 'Skip email OTP on trusted devices for 30 days.'}
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={togglingTwoFactor}
+                        onClick={() => handleUpdateTwoFactorMode('every_login')}
+                        style={{
+                          textAlign: 'left',
+                          padding: '12px 14px',
+                          borderRadius: '10px',
+                          border: twoFactorMode === 'every_login' ? '1.5px solid #3b82f6' : '1px solid var(--card-border)',
+                          background: twoFactorMode === 'every_login' ? 'rgba(59, 130, 246, 0.1)' : 'transparent',
+                          color: 'var(--text-primary)',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ fontWeight: 700, fontSize: '0.88rem' }}>Every Login</div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                          Always send a 6-digit email code on every sign-in.
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {twoFactorMode === 'trusted_device' && (
+                    <div>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-secondary)', marginBottom: '6px' }}>
+                        Trusted Devices ({trustedDevices.length})
+                      </div>
+                      {loadingTrustedDevices ? (
+                        <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Loading...</p>
+                      ) : trustedDevices.length === 0 ? (
+                        <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                          No trusted devices saved yet. Check "Trust this device" next time you enter an email OTP.
+                        </p>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                          {trustedDevices.map((d) => (
+                            <div key={d._id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 12px', borderRadius: '8px', background: 'rgba(148,163,184,0.08)', fontSize: '0.82rem' }}>
+                              <div>
+                                <strong>{d.label || 'Trusted Browser'}</strong>
+                                <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                                  Added {new Date(d.trustedAt).toLocaleDateString()} ·{' '}
+                                  {d.expiresAt ? `Expires ${new Date(d.expiresAt).toLocaleDateString()}` : 'Never expires'}
+                                </div>
+                              </div>
+                              <button type="button" className="btn btn-outline btn-sm" style={{ color: '#ef4444' }} onClick={() => handleRemoveTrustedDevice(d._id)}>
+                                Remove
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               <Modal
                 isOpen={showTwoFactorVerify}
@@ -1146,85 +1306,100 @@ const ProfileSettingsPanel = ({
               </Modal>
             </div>
 
-            {/* CHANGE PASSWORD */}
-            <div style={{
-              background: 'var(--card-bg)',
-              padding: '20px 24px',
-              borderRadius: '14px',
-              border: '1px solid var(--card-border)'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-                <div>
-                  <h3 className="settings-card-title" style={{ margin: 0, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Lock size={18} /> Change Account Password
-                  </h3>
-                  <p style={{ margin: '4px 0 0 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
-                    Verify your current password before setting a new password.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowPasswordForm(true)}
-                  className="btn btn-outline btn-sm"
-                >
-                  Update Password
-                </button>
-              </div>
+            {/* SET / CHANGE PASSWORD */}
+            {(() => {
+              const hasLocalPassword =
+                userData?.hasPassword === true
+                  ? true
+                  : userData?.hasPassword === false
+                    ? false
+                    : !Boolean(userData?.isGoogleApproved);
 
-              <Modal
-                isOpen={showPasswordForm}
-                onClose={() => setShowPasswordForm(false)}
-                title="Change Account Password"
-                maxWidth="440px"
-              >
-                <form onSubmit={handleChangePassword} style={{ display: 'grid', gap: '14px' }}>
-                  <label>
-                    Current Password
-                    <input
-                      type="password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      placeholder="Enter current password"
-                      className="input-field"
-                    />
-                  </label>
-                  <label>
-                    New Password
-                    <input
-                      type="password"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Enter new password (min 6 characters)"
-                      className="input-field"
-                    />
-                  </label>
-                  <label>
-                    Confirm New Password
-                    <input
-                      type="password"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Confirm new password"
-                      className="input-field"
-                    />
-                  </label>
-                  {passwordError && <p style={{ color: '#ef4444', margin: 0, fontSize: '0.85rem' }}>{passwordError}</p>}
-                  {passwordMessage && <p style={{ color: '#10b981', margin: 0, fontSize: '0.85rem' }}>{passwordMessage}</p>}
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+              return (
+                <div style={{
+                  background: 'var(--card-bg)',
+                  padding: '20px 24px',
+                  borderRadius: '14px',
+                  border: '1px solid var(--card-border)'
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                    <div>
+                      <h3 className="settings-card-title" style={{ margin: 0, fontSize: '1rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <Lock size={18} /> {hasLocalPassword ? 'Change Account Password' : 'Set Account Password'}
+                      </h3>
+                      <p style={{ margin: '4px 0 0 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+                        {hasLocalPassword
+                          ? 'Verify your current password before setting a new password.'
+                          : 'You signed in with Google. Set a password if you also want to log in with email and password.'}
+                      </p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => setShowPasswordForm(false)}
-                      className="btn btn-outline"
+                      onClick={() => setShowPasswordForm(true)}
+                      className="btn btn-outline btn-sm"
                     >
-                      Cancel
-                    </button>
-                    <button type="submit" className="btn btn-primary">
-                      Update Password
+                      {hasLocalPassword ? 'Update Password' : 'Set Password'}
                     </button>
                   </div>
-                </form>
-              </Modal>
-            </div>
+
+                  <Modal
+                    isOpen={showPasswordForm}
+                    onClose={() => setShowPasswordForm(false)}
+                    title={hasLocalPassword ? 'Change Account Password' : 'Set Account Password'}
+                    maxWidth="440px"
+                  >
+                    <form onSubmit={handleChangePassword} style={{ display: 'grid', gap: '14px' }}>
+                      {hasLocalPassword && (
+                        <label>
+                          Current Password
+                          <input
+                            type="password"
+                            value={currentPassword}
+                            onChange={(e) => setCurrentPassword(e.target.value)}
+                            placeholder="Enter current password"
+                            className="input-field"
+                          />
+                        </label>
+                      )}
+                      <label>
+                        {hasLocalPassword ? 'New Password' : 'Password'}
+                        <input
+                          type="password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder="Enter password (min 8 characters)"
+                          className="input-field"
+                        />
+                      </label>
+                      <label>
+                        {hasLocalPassword ? 'Confirm New Password' : 'Confirm Password'}
+                        <input
+                          type="password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          placeholder="Confirm password"
+                          className="input-field"
+                        />
+                      </label>
+                      {passwordError && <p style={{ color: '#ef4444', margin: 0, fontSize: '0.85rem' }}>{passwordError}</p>}
+                      {passwordMessage && <p style={{ color: '#10b981', margin: 0, fontSize: '0.85rem' }}>{passwordMessage}</p>}
+                      <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '4px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setShowPasswordForm(false)}
+                          className="btn btn-outline"
+                        >
+                          Cancel
+                        </button>
+                        <button type="submit" className="btn btn-primary">
+                          {hasLocalPassword ? 'Update Password' : 'Set Password'}
+                        </button>
+                      </div>
+                    </form>
+                  </Modal>
+                </div>
+              );
+            })()}
 
             {/* RECOGNIZED SESSIONS & ACTIVE DEVICES */}
             <div style={{

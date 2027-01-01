@@ -14,9 +14,13 @@ const SearchFilterDialog = ({
   mode = 'gyms', // 'gyms' | 'search' | 'programs'
   activeTab = 'all',
   extraAreaTags = [],
-  programOptions = { goals: [], equipment: [], levels: [] }
+  programOptions = { goals: [], equipment: [], levels: [] },
+  dynamicGymOptions = null,
+  sortBy = 'nearest',
+  onSortChange = null
 }) => {
   const [draft, setDraft] = useState(filters || {});
+  const [draftSort, setDraftSort] = useState(sortBy);
   const areaSuggestions = useMasterOptions('areaSuggestions', DEFAULT_AREA_SUGGESTIONS);
   const trainingTags = useMasterOptions('trainingTags', DEFAULT_TRAINING_TAGS);
 
@@ -41,7 +45,24 @@ const SearchFilterDialog = ({
     });
   };
 
-  const areaOptions = Array.from(new Set([...areaSuggestions, ...extraAreaTags.filter(Boolean)])).slice(0, 8);
+  const hasDynamicAreas = Array.isArray(dynamicGymOptions?.areas) && dynamicGymOptions.areas.length > 0;
+  const areaOptions = hasDynamicAreas
+    ? dynamicGymOptions.areas
+    : Array.from(new Set([...areaSuggestions, ...extraAreaTags.filter(Boolean)])).slice(0, 8).map(name => ({ label: name, count: null }));
+
+  const hasDynamicCategories = Array.isArray(dynamicGymOptions?.categories) && dynamicGymOptions.categories.length > 0;
+  const categoryOptions = hasDynamicCategories
+    ? dynamicGymOptions.categories
+    : trainingTags.map(name => ({ label: name, count: null }));
+
+  const gymCounts = dynamicGymOptions?.counts || null;
+  const feePresets = Array.isArray(dynamicGymOptions?.feePresets) && dynamicGymOptions.feePresets.length > 0
+    ? dynamicGymOptions.feePresets
+    : [
+        { label: 'Under 3,000', min: '', max: '3000' },
+        { label: '3,000 – 6,000', min: '3000', max: '6000' },
+        { label: '6,000+', min: '6000', max: '' }
+      ];
 
   const showGymFilters = mode === 'gyms' || (mode === 'search' && (activeTab === 'all' || activeTab === 'gyms'));
   const showPostFilters = mode === 'search' && (activeTab === 'all' || activeTab === 'posts');
@@ -50,11 +71,13 @@ const SearchFilterDialog = ({
   const isProgramsMode = mode === 'programs';
 
   const handleApply = () => {
+    if (onSortChange) onSortChange(draftSort);
     onApply(draft);
     onClose();
   };
 
   const handleReset = () => {
+    if (onSortChange) onSortChange('nearest');
     onReset();
     onClose();
   };
@@ -77,17 +100,46 @@ const SearchFilterDialog = ({
         <div className="sfm-body">
           {showGymFilters && (
             <>
+              {/* Sort By (consolidated inside Filters modal) */}
+              {mode === 'gyms' && onSortChange && (
+                <div className="sfm-section">
+                  <span className="sfm-label">Sort Results</span>
+                  <div className="sfm-pill-group">
+                    {[
+                      { label: 'Nearest to Me', value: 'nearest' },
+                      { label: 'Cheapest First', value: 'cheapest' },
+                      { label: 'Price: High to Low', value: 'price_desc' },
+                      { label: 'Highest Rated', value: 'rating' }
+                    ].map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`sfm-pill ${draftSort === opt.value ? 'active' : ''}`}
+                        onClick={() => setDraftSort(opt.value)}
+                      >
+                        {draftSort === opt.value && <Check size={14} />}
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Gender / Access Filter */}
               <div className="sfm-section">
-                <span className="sfm-label">Gym Access (For Women / Co-Ed)</span>
+                <span className="sfm-label">Gym Access</span>
                 <div className="sfm-pill-group">
                   {[
                     { label: 'All Gyms', value: '' },
-                    { label: 'For Women / Ladies', value: 'women', extraClass: 'women' },
+                    {
+                      label: gymCounts ? `For Women / Ladies (${gymCounts.womenFriendly})` : 'For Women / Ladies',
+                      value: 'women',
+                      extraClass: 'women'
+                    },
                     { label: 'Co-Ed / Mixed', value: 'coed' }
                   ].map((opt) => (
                     <button
-                      key={opt.label}
+                      key={opt.value || 'all'}
                       type="button"
                       className={`sfm-pill ${opt.extraClass || ''} ${draft.genderAccess === opt.value ? 'active' : ''}`}
                       onClick={() => update('genderAccess', opt.value)}
@@ -99,17 +151,25 @@ const SearchFilterDialog = ({
                 </div>
               </div>
 
-              {/* Trainer Availability */}
+              {/* Staff & Trainer Availability (dynamic counts when available) */}
               <div className="sfm-section">
-                <span className="sfm-label">Trainer Options</span>
+                <span className="sfm-label">Staff & Trainer Options</span>
                 <div className="sfm-pill-group">
                   <button
                     type="button"
-                    className={`sfm-pill ${draft.hasTrainer ? 'active' : ''}`}
-                    onClick={() => update('hasTrainer', !draft.hasTrainer)}
+                    className={`sfm-pill ${draft.guidanceTrainer ? 'active' : ''}`}
+                    onClick={() => update('guidanceTrainer', !draft.guidanceTrainer)}
                   >
-                    {draft.hasTrainer && <Check size={14} />}
-                    Trainer Included
+                    {draft.guidanceTrainer && <Check size={14} />}
+                    Guide Trainer{gymCounts ? ` (${gymCounts.guidanceTrainer})` : ''}
+                  </button>
+                  <button
+                    type="button"
+                    className={`sfm-pill ${draft.personalTrainer ? 'active' : ''}`}
+                    onClick={() => update('personalTrainer', !draft.personalTrainer)}
+                  >
+                    {draft.personalTrainer && <Check size={14} />}
+                    Personal Trainer{gymCounts ? ` (${gymCounts.personalTrainer})` : ''}
                   </button>
                   <button
                     type="button"
@@ -117,14 +177,23 @@ const SearchFilterDialog = ({
                     onClick={() => update('femaleTrainer', !draft.femaleTrainer)}
                   >
                     {draft.femaleTrainer && <Check size={14} />}
-                    Female Trainer Available
+                    Female Trainer{gymCounts ? ` (${gymCounts.femaleTrainer})` : ''}
                   </button>
                 </div>
               </div>
 
-              {/* Monthly Fee Min - Max */}
+              {/* Monthly Fee Min - Max (Dynamic placeholders & presets) */}
               <div className="sfm-section">
-                <span className="sfm-label">Monthly Fee Range (Rs.)</span>
+                <span className="sfm-label">
+                  Monthly Fee Range (Rs.)
+                  {dynamicGymOptions?.minFee != null && dynamicGymOptions?.maxFee != null && (
+                    <span style={{ fontWeight: 400, marginLeft: '6px', opacity: 0.75, fontSize: '0.78rem' }}>
+                      {dynamicGymOptions.minFee === dynamicGymOptions.maxFee
+                        ? `Current: Rs. ${dynamicGymOptions.minFee.toLocaleString('en-US')}`
+                        : `Rs. ${dynamicGymOptions.minFee.toLocaleString('en-US')} – ${dynamicGymOptions.maxFee.toLocaleString('en-US')}`}
+                    </span>
+                  )}
+                </span>
                 <div className="sfm-row-2">
                   <div className="sfm-input-wrap">
                     <span className="sfm-sub-label">Min Fee</span>
@@ -132,7 +201,7 @@ const SearchFilterDialog = ({
                       type="number"
                       min="0"
                       className="sfm-input"
-                      placeholder="e.g. 1500"
+                      placeholder={dynamicGymOptions?.minFee != null ? `e.g. ${dynamicGymOptions.minFee}` : 'e.g. 1500'}
                       value={draft.minPrice ?? ''}
                       onChange={(e) => update('minPrice', e.target.value)}
                     />
@@ -143,19 +212,15 @@ const SearchFilterDialog = ({
                       type="number"
                       min="0"
                       className="sfm-input"
-                      placeholder="e.g. 6000"
+                      placeholder={dynamicGymOptions?.maxFee != null ? `e.g. ${dynamicGymOptions.maxFee}` : 'e.g. 6000'}
                       value={draft.maxPrice ?? ''}
                       onChange={(e) => update('maxPrice', e.target.value)}
                     />
                   </div>
                 </div>
                 <div className="sfm-pill-group">
-                  {[
-                    { label: 'Under 3,000', min: '', max: '3000' },
-                    { label: '3,000 – 6,000', min: '3000', max: '6000' },
-                    { label: '6,000+', min: '6000', max: '' }
-                  ].map((preset) => {
-                    const isActive = String(draft.minPrice ?? '') === preset.min && String(draft.maxPrice ?? '') === preset.max;
+                  {feePresets.map((preset) => {
+                    const isActive = String(draft.minPrice ?? '') === String(preset.min) && String(draft.maxPrice ?? '') === String(preset.max);
                     return (
                       <button
                         key={preset.label}
@@ -164,8 +229,8 @@ const SearchFilterDialog = ({
                         onClick={() => {
                           setDraft(prev => ({
                             ...prev,
-                            minPrice: isActive ? '' : preset.min,
-                            maxPrice: isActive ? '' : preset.max
+                            minPrice: isActive ? '' : String(preset.min),
+                            maxPrice: isActive ? '' : String(preset.max)
                           }));
                         }}
                       >
@@ -185,26 +250,28 @@ const SearchFilterDialog = ({
               <input
                 type="text"
                 className="sfm-input"
-                placeholder="e.g. Lines Area, Clifton, Gulshan, DHA..."
+                placeholder="Type area, city, or neighborhood..."
                 value={draft.area ?? ''}
                 onChange={(e) => update('area', e.target.value)}
               />
-              <div className="sfm-pill-group">
-                {areaOptions.map((area) => {
-                  const isSelected = (draft.area || '').toLowerCase() === area.toLowerCase();
-                  return (
-                    <button
-                      key={area}
-                      type="button"
-                      className={`sfm-pill ${isSelected ? 'active' : ''}`}
-                      onClick={() => update('area', isSelected ? '' : area)}
-                    >
-                      <MapPin size={12} />
-                      {area}
-                    </button>
-                  );
-                })}
-              </div>
+              {areaOptions.length > 0 && (
+                <div className="sfm-pill-group">
+                  {areaOptions.map((item) => {
+                    const isSelected = (draft.area || '').toLowerCase() === item.label.toLowerCase();
+                    return (
+                      <button
+                        key={item.label}
+                        type="button"
+                        className={`sfm-pill ${isSelected ? 'active' : ''}`}
+                        onClick={() => update('area', isSelected ? '' : item.label)}
+                      >
+                        <MapPin size={12} />
+                        {item.label}{item.count != null ? ` (${item.count})` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -218,6 +285,7 @@ const SearchFilterDialog = ({
                 onChange={(e) => update('maxDistanceKm', e.target.value)}
               >
                 <option value="">Any Distance</option>
+                <option value="2">Within 2 km</option>
                 <option value="5">Within 5 km</option>
                 <option value="10">Within 10 km</option>
                 <option value="25">Within 25 km</option>
@@ -226,24 +294,62 @@ const SearchFilterDialog = ({
             </div>
           )}
 
-          {/* Training / Tag Filter */}
-          {!isProgramsMode && (
+          {/* Dynamic Categories / Facilities / Equipment Tags */}
+          {!isProgramsMode && categoryOptions.length > 0 && (
             <div className="sfm-section">
-              <span className="sfm-label">Training Type / Tag</span>
+              <span className="sfm-label">
+                {mode === 'gyms' ? 'Categories & Facilities' : 'Training Type / Tag'}
+              </span>
               <div className="sfm-pill-group">
-                {trainingTags.map((tag) => {
-                  const isSelected = (draft.tag || '').toLowerCase() === tag.toLowerCase();
+                {categoryOptions.map((item) => {
+                  const isSelected = (draft.tag || '').toLowerCase() === item.label.toLowerCase();
                   return (
                     <button
-                      key={tag}
+                      key={item.label}
                       type="button"
                       className={`sfm-pill ${isSelected ? 'active' : ''}`}
-                      onClick={() => update('tag', isSelected ? '' : tag)}
+                      onClick={() => update('tag', isSelected ? '' : item.label)}
                     >
-                      #{tag}
+                      {item.label}{item.count != null ? ` (${item.count})` : ''}
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {/* Extra Useful Filters (Perks & Rating) */}
+          {mode === 'gyms' && (
+            <div className="sfm-section">
+              <span className="sfm-label">Offers, Plans & Rating</span>
+              <div className="sfm-pill-group">
+                <button
+                  type="button"
+                  className={`sfm-pill ${draft.hasOffers ? 'active' : ''}`}
+                  onClick={() => update('hasOffers', !draft.hasOffers)}
+                >
+                  {draft.hasOffers && <Check size={14} />}
+                  Active Offers{gymCounts ? ` (${gymCounts.hasOffers})` : ''}
+                </button>
+                <button
+                  type="button"
+                  className={`sfm-pill ${draft.yearlyPlan ? 'active' : ''}`}
+                  onClick={() => update('yearlyPlan', !draft.yearlyPlan)}
+                >
+                  {draft.yearlyPlan && <Check size={14} />}
+                  Yearly Plan{gymCounts ? ` (${gymCounts.yearlyPlan})` : ''}
+                </button>
+                {['4', '4.5'].map((rat) => (
+                  <button
+                    key={rat}
+                    type="button"
+                    className={`sfm-pill ${String(draft.minRating || '') === rat ? 'active' : ''}`}
+                    onClick={() => update('minRating', String(draft.minRating || '') === rat ? '' : rat)}
+                  >
+                    {String(draft.minRating || '') === rat && <Check size={14} />}
+                    {rat}+ Stars
+                  </button>
+                ))}
               </div>
             </div>
           )}

@@ -220,6 +220,25 @@ const StoreManagerPage = ({ view = 'overview' }) => {
     }
   };
 
+  const handleConfirmOrder = async (order) => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/store/orders/${order._id}/status`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({ orderStatus: 'Processing' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Failed to confirm order');
+      toast.success(`Order ${order.orderId || ''} confirmed & moved to Processing`);
+      fetchStoreData();
+    } catch (err) {
+      toast.error(err.message || 'Failed to confirm order');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const totalStock = products.reduce((sum, p) => sum + (Number(p.stock) || 0), 0);
   const pendingOrders = orders.filter((o) =>
     ['Pending', 'Processing'].includes(o.orderStatus)
@@ -240,21 +259,17 @@ const StoreManagerPage = ({ view = 'overview' }) => {
   const filteredOrders = orders.filter((o) => {
     const matchesStatus =
       orderStatusFilter === 'All' || o.orderStatus === orderStatusFilter;
+    const q = search.toLowerCase();
     const matchesSearch =
       !search ||
-      (o.customerName || '').toLowerCase().includes(search.toLowerCase()) ||
-      (o._id || '').toLowerCase().includes(search.toLowerCase());
+      (o.userName || '').toLowerCase().includes(q) ||
+      (o.orderId || '').toLowerCase().includes(q) ||
+      (o.trackingCode || '').toLowerCase().includes(q) ||
+      (o._id || '').toLowerCase().includes(q);
     return matchesStatus && matchesSearch;
   });
 
-  const storeCategoryOptions = useMasterOptions('storeCategories', [
-    'Proteins',
-    'Equipment',
-    'Apparel',
-    'Accessories',
-    'Supplements',
-  ]);
-  const categories = ['All', ...storeCategoryOptions];
+  const categories = ['All', ...Array.from(new Set(products.map((p) => p.category).filter(Boolean))).sort()];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -364,8 +379,8 @@ const StoreManagerPage = ({ view = 'overview' }) => {
                   <tbody>
                     {pendingOrders.slice(0, 6).map((o) => (
                       <tr key={o._id}>
-                        <td>#{o._id?.slice(-6)}</td>
-                        <td>{o.customerName || 'Customer'}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}><strong>{o.orderId || `#${o._id?.slice(-6)}`}</strong></td>
+                        <td>{o.userName || 'Guest User'}</td>
                         <td>${Number(o.totalAmount || 0).toFixed(2)}</td>
                         <td>{o.orderStatus}</td>
                         <td>
@@ -499,7 +514,9 @@ const StoreManagerPage = ({ view = 'overview' }) => {
                   <tr>
                     <th>Order ID</th>
                     <th>Customer</th>
+                    <th>Items</th>
                     <th>Total</th>
+                    <th>Payment</th>
                     <th>Status</th>
                     <th>Tracking</th>
                     <th>Action</th>
@@ -508,12 +525,38 @@ const StoreManagerPage = ({ view = 'overview' }) => {
                 <tbody>
                   {filteredOrders.map((o) => (
                     <tr key={o._id}>
-                      <td>#{o._id?.slice(-6)}</td>
-                      <td>{o.customerName || 'Customer'}</td>
-                      <td>${Number(o.totalAmount || 0).toFixed(2)}</td>
-                      <td>{o.orderStatus}</td>
-                      <td>{o.trackingNumber || '—'}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}><strong>{o.orderId || `#${o._id?.slice(-6)}`}</strong></td>
                       <td>
+                        <div>{o.userName || 'Guest User'}</div>
+                        {o.shippingAddress && (
+                          <div style={{ fontSize: '0.75rem', color: '#9ca3af' }}>{o.shippingAddress}</div>
+                        )}
+                      </td>
+                      <td>
+                        <span title={(o.items || []).map((i) => `${i.name} x${i.quantity}`).join(', ')}>
+                          {o.items?.length || 0} item{(o.items?.length || 0) === 1 ? '' : 's'}
+                        </span>
+                      </td>
+                      <td>${Number(o.totalAmount || 0).toFixed(2)}</td>
+                      <td>{o.paymentStatus || 'Pending'}</td>
+                      <td>
+                        {o.orderStatus === 'Pending' ? 'Order Placed' : o.orderStatus === 'Processing' ? 'Order Received (Processing)' : o.orderStatus}
+                        {o.refundStatus === 'Requested' && (
+                          <div style={{ fontSize: '0.72rem', color: '#f87171', marginTop: '2px' }}>Refund Requested</div>
+                        )}
+                      </td>
+                      <td>{o.trackingNumber || o.trackingCode || '—'}</td>
+                      <td style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {o.orderStatus === 'Pending' && o.paymentStatus === 'Paid' && (
+                          <button
+                            className="btn-admin btn-admin-secondary"
+                            disabled={submitting}
+                            onClick={() => handleConfirmOrder(o)}
+                            title="Confirm order received and move to Processing"
+                          >
+                            Confirm Order
+                          </button>
+                        )}
                         <button className="btn-admin btn-admin-primary" onClick={() => handleOpenFulfill(o)}>
                           <Truck size={14} style={{ marginRight: '4px' }} />
                           Manage
@@ -547,16 +590,21 @@ const StoreManagerPage = ({ view = 'overview' }) => {
           </label>
           <label style={{ color: '#d1d5db', fontSize: '0.85rem' }}>
             Category
-            <select
+            <input
+              type="text"
+              required
+              list="admin-dynamic-categories"
+              placeholder="Type or choose a category"
               className="admin-input"
               style={{ width: '100%', marginTop: '4px' }}
               value={productForm.category}
               onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}
-            >
+            />
+            <datalist id="admin-dynamic-categories">
               {categories.filter((c) => c !== 'All').map((c) => (
-                <option key={c} value={c}>{c}</option>
+                <option key={c} value={c} />
               ))}
-            </select>
+            </datalist>
           </label>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             <label style={{ color: '#d1d5db', fontSize: '0.85rem' }}>
@@ -620,7 +668,7 @@ const StoreManagerPage = ({ view = 'overview' }) => {
       <Modal
         isOpen={Boolean(fulfillingOrder)}
         onClose={() => setFulfillingOrder(null)}
-        title={`Fulfill Order #${fulfillingOrder?._id?.slice(-6) || ''}`}
+        title={`Fulfill Order ${fulfillingOrder?.orderId || `#${fulfillingOrder?._id?.slice(-6) || ''}`}`}
       >
         <form onSubmit={handleSaveFulfillment} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           <label style={{ color: '#d1d5db', fontSize: '0.85rem' }}>
@@ -675,12 +723,17 @@ const StoreManagerPage = ({ view = 'overview' }) => {
                 value={fulfillmentForm.refundStatus}
                 onChange={(e) => setFulfillmentForm({ ...fulfillmentForm, refundStatus: e.target.value })}
               >
-                {['None', 'Requested', 'Approved', 'Refunded', 'Rejected'].map((r) => (
+                {['None', 'Requested', 'Approved', 'Rejected'].map((r) => (
                   <option key={r} value={r}>{r}</option>
                 ))}
               </select>
             </label>
           </div>
+          {fulfillingOrder?.refundReason && (
+            <div style={{ fontSize: '0.82rem', color: '#fca5a5', background: 'rgba(239,68,68,0.1)', padding: '8px 10px', borderRadius: '8px' }}>
+              <strong>Customer Refund Reason:</strong> {fulfillingOrder.refundReason}
+            </div>
+          )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '8px' }}>
             <button type="button" className="btn-admin btn-admin-secondary" onClick={() => setFulfillingOrder(null)}>
               Cancel

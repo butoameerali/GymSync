@@ -1,114 +1,187 @@
-import React, { useState, useEffect, useRef, useCallback, memo } from 'react';
-import { Search, Star, Eye, Dumbbell, Loader2, Sparkles, Download, FileSpreadsheet, FileCode } from 'lucide-react';
+import React, { useState, useEffect, useRef, useCallback, memo, useMemo } from 'react';
+import { Search, Star, Eye, Dumbbell, Loader2, Sparkles, X, SlidersHorizontal, RotateCcw } from 'lucide-react';
 import useDebounce from '../../hooks/useDebounce';
 import useInfiniteScroll from '../../hooks/useInfiniteScroll';
-import useMasterOptions from '../../hooks/useMasterOptions';
 
-const DEFAULT_MUSCLE_CATEGORIES = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Cardio'];
+const getMediaPreview = (ex) => {
+  const url = ex.gifUrl || ex.mediaUrl || '';
+  if (url && !/\.(mp4|webm|mov)(\?|$)/i.test(url)) {
+    return url;
+  }
+  const thumb = ex.thumbnailUrl || '';
+  if (thumb && !/\.(mp4|webm|mov)(\?|$)/i.test(thumb)) {
+    return thumb;
+  }
+  return null;
+};
 
-// Memoized individual exercise card to avoid re-rendering entire grid
+const getDifficultyTone = (difficulty = '') => {
+  const d = difficulty.toLowerCase();
+  if (d === 'beginner') return { bg: 'rgba(16, 185, 129, 0.12)', color: '#059669' };
+  if (d === 'intermediate') return { bg: 'rgba(245, 158, 11, 0.14)', color: '#d97706' };
+  if (d === 'advanced') return { bg: 'rgba(239, 68, 68, 0.12)', color: '#dc2626' };
+  return { bg: 'rgba(100, 116, 139, 0.12)', color: '#64748b' };
+};
+
+// Memoized exercise card with clean visual hierarchy
 const ExerciseCard = memo(({ ex, isFavorite, onToggleFavorite, onSelect }) => {
+  const [imgFailed, setImgFailed] = useState(false);
   const exId = ex._id || ex.id || ex.exerciseId;
-  const muscles = ex.primaryMuscle || (Array.isArray(ex.targetMuscles) ? ex.targetMuscles.join(', ') : (ex.category || 'General'));
+  const primaryMuscle = ex.primaryMuscle || (Array.isArray(ex.targetMuscles) && ex.targetMuscles[0]) || ex.category || 'General';
   const equipment = ex.equipmentRequired || 'Bodyweight';
-  const movement = ex.movementPattern || (Array.isArray(ex.movementPatterns) && ex.movementPatterns[0]) || '';
-  const force = ex.forceType || '';
+  const difficulty = ex.difficulty || 'Beginner';
+  const previewUrl = getMediaPreview(ex);
+  const diffTone = getDifficultyTone(difficulty);
+  const description = ex.description || ex.primaryPurpose || ex.instructions || '';
 
   return (
-    <div className="exercise-card">
-      <div className="ex-card-header">
-        <h4>{ex.name}</h4>
+    <article className="ex-lib-card" onClick={() => onSelect(ex)}>
+      <div className="ex-lib-thumb">
+        {previewUrl && !imgFailed ? (
+          <img
+            src={previewUrl}
+            alt={ex.name}
+            loading="lazy"
+            decoding="async"
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <div className="ex-lib-thumb-fallback">
+            <Dumbbell size={28} strokeWidth={1.6} />
+            <span>Demo pending</span>
+          </div>
+        )}
+
         <button
           type="button"
-          className="fav-btn"
+          className={`ex-lib-fav-btn ${isFavorite ? 'active' : ''}`}
           onClick={(e) => {
             e.stopPropagation();
             onToggleFavorite(exId);
           }}
-          aria-label="Toggle favorite"
+          aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+          title={isFavorite ? 'Remove from favorites' : 'Save to favorites'}
         >
           <Star
-            size={20}
-            color={isFavorite ? '#f59e0b' : 'var(--text-secondary)'}
-            fill={isFavorite ? '#f59e0b' : 'none'}
+            size={16}
+            fill={isFavorite ? 'currentColor' : 'none'}
           />
         </button>
-      </div>
 
-      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', margin: '4px 0 8px 0' }}>
-        <span className="ex-category">{muscles}</span>
-        {movement && (
-          <span className="category-badge" style={{ background: 'rgba(59,130,246,0.1)', color: '#93c5fd', fontSize: '0.7rem' }}>
-            🔄 {movement}
-          </span>
-        )}
-        {force && (
-          <span className="category-badge" style={{ background: 'rgba(234,179,8,0.1)', color: '#facc15', fontSize: '0.7rem' }}>
-            ⚡ {force}
-          </span>
-        )}
-        {ex.difficulty && (
-          <span className="category-badge" style={{ background: 'rgba(255,255,255,0.05)', fontSize: '0.7rem' }}>
-            {ex.difficulty}
-          </span>
-        )}
-        {(ex.isHomeWorkout || equipment.toLowerCase().includes('bodyweight') || equipment.toLowerCase().includes('none')) && (
-          <span className="category-badge" style={{ background: 'rgba(59,130,246,0.12)', color: '#60a5fa', fontSize: '0.7rem' }}>
-            🏠 Home
-          </span>
-        )}
-        {ex.calorieEstimation?.estimatedKcalPerMinute && (
-          <span className="category-badge" style={{ background: 'rgba(239,68,68,0.12)', color: '#f87171', fontSize: '0.7rem' }}>
-            🔥 ~{ex.calorieEstimation.estimatedKcalPerMinute} kcal/m
-          </span>
-        )}
         {ex.isAiTrackable && (
-          <span className="category-badge" style={{ background: 'rgba(16,185,129,0.15)', color: '#10b981', fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: '3px' }}>
-            <Sparkles size={10} /> AI Vision
+          <span className="ex-lib-ai-badge">
+            <Sparkles size={11} /> AI Vision
           </span>
         )}
       </div>
 
-      <p className="ex-instructions">
-        {(ex.description || ex.primaryPurpose || ex.instructions || `Equipment: ${equipment}. Focus on controlled tempo.`).substring(0, 75)}...
-      </p>
+      <div className="ex-lib-card-body">
+        <span className="ex-lib-muscle">{primaryMuscle}</span>
+        <h4 className="ex-lib-title" title={ex.name}>{ex.name}</h4>
 
-      <button
-        type="button"
-        className="btn btn-primary btn-sm w-100 mt-10"
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-        onClick={() => onSelect(ex)}
-      >
-        <Eye size={16} /> View Exercise
-      </button>
-    </div>
+        <div className="ex-lib-meta">
+          <span className="ex-lib-chip" style={{ background: diffTone.bg, color: diffTone.color }}>
+            {difficulty}
+          </span>
+          <span className="ex-lib-chip ex-lib-chip-muted">
+            {equipment}
+          </span>
+        </div>
+
+        {description && (
+          <p className="ex-lib-desc">{description}</p>
+        )}
+
+        <button
+          type="button"
+          className="btn btn-primary btn-sm w-100 ex-lib-action"
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(ex);
+          }}
+        >
+          <Eye size={15} /> View Exercise
+        </button>
+      </div>
+    </article>
   );
 });
 
 ExerciseCard.displayName = 'ExerciseCard';
 
 const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = () => {} }) => {
-  const muscleGroups = useMasterOptions('muscleGroups', DEFAULT_MUSCLE_CATEGORIES);
-  const categories = ['All', 'Favorites', ...muscleGroups];
+  const [facets, setFacets] = useState({
+    total: 0,
+    homeCount: 0,
+    withEquipmentCount: 0,
+    aiTrackableCount: 0,
+    categories: [],
+    equipment: [],
+    difficulties: []
+  });
+  const [facetsLoading, setFacetsLoading] = useState(true);
+
   const [exercises, setExercises] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [nextCursor, setNextCursor] = useState(null);
   const [hasMore, setHasMore] = useState(false);
+  const [totalMatches, setTotalMatches] = useState(null);
 
   // Filters & Search
   const [search, setSearch] = useState('');
-  const debouncedSearch = useDebounce(search, 350);
+  const debouncedSearch = useDebounce(search, 300);
   const [activeCategory, setActiveCategory] = useState('All');
   const [activeEquipment, setActiveEquipment] = useState('All');
+  const [activeDifficulty, setActiveDifficulty] = useState('All');
+  const [onlyAiTrackable, setOnlyAiTrackable] = useState(false);
 
   const abortControllerRef = useRef(null);
+
+  // Fetch dynamic filter facets from live DB
+  useEffect(() => {
+    let active = true;
+    const loadFacets = async () => {
+      try {
+        const res = await fetch('/api/exercises/facets');
+        if (res.ok && active) {
+          const data = await res.json();
+          setFacets({
+            total: data.total || 0,
+            homeCount: data.homeCount || 0,
+            withEquipmentCount: data.withEquipmentCount || 0,
+            aiTrackableCount: data.aiTrackableCount || 0,
+            categories: Array.isArray(data.categories) ? data.categories : [],
+            equipment: Array.isArray(data.equipment) ? data.equipment : [],
+            difficulties: Array.isArray(data.difficulties) ? data.difficulties : []
+          });
+        }
+      } catch (err) {
+        console.error('Failed to load exercise facets:', err);
+      } finally {
+        if (active) setFacetsLoading(false);
+      }
+    };
+    loadFacets();
+    return () => { active = false; };
+  }, []);
 
   const fetchExercises = useCallback(async (isLoadMore = false, cursorParam = null) => {
     if (abortControllerRef.current && !isLoadMore) {
       abortControllerRef.current.abort();
     }
     abortControllerRef.current = new AbortController();
+
+    // Favorites with empty list -> immediate empty state
+    if (activeCategory === 'Favorites' && favorites.length === 0) {
+      setExercises([]);
+      setNextCursor(null);
+      setHasMore(false);
+      setTotalMatches(0);
+      setLoading(false);
+      setLoadingMore(false);
+      return;
+    }
 
     if (isLoadMore) {
       setLoadingMore(true);
@@ -123,14 +196,24 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
       });
 
       if (debouncedSearch.trim()) params.append('search', debouncedSearch.trim());
-      if (activeCategory !== 'All' && activeCategory !== 'Favorites') {
+      if (activeCategory === 'Favorites') {
+        params.append('ids', favorites.join(','));
+      } else if (activeCategory !== 'All') {
         params.append('category', activeCategory);
       }
-      if (activeEquipment === 'Home' || activeEquipment === 'No Equipment') {
-        params.append('equipment', 'No Equipment');
-      } else if (activeEquipment === 'With Equipment') {
-        params.append('equipment', 'With Equipment');
+
+      if (activeEquipment !== 'All') {
+        params.append('equipment', activeEquipment);
       }
+
+      if (activeDifficulty !== 'All') {
+        params.append('difficulty', activeDifficulty);
+      }
+
+      if (onlyAiTrackable) {
+        params.append('aiTrackable', 'true');
+      }
+
       if (cursorParam) {
         params.append('cursor', cursorParam);
       }
@@ -145,6 +228,11 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
         setExercises(prev => (isLoadMore ? [...prev, ...items] : items));
         setNextCursor(data.nextCursor || null);
         setHasMore(Boolean(data.hasMore));
+        if (typeof data.total === 'number') {
+          setTotalMatches(data.total);
+        } else {
+          setTotalMatches(null);
+        }
       }
     } catch (err) {
       if (err.name !== 'AbortError') {
@@ -154,11 +242,11 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [debouncedSearch, activeCategory, activeEquipment]);
+  }, [debouncedSearch, activeCategory, activeEquipment, activeDifficulty, onlyAiTrackable, favorites]);
 
   useEffect(() => {
     fetchExercises(false, null);
-  return () => {
+    return () => {
       if (abortControllerRef.current) abortControllerRef.current.abort();
     };
   }, [fetchExercises]);
@@ -175,79 +263,192 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
     isLoading: loading || loadingMore
   });
 
-  // Client-side favorite filter if 'Favorites' category selected
-  const displayedExercises = activeCategory === 'Favorites'
-    ? exercises.filter(ex => favorites.includes(ex._id || ex.id || ex.exerciseId))
-    : exercises;
+  const hasActiveFilters = useMemo(() => (
+    search.trim().length > 0 ||
+    activeCategory !== 'All' ||
+    activeEquipment !== 'All' ||
+    activeDifficulty !== 'All' ||
+    onlyAiTrackable
+  ), [search, activeCategory, activeEquipment, activeDifficulty, onlyAiTrackable]);
+
+  const resetFilters = () => {
+    setSearch('');
+    setActiveCategory('All');
+    setActiveEquipment('All');
+    setActiveDifficulty('All');
+    setOnlyAiTrackable(false);
+  };
+
+  const categoryOptions = useMemo(() => {
+    const items = [
+      { value: 'All', label: 'All', count: facets.total },
+      { value: 'Favorites', label: 'Favorites', count: favorites.length }
+    ];
+    for (const c of facets.categories) {
+      if (c.value && c.count > 0) {
+        items.push({ value: c.value, label: c.value, count: c.count });
+      }
+    }
+    return items;
+  }, [facets.categories, facets.total, favorites.length]);
+
+  const resultLabel = useMemo(() => {
+    if (loading) return 'Loading...';
+    if (totalMatches !== null) {
+      return `${totalMatches.toLocaleString()} ${totalMatches === 1 ? 'exercise' : 'exercises'}`;
+    }
+    return `${exercises.length.toLocaleString()} shown`;
+  }, [loading, totalMatches, exercises.length]);
 
   return (
-    <div className="library-view glass-panel">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+    <div className="library-view glass-panel ex-lib-shell">
+      {/* Clean Header */}
+      <div className="ex-lib-header">
         <div>
-          <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Dumbbell size={22} color="var(--primary-accent)" /> Authoritative Exercise Library
+          <h3 className="ex-lib-heading">
+            <Dumbbell size={20} color="var(--primary-accent)" />
+            Exercise Library
           </h3>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Complete 1,360+ Exercise Guide • Calisthenics, Gym, Cardio &amp; School PT
-          </span>
+          <p className="ex-lib-subheading">
+            {facets.total > 0
+              ? `${facets.total.toLocaleString()} exercises • Browse by muscle group, equipment, or difficulty`
+              : 'Browse exercises by muscle group, equipment, or difficulty'}
+          </p>
         </div>
+
+        <span className="ex-lib-result-pill">{resultLabel}</span>
       </div>
 
-      <div className="filter-controls">
-        <div className="search-bar">
-          <Search size={20} color="var(--text-secondary)" />
+      {/* Organized Filter Panel */}
+      <div className="ex-lib-controls">
+        <div className="search-bar ex-lib-search">
+          <Search size={18} color="var(--text-secondary)" />
           <input
             type="text"
-            placeholder="Search exercises (e.g. Push-up, Walking, Running, Arm Circles, PT)..."
+            placeholder="Search exercises by name, muscle, or equipment..."
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search exercises"
           />
+          {search && (
+            <button
+              type="button"
+              className="ex-lib-clear-search"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
 
-        <div className="category-scroll">
-          {categories.map(cat => (
+        {/* Dynamic Category Chips from live DB */}
+        <div className="category-scroll ex-lib-cats" role="tablist" aria-label="Filter by category">
+          {categoryOptions.map((cat) => (
             <button
-              key={cat}
-              className={`cat-pill ${activeCategory === cat ? 'active' : ''}`}
-              onClick={() => setActiveCategory(cat)}
+              key={cat.value}
+              type="button"
+              role="tab"
+              aria-selected={activeCategory === cat.value}
+              className={`cat-pill ex-lib-pill ${activeCategory === cat.value ? 'active' : ''}`}
+              onClick={() => setActiveCategory(cat.value)}
             >
-              {cat === 'Favorites' ? '★ Favorites' : cat}
+              {cat.value === 'Favorites' ? '★ Favorites' : cat.label}
+              {!facetsLoading && (
+                <span className="ex-lib-pill-count">{cat.count}</span>
+              )}
             </button>
           ))}
         </div>
 
-        <div className="category-scroll" style={{ marginTop: '10px' }}>
-          {[
-            { id: 'All', label: 'All Equipment' },
-            { id: 'Home', label: '🏠 No Equipment (Home)' },
-            { id: 'With Equipment', label: '🏋️ With Equipment' }
-          ].map(eq => (
-            <button
-              key={eq.id}
-              className={`cat-pill ${activeEquipment === eq.id ? 'active' : ''}`}
-              onClick={() => setActiveEquipment(eq.id)}
+        {/* Dynamic Secondary Filters Row */}
+        <div className="ex-lib-subfilters">
+          <div className="ex-lib-seg-group">
+            <SlidersHorizontal size={14} className="ex-lib-filter-icon" />
+            <select
+              className="ex-lib-select"
+              value={activeEquipment}
+              onChange={(e) => setActiveEquipment(e.target.value)}
+              aria-label="Filter by equipment"
             >
-              {eq.label}
+              <option value="All">All Equipment ({facets.total})</option>
+              <option value="No Equipment">No Equipment / Home ({facets.homeCount})</option>
+              <option value="With Equipment">With Equipment ({facets.withEquipmentCount})</option>
+              {facets.equipment.length > 0 && (
+                <optgroup label="Specific Equipment">
+                  {facets.equipment.map((eq) => (
+                    <option key={eq.value} value={eq.value}>
+                      {eq.value} ({eq.count})
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+
+            <select
+              className="ex-lib-select"
+              value={activeDifficulty}
+              onChange={(e) => setActiveDifficulty(e.target.value)}
+              aria-label="Filter by difficulty"
+            >
+              <option value="All">All Levels</option>
+              {facets.difficulties.map((d) => (
+                <option key={d.value} value={d.value}>
+                  {d.value} ({d.count})
+                </option>
+              ))}
+            </select>
+
+            {facets.aiTrackableCount > 0 && (
+              <button
+                type="button"
+                className={`ex-lib-toggle ${onlyAiTrackable ? 'active' : ''}`}
+                onClick={() => setOnlyAiTrackable((v) => !v)}
+              >
+                <Sparkles size={13} />
+                AI Vision ({facets.aiTrackableCount})
+              </button>
+            )}
+          </div>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="ex-lib-reset"
+              onClick={resetFilters}
+            >
+              <RotateCcw size={13} /> Reset
             </button>
-          ))}
+          )}
         </div>
       </div>
 
+      {/* Results Grid */}
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
-          Loading exercises from library...
+        <div className="ex-lib-state">
+          <Loader2 size={24} className="animate-spin" />
+          <p>Loading exercises...</p>
         </div>
-      ) : displayedExercises.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-secondary)' }}>
-          <Dumbbell size={48} style={{ opacity: 0.3, marginBottom: '12px' }} />
-          <p>No exercises found matching your search and filter criteria.</p>
+      ) : exercises.length === 0 ? (
+        <div className="ex-lib-state">
+          <Dumbbell size={40} style={{ opacity: 0.3 }} />
+          <p>
+            {activeCategory === 'Favorites' && favorites.length === 0
+              ? 'No favorite exercises saved yet. Tap the star icon on any exercise to save it here.'
+              : 'No exercises match your current search or filters.'}
+          </p>
+          {hasActiveFilters && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>
+              Clear filters
+            </button>
+          )}
         </div>
       ) : (
         <>
-          <div className="exercise-grid">
-            {displayedExercises.map(ex => {
+          <div className="ex-lib-grid">
+            {exercises.map((ex) => {
               const id = ex._id || ex.id || ex.exerciseId;
-  return (
+              return (
                 <ExerciseCard
                   key={id}
                   ex={ex}
@@ -259,24 +460,15 @@ const ExerciseLibrary = ({ onSelectExercise, favorites = [], onToggleFavorite = 
             })}
           </div>
 
-          {/* Infinite Scroll Sentinel */}
-          <div
-            ref={sentinelRef}
-            style={{
-              padding: '16px',
-              textAlign: 'center',
-              color: 'var(--text-secondary)',
-              minHeight: '40px'
-            }}
-          >
+          <div ref={sentinelRef} className="ex-lib-sentinel">
             {loadingMore && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem' }}>
-                <Loader2 size={16} className="animate-spin" /> Loading more exercises...
+              <div className="ex-lib-loading-more">
+                <Loader2 size={16} className="animate-spin" /> Loading more...
               </div>
             )}
-            {!hasMore && displayedExercises.length > 0 && (
-              <span style={{ fontSize: '0.8rem', opacity: 0.6 }}>
-                All exercises loaded ({displayedExercises.length})
+            {!hasMore && exercises.length > 0 && (
+              <span className="ex-lib-end">
+                Showing all {exercises.length.toLocaleString()} exercises
               </span>
             )}
           </div>

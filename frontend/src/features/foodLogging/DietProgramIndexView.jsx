@@ -429,7 +429,7 @@ export const DietProgramIndexView = ({
           flexWrap: 'wrap',
           gap: '12px',
           paddingBottom: '8px',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
+          borderBottom: '1px solid var(--card-border)'
         }}>
           <button
             type="button"
@@ -438,8 +438,8 @@ export const DietProgramIndexView = ({
               display: 'inline-flex',
               alignItems: 'center',
               gap: '8px',
-              background: 'rgba(255, 255, 255, 0.05)',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
+              background: 'var(--card-bg-light)',
+              border: '1px solid var(--card-border)',
               borderRadius: '8px',
               color: 'var(--text-primary)',
               fontSize: '0.88rem',
@@ -517,7 +517,7 @@ export const DietProgramIndexView = ({
                   fontWeight: 600,
                   padding: '3px 10px',
                   borderRadius: '6px',
-                  background: 'rgba(255, 255, 255, 0.08)',
+                  background: 'var(--card-bg-light)',
                   color: 'var(--text-secondary)'
                 }}>
                   Scheduled Diet Day
@@ -579,8 +579,8 @@ export const DietProgramIndexView = ({
 
         {/* ── SECTION: DAILY MEAL ROUTINE (5 SLOTS) ── */}
         <div style={{
-          background: 'var(--card-bg, #0f172a)',
-          border: '1px solid rgba(255, 255, 255, 0.08)',
+          background: 'var(--card-bg)',
+          border: '1px solid var(--card-border)',
           borderRadius: '16px',
           padding: '22px'
         }}>
@@ -633,8 +633,8 @@ export const DietProgramIndexView = ({
                 <div
                   key={slot.id}
                   style={{
-                    background: 'rgba(255, 255, 255, 0.02)',
-                    border: '1px solid rgba(255, 255, 255, 0.06)',
+                    background: 'var(--card-bg-light)',
+                    border: '1px solid var(--card-border)',
                     borderRadius: '12px',
                     padding: '16px',
                     display: 'flex',
@@ -705,8 +705,8 @@ export const DietProgramIndexView = ({
                           style={{
                             padding: '10px 14px',
                             borderRadius: '8px',
-                            background: 'rgba(255, 255, 255, 0.03)',
-                            border: '1px solid rgba(255, 255, 255, 0.06)',
+                            background: 'var(--card-bg-light)',
+                            border: '1px solid var(--card-border)',
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'center',
@@ -793,7 +793,7 @@ export const DietProgramIndexView = ({
           flexWrap: 'wrap',
           gap: '12px',
           paddingTop: '8px',
-          borderTop: '1px solid rgba(255, 255, 255, 0.08)'
+          borderTop: '1px solid var(--card-border)'
         }}>
           <div>
             {prevDayItem && (
@@ -881,8 +881,8 @@ export const DietProgramIndexView = ({
             padding: '16px'
           }}>
             <div style={{
-              background: 'var(--card-bg, #0f172a)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
+              background: 'var(--card-bg)',
+              border: '1px solid var(--card-border)',
               borderRadius: '16px',
               width: '100%',
               maxWidth: '540px',
@@ -947,7 +947,7 @@ export const DietProgramIndexView = ({
                     width: '100%',
                     padding: '10px 14px 10px 36px',
                     borderRadius: '10px',
-                    border: '1px solid rgba(255, 255, 255, 0.15)',
+                    border: '1px solid var(--card-border)',
                     background: 'rgba(0,0,0,0.25)',
                     color: '#fff',
                     fontSize: '0.85rem'
@@ -1036,7 +1036,7 @@ export const DietProgramIndexView = ({
                     flex: 1,
                     padding: '10px',
                     borderRadius: '8px',
-                    border: '1px solid rgba(255, 255, 255, 0.1)',
+                    border: '1px solid var(--card-border)',
                     background: 'transparent',
                     color: 'var(--text-secondary)',
                     fontWeight: 600,
@@ -1116,8 +1116,8 @@ export const DietProgramIndexView = ({
 
       {/* ── PROGRAM HERO HEADER (Exact ProgramIndexView Style) ─── */}
       <div style={{
-        background: 'var(--card-bg, #0f172a)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
+        background: 'var(--card-bg)',
+        border: '1px solid var(--card-border)',
         borderRadius: '16px',
         padding: '18px 22px',
         position: 'relative'
@@ -1164,7 +1164,7 @@ export const DietProgramIndexView = ({
           <div style={{
             height: '6px',
             borderRadius: '99px',
-            background: 'rgba(255, 255, 255, 0.08)',
+            background: 'var(--card-bg-light)',
             overflow: 'hidden'
           }}>
             <div style={{
@@ -1188,8 +1188,8 @@ export const DietProgramIndexView = ({
           marginTop: '12px',
           padding: '10px 14px',
           borderRadius: '10px',
-          background: 'rgba(255, 255, 255, 0.03)',
-          border: '1px solid rgba(255, 255, 255, 0.06)',
+          background: 'var(--card-bg-light)',
+          border: '1px solid var(--card-border)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -1282,8 +1282,8 @@ export const DietProgramIndexView = ({
               style={{
                 padding: '9px 16px',
                 borderRadius: '10px',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                background: 'rgba(255, 255, 255, 0.05)',
+                border: '1px solid var(--card-border)',
+                background: 'var(--card-bg-light)',
                 color: 'var(--text-secondary)',
                 fontWeight: 600,
                 fontSize: '0.86rem',
@@ -1354,7 +1354,7 @@ export const DietProgramIndexView = ({
             <div
               key={wNum}
               style={{
-                background: 'var(--card-bg, #0f172a)',
+                background: 'var(--card-bg)',
                 border: isCurrent
                   ? '1px solid rgba(16, 185, 129, 0.35)'
                   : '1px solid rgba(255, 255, 255, 0.07)',
@@ -1452,7 +1452,7 @@ export const DietProgramIndexView = ({
                           width: '100%',
                           padding: '12px 14px',
                           borderRadius: '8px',
-                          background: 'rgba(255, 255, 255, 0.02)',
+                          background: 'var(--card-bg-light)',
                           border: isDayToday ? '1px solid rgba(16, 185, 129, 0.4)' : '1px solid rgba(255, 255, 255, 0.04)',
                           cursor: 'pointer',
                           display: 'flex',

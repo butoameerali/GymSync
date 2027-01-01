@@ -8,6 +8,7 @@ import { findAccountById } from '../utils/accountResolver.js';
 import TourRequest from '../models/TourRequest.js';
 import Payment from '../models/Payment.js';
 import PaymentConfig from '../models/PaymentConfig.js';
+import { checkSlotAvailability } from '../utils/slotAvailability.js';
 import Notification from '../models/Notification.js';
 import { escapeRegex } from '../utils/validation.js';
 import { isAdminRole } from '../utils/roleUtils.js';
@@ -104,8 +105,7 @@ export const getGymOwnerDashboard = async (req, res) => {
         User.countDocuments({
           $or: [{ subscribedGymName: gym.name }, { futureSubscribedGymName: gym.name }]
         }),
-        User.find({
-          role: 'GymTrainer',
+        GymTrainer.find({
           $or: [{ assignedBranch: gym._id }, { assignedGymName: gym.name }]
         }).select('-password -otpCode -resetToken')
       ]);
@@ -495,8 +495,7 @@ export const getTrainerWorkspace = async (req, res) => {
       User.find({
         $or: [{ subscribedGymName: gym.name }, { futureSubscribedGymName: gym.name }]
       }).select('_id name email profilePic gender subscribedGymName fitnessGoal gymMembershipType gymJoiningDate gymMembershipExpiresAt'),
-      User.find({
-        role: 'GymTrainer',
+      GymTrainer.find({
         $or: [{ assignedBranch: gym._id }, { assignedGymName: gym.name }]
       }).select('_id name email profilePic assignedGymName role'),
       Attendance.find({
@@ -681,6 +680,16 @@ export const createGymPlan = async (req, res) => {
       if (!gym) gym = await Gym.findOne({ name: member.subscribedGymName || gymId });
       if (!gym) return res.status(404).json({ message: 'Gym not found for this member' });
 
+      // Verify caller belongs to this gym before creating a member plan
+      const { gym: authGym, authorized } = await resolveAuthorizedGym({ gymId: gym._id, user: req.user });
+      if (!authGym || !authorized) {
+        return res.status(403).json({ message: 'Not authorized to create plans for this gym facility' });
+      }
+      const memberGymName = (member.subscribedGymName || '').toLowerCase();
+      if (memberGymName && authGym.name && memberGymName !== authGym.name.toLowerCase() && !isAdminRole(req.user?.role)) {
+        return res.status(403).json({ message: 'Target member does not belong to your gym facility' });
+      }
+
       const plan = await GymPlan.create({
         gymId: gym._id.toString(),
         memberId: member._id.toString(),
@@ -711,23 +720,43 @@ export const createMemberPlan = createGymPlan;
 export const getGymPlans = async (req, res) => {
   try {
     const { gymId, memberName, planType } = req.query;
+    const isAdmin = isAdminRole(req.user?.role);
+    const roleNorm = String(req.user?.role || '').toLowerCase().replace(/[\s_]/g, '');
     let query = {};
     if (gymId) query.gymId = gymId;
     if (memberName) query.memberName = memberName;
     if (planType) query.planType = planType;
 
-    if (req.user?.role === 'GymTrainer') {
-      const trainerGym = req.user.assignedGymName || req.user.subscribedGymName;
-      let resolvedGymId = trainerGym;
-      if (trainerGym) {
-        const gymDoc = await Gym.findOne({ name: trainerGym }).select('_id');
-        if (gymDoc) resolvedGymId = gymDoc._id.toString();
+    if (!isAdmin) {
+      if (roleNorm === 'gymtrainer') {
+        const trainerGym = req.user.assignedGymName || req.user.subscribedGymName;
+        let resolvedGymId = req.user.assignedBranch ? String(req.user.assignedBranch) : trainerGym;
+        if (!req.user.assignedBranch && trainerGym) {
+          const gymDoc = await Gym.findOne({ name: trainerGym }).select('_id');
+          if (gymDoc) resolvedGymId = gymDoc._id.toString();
+        }
+        if (gymId && resolvedGymId && String(gymId) !== String(resolvedGymId) && String(gymId) !== String(trainerGym)) {
+          return res.status(403).json({ message: 'Not authorized to view plans for this gym facility' });
+        }
+        query.$or = [
+          { assignedBy: req.user.name },
+          ...(resolvedGymId ? [{ gymId: resolvedGymId }] : []),
+          ...(trainerGym && trainerGym !== resolvedGymId ? [{ gymId: trainerGym }] : [])
+        ];
+      } else {
+        // GymOwner: strictly scope to gyms owned by this caller
+        const ownerGyms = await Gym.find({
+          $or: [{ owner: req.user._id }, { ownerName: req.user.name }]
+        }).select('_id name');
+        const allowedGymIds = ownerGyms.map(g => String(g._id));
+        const allowedGymNames = ownerGyms.map(g => g.name);
+        if (gymId && !allowedGymIds.includes(String(gymId)) && !allowedGymNames.includes(String(gymId))) {
+          return res.status(403).json({ message: 'Not authorized to view plans for this gym facility' });
+        }
+        if (!gymId) {
+          query.gymId = { $in: [...allowedGymIds, ...allowedGymNames] };
+        }
       }
-      query.$or = [
-        { assignedBy: req.user.name },
-        ...(resolvedGymId ? [{ gymId: resolvedGymId }] : []),
-        ...(trainerGym && trainerGym !== resolvedGymId ? [{ gymId: trainerGym }] : [])
-      ];
     }
 
     const plans = await GymPlan.find(query).sort({ createdAt: -1 });
@@ -746,6 +775,9 @@ export const createGymTrainer = async (req, res) => {
     const { name, email, password, gymName } = req.body;
     if (!name || !email || !password || !gymName) {
       return res.status(400).json({ message: 'Name, email, password, and gym name are required' });
+    }
+    if (String(password).length < 8) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters long' });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
@@ -800,7 +832,16 @@ export const createGymTrainer = async (req, res) => {
 export const getGymTrainers = async (req, res) => {
   try {
     const { gymName } = req.params;
-    const trainers = await GymTrainer.find({ assignedGymName: gymName }).select('-password');
+    const { gym, authorized } = await resolveAuthorizedGym({ gymName, user: req.user });
+    if (!gym) {
+      return res.status(404).json({ message: 'Gym facility not found' });
+    }
+    if (!authorized) {
+      return res.status(403).json({ message: 'Access denied: Not authorized to view trainers for this gym' });
+    }
+    const trainers = await GymTrainer.find({
+      $or: [{ assignedBranch: gym._id }, { assignedGymName: gym.name }]
+    }).select('-password -otpCode -resetToken');
     return res.json(trainers);
   } catch (error) {
     console.error('getGymTrainers error:', error.message);
@@ -814,7 +855,14 @@ export const getGymTrainers = async (req, res) => {
 export const getGymTourRequests = async (req, res) => {
   try {
     const { gymId } = req.params;
-    const tours = await TourRequest.find({ gym: gymId }).sort({ tourDate: 1, createdAt: -1 });
+    const { gym, authorized } = await resolveAuthorizedGym({ gymId, user: req.user });
+    if (!gym) {
+      return res.status(404).json({ message: 'Gym facility not found' });
+    }
+    if (!authorized) {
+      return res.status(403).json({ message: 'Access denied: Not authorized to view tour requests for this gym' });
+    }
+    const tours = await TourRequest.find({ gym: gym._id }).sort({ tourDate: 1, createdAt: -1 });
     return res.json(tours || []);
   } catch (error) {
     console.error('getGymTourRequests error:', error.message);
@@ -838,6 +886,11 @@ export const updateTourRequestStatus = async (req, res) => {
     const tour = await TourRequest.findById(id);
     if (!tour) {
       return res.status(404).json({ message: 'Tour request not found' });
+    }
+
+    const { gym, authorized } = await resolveAuthorizedGym({ gymId: tour.gym, user: req.user });
+    if (!gym || !authorized) {
+      return res.status(403).json({ message: 'Access denied: Not authorized to update tour requests for this gym' });
     }
 
     tour.status = status;
@@ -885,20 +938,22 @@ export const payAnnualGymFee = async (req, res) => {
       });
     }
 
-    // Determine platform fee from PaymentConfig
+    // Determine dynamic platform fee & duration from PaymentConfig (Admin controlled)
     let feeAmount = 20;
+    let durationMonths = 12;
     try {
       const feeConfig = await PaymentConfig.findOne({ method: 'PlatformFee' });
-      if (feeConfig && Number.isFinite(feeConfig.amount) && feeConfig.amount > 0) {
-        feeAmount = feeConfig.amount;
+      if (feeConfig) {
+        if (Number.isFinite(feeConfig.amount) && feeConfig.amount >= 0) feeAmount = feeConfig.amount;
+        if (Number.isFinite(feeConfig.durationMonths) && feeConfig.durationMonths >= 1) durationMonths = feeConfig.durationMonths;
       }
     } catch (e) {
-      console.warn('Could not read PlatformFee config, using default 20:', e.message);
+      console.warn('Could not read PlatformFee config, using defaults:', e.message);
     }
 
     const now = new Date();
     const expiresAt = new Date(now);
-    expiresAt.setFullYear(expiresAt.getFullYear() + 1);
+    expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
 
     const isCard = paymentMethod === 'Card' || paymentMethod === 'Stripe';
 
@@ -916,6 +971,14 @@ export const payAnnualGymFee = async (req, res) => {
       }
       if (!cvc || !/^\d{3,4}$/.test(cvc.trim())) {
         return res.status(400).json({ message: 'Valid 3 or 4-digit CVC security code is required.' });
+      }
+
+      // Production safety: disallow raw dummy card activation unless in non-production demo mode or explicit test bypass
+      const allowDemoCard = process.env.NODE_ENV !== 'production' || process.env.ALLOW_TEST_PAYMENT_BYPASS === 'true';
+      if (!allowDemoCard && (!transactionRef || !String(transactionRef).startsWith('pi_'))) {
+        return res.status(400).json({
+          message: 'A verified Stripe PaymentIntent reference (pi_...) is required in production. Please use a manual payment method if Stripe is unavailable.'
+        });
       }
 
       // Card / Stripe: Instant activation
@@ -1144,9 +1207,54 @@ export const confirmMemberPayment = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to confirm payments for this facility' });
     }
 
+    if (payment.status === 'Completed') {
+      return res.status(409).json({ message: 'This booking/payment is already approved and confirmed.' });
+    }
+
+    // Re-check strict time slot capacity BEFORE approving so one spot = strictly one person
+    const targetGymForSlot = await Gym.findOne({
+      $or: [
+        ...(payment.gymId ? [{ _id: payment.gymId }] : []),
+        { name: payment.gymName }
+      ]
+    });
+
+    if (
+      targetGymForSlot &&
+      payment.timeSlot &&
+      Array.isArray(targetGymForSlot.timeSlots) &&
+      targetGymForSlot.timeSlots.some(s => s.isActive !== false)
+    ) {
+      const slotInfo = await checkSlotAvailability(targetGymForSlot, {
+        timeSlotId: payment.timeSlotId,
+        timeSlot: payment.timeSlot
+      });
+      if (slotInfo && slotInfo.isFull) {
+        return res.status(409).json({
+          message: `Cannot approve: time slot "${slotInfo.label}" is already FULL or LOCKED (${slotInfo.confirmedCount}/${slotInfo.maxCapacity}).`
+        });
+      }
+    }
+
     payment.status = 'Completed';
-    payment.approvedBy = req.user.name || 'Gym Management';
+    payment.approvedBy = req.user.name || 'Facility Management';
+    if (req.body?.cashDueNote) {
+      payment.cashDueNote = String(req.body.cashDueNote).trim().slice(0, 300);
+    }
     await payment.save();
+
+    // Auto-lock exclusive slot in SlotLocked mode so nobody else can double-book
+    if (targetGymForSlot && targetGymForSlot.bookingMode === 'SlotLocked' && payment.timeSlot) {
+      const slotDoc = (targetGymForSlot.timeSlots || []).find(
+        s => (payment.timeSlotId && String(s._id) === String(payment.timeSlotId)) ||
+             s.label.toLowerCase() === String(payment.timeSlot).trim().toLowerCase()
+      );
+      if (slotDoc) {
+        slotDoc.isLocked = true;
+        slotDoc.lockedByNote = `Booked & confirmed for ${payment.userName}`;
+        await targetGymForSlot.save();
+      }
+    }
 
     // Activate trainee user membership
     let user = null;
@@ -1207,6 +1315,40 @@ export const confirmMemberPayment = async (req, res) => {
   }
 };
 
+// @desc    Facility Owner manually locks or unlocks a time slot
+// @route   PUT /api/gym-owner/gym/:id/slots/:slotId/lock
+// @access  Private / GymOwner, Admin
+export const toggleFacilitySlotLock = async (req, res) => {
+  try {
+    const { id, slotId } = req.params;
+    const { isLocked, note = '' } = req.body || {};
+
+    const gym = await Gym.findById(id);
+    if (!gym) return res.status(404).json({ message: 'Facility not found' });
+
+    const isOwner = (gym.owner && String(gym.owner) === String(req.user._id)) ||
+                    gym.ownerName === req.user.name ||
+                    ['Admin', 'SuperAdmin'].includes(req.user.role);
+    if (!isOwner) return res.status(403).json({ message: 'Not authorized to manage slots for this facility' });
+
+    const slot = gym.timeSlots.id(slotId);
+    if (!slot) return res.status(404).json({ message: 'Time slot not found' });
+
+    slot.isLocked = Boolean(isLocked);
+    slot.lockedByNote = slot.isLocked ? String(note || 'Locked by facility owner').trim().slice(0, 200) : '';
+    await gym.save();
+
+    return res.json({
+      success: true,
+      message: slot.isLocked ? `Slot "${slot.label}" is now LOCKED.` : `Slot "${slot.label}" is now UNLOCKED.`,
+      slot
+    });
+  } catch (error) {
+    console.error('toggleFacilitySlotLock error:', error);
+    return res.status(500).json({ message: 'Failed to update slot lock status' });
+  }
+};
+
 // @desc    Gym Owner rejects invalid TID or unpaid cash booking
 // @route   POST /api/gym-owner/payments/:id/reject
 // @access  Private / GymOwner
@@ -1218,6 +1360,24 @@ export const rejectMemberPayment = async (req, res) => {
 
     if (!payment) {
       return res.status(404).json({ message: 'Payment record not found' });
+    }
+
+    // Authorization check: caller must own the target gym or be Admin/SuperAdmin
+    const ownerGyms = await Gym.find({
+      $or: [
+        { owner: req.user._id },
+        { ownerName: req.user.name }
+      ]
+    }).select('_id name');
+    const gymNames = ownerGyms.map(g => g.name);
+    const gymIds = ownerGyms.map(g => String(g._id));
+
+    const isAuthorized = (payment.gymId && gymIds.includes(String(payment.gymId))) ||
+                         gymNames.includes(payment.gymName) ||
+                         isAdminRole(req.user?.role);
+
+    if (!isAuthorized) {
+      return res.status(403).json({ message: 'Not authorized to reject payments for this facility' });
     }
 
     payment.status = 'Rejected';

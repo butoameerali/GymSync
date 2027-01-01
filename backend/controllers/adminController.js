@@ -71,15 +71,28 @@ export const getAdminStats = async (req, res) => {
     let reportedPosts = 0;
     let totalPosts = 0;
     let bannedUsers = 0;
+    const statsErrors = [];
 
     try {
-      pendingComplaints = await Complaint.countDocuments({ status: 'Pending' });
-      resolvedComplaints = await Complaint.countDocuments({ status: { $in: ['Resolved', 'Closed'] } });
-      totalComplaints = await Complaint.countDocuments();
-      reportedPosts = await Post.countDocuments({ reportCount: { $gt: 0 } });
-      totalPosts = await Post.countDocuments();
-      bannedUsers = await countAccounts({ isBanned: true }, { includeAdmin: false });
-    } catch (e) {}
+      [
+        pendingComplaints,
+        resolvedComplaints,
+        totalComplaints,
+        reportedPosts,
+        totalPosts,
+        bannedUsers,
+      ] = await Promise.all([
+        Complaint.countDocuments({ status: 'Pending' }),
+        Complaint.countDocuments({ status: { $in: ['Resolved', 'Closed'] } }),
+        Complaint.countDocuments(),
+        Post.countDocuments({ reportCount: { $gt: 0 } }),
+        Post.countDocuments(),
+        countAccounts({ isBanned: true }, { includeAdmin: false }),
+      ]);
+    } catch (e) {
+      console.error('getAdminStats moderation metrics error:', e);
+      statsErrors.push('moderation_metrics');
+    }
 
     if (isModerator) {
       return res.json({
@@ -89,7 +102,8 @@ export const getAdminStats = async (req, res) => {
         totalComplaints,
         reportedPosts,
         totalPosts,
-        bannedUsers
+        bannedUsers,
+        ...(statsErrors.length > 0 ? { partialError: true } : {}),
       });
     }
 
@@ -98,21 +112,31 @@ export const getAdminStats = async (req, res) => {
     let totalGymOwners = 0;
     let totalGyms = 0;
     let pendingGymApprovals = 0;
+    let pendingPayments = 0;
     let totalRevenue = 0;
 
     try {
-      totalUsers = await User.countDocuments({});
-      totalGymOwners = await GymOwner.countDocuments({});
-      totalGyms = await Gym.countDocuments({ approvalStatus: 'Approved' });
-      pendingGymApprovals = await Gym.countDocuments({ approvalStatus: 'Pending' });
-
-      // Real Revenue aggregation from completed payments
-      const revAgg = await Payment.aggregate([
-        { $match: { status: 'Completed' } },
-        { $group: { _id: null, total: { $sum: '$amount' } } }
+      const [uCount, oCount, gCount, pGymCount, pPayCount, revAgg] = await Promise.all([
+        User.countDocuments({ isDeleted: { $ne: true } }),
+        GymOwner.countDocuments({ isDeleted: { $ne: true } }),
+        Gym.countDocuments({ approvalStatus: 'Approved' }),
+        Gym.countDocuments({ approvalStatus: 'Pending' }),
+        Payment.countDocuments({ status: { $in: ['PendingApproval', 'Pending', 'PendingCash'] } }),
+        Payment.aggregate([
+          { $match: { status: 'Completed' } },
+          { $group: { _id: null, total: { $sum: '$amount' } } }
+        ]),
       ]);
+      totalUsers = uCount;
+      totalGymOwners = oCount;
+      totalGyms = gCount;
+      pendingGymApprovals = pGymCount;
+      pendingPayments = pPayCount;
       totalRevenue = revAgg.length > 0 ? revAgg[0].total : 0;
-    } catch (e) {}
+    } catch (e) {
+      console.error('getAdminStats platform metrics error:', e);
+      statsErrors.push('platform_metrics');
+    }
 
     res.json({
       isModeratorView: false,
@@ -120,12 +144,14 @@ export const getAdminStats = async (req, res) => {
       totalGymOwners,
       totalGyms,
       pendingGymApprovals,
+      pendingPayments,
       pendingComplaints,
       resolvedComplaints,
       totalPosts,
       reportedPosts,
       bannedUsers,
-      totalRevenue
+      totalRevenue,
+      ...(statsErrors.length > 0 ? { partialError: true } : {}),
     });
   } catch (error) {
     console.error('Admin controller error:', error);
@@ -210,13 +236,38 @@ export const updateUserRole = async (req, res) => {
     }
 
     const oldRole = user.role;
-    user.role = role;
-    await user.save();
+    let updatedUser = user;
+
+    if (oldRole !== role) {
+      const SourceModel = getModelByRole(oldRole);
+      const TargetModel = getModelByRole(role);
+
+      if (SourceModel !== TargetModel) {
+        const emailConflict = await TargetModel.findOne({ email: (user.email || '').toLowerCase() }).lean();
+        if (emailConflict) {
+          return res.status(409).json({
+            message: `An account with email '${user.email}' already exists in the ${role} panel.`
+          });
+        }
+
+        const rawDoc = user.toObject({ depopulate: true });
+        rawDoc.role = role;
+        // Insert directly into target collection so bcrypt password hash is not double-hashed
+        await TargetModel.collection.insertOne(rawDoc);
+        await SourceModel.deleteOne({ _id: user._id });
+        updatedUser = await TargetModel.findById(user._id).select('-password');
+      } else {
+        user.role = role;
+        await user.save();
+        updatedUser = user.toObject();
+        delete updatedUser.password;
+      }
+    }
 
     const actorName = req.user?.name || 'Admin';
     logAuditTrail(actorName, req.user?.role || 'Admin', 'Assigned User Role', id, `Role changed from ${oldRole} to ${role}`, req);
 
-    res.json({ message: `Role updated to ${role} for user ${user.name}`, user });
+    res.json({ message: `Role updated to ${role} for user ${user.name}`, user: updatedUser });
   } catch (error) {
     console.error('updateUserRole error:', error);
     res.status(500).json({ message: 'An internal error occurred while updating user role' });
@@ -231,6 +282,9 @@ export const updateUserDetails = async (req, res) => {
     if (!name?.trim() || !email?.trim()) return res.status(400).json({ message: 'Name and email are required' });
     const user = await findAccountById(req.params.id, { includeAdmin: true });
     if (!user) return res.status(404).json({ message: 'User not found' });
+    if (user.role === 'SuperAdmin' && req.user.role !== 'SuperAdmin') {
+      return res.status(403).json({ message: 'Only a SuperAdmin can edit another SuperAdmin account' });
+    }
     const TargetModel = getModelByRole(user.role);
     const duplicate = await TargetModel.findOne({ email: email.trim().toLowerCase(), _id: { $ne: user._id } });
     if (duplicate) return res.status(400).json({ message: 'This email is already used by another account in this panel' });
@@ -278,8 +332,12 @@ export const updateUserDetails = async (req, res) => {
       await Notification.updateMany({ sender: oldName }, { $set: { sender: newName } });
     }
 
+    const safeUser = user.toObject ? user.toObject() : { ...user };
+    delete safeUser.password;
+    delete safeUser.otpCode;
+    delete safeUser.resetToken;
     logAuditTrail(req.user?.name || 'Admin', req.user?.role || 'Admin', 'Edited User Account', user._id.toString(), isRename ? `Renamed ${oldName} to ${newName}` : 'Updated email', req);
-    res.json({ message: isRename ? `User renamed from ${oldName} to ${newName}` : 'User email updated successfully', user });
+    res.json({ message: isRename ? `User renamed from ${oldName} to ${newName}` : 'User email updated successfully', user: safeUser });
   } catch (error) {
     console.error('editUserByAdmin error:', error);
     res.status(500).json({ message: 'Failed to edit user account' });
@@ -364,8 +422,12 @@ export const restoreUserByAdmin = async (req, res) => {
     user.accountStatus = user.isBanned ? 'Banned' : (user.isDeactivated ? 'Deactivated' : 'Active');
     await user.save();
 
+    const safeRestored = user.toObject ? user.toObject() : { ...user };
+    delete safeRestored.password;
+    delete safeRestored.otpCode;
+    delete safeRestored.resetToken;
     logAuditTrail(req.user?.name || 'Admin', req.user?.role || 'Admin', 'Restored User Account', id, `Restored ${user.email} from Recycle Bin`, req);
-    res.json({ message: `Account for ${user.name} has been restored successfully!`, user });
+    res.json({ message: `Account for ${user.name} has been restored successfully!`, user: safeRestored });
   } catch (error) {
     console.error('restoreUserByAdmin error:', error);
     res.status(500).json({ message: 'Failed to restore user account' });
@@ -744,29 +806,22 @@ export const createCashbackPost = async (req, res) => {
 
     // Junior Admin cashback posts require SuperAdmin final approval
     const approvalStatus = role === 'SuperAdmin' ? 'published' : 'pending_approval';
+    const parsedAmount = Number(rewardAmount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json({ message: 'Valid positive cashback reward amount is required' });
+    }
 
-    try {
-      const post = await Post.create({
-        authorName,
-        authorRole: role,
-        content: content || `🎁 Special Cashback Promotion: Earn $${rewardAmount || 10} back!`,
-        isCashback: true,
-        cashbackAmount: Number(rewardAmount) || 10,
-        approvalStatus
-      });
-
-      logAuditTrail(authorName, role, 'Created Cashback Post', post._id.toString(), `Status: ${approvalStatus}`, req);
-      return res.status(201).json(post);
-    } catch (e) {}
-
-    res.status(201).json({
-      _id: `post_cb_${Date.now()}`,
+    const post = await Post.create({
       authorName,
-      content,
+      authorRole: role,
+      content: content || `🎁 Special Cashback Promotion: Earn $${parsedAmount} back!`,
       isCashback: true,
-      cashbackAmount: Number(rewardAmount) || 10,
+      cashbackAmount: parsedAmount,
       approvalStatus
     });
+
+    logAuditTrail(authorName, role, 'Created Cashback Post', post._id.toString(), `Status: ${approvalStatus}`, req);
+    return res.status(201).json(post);
   } catch (error) {
     console.error('Admin controller error:', error);
     res.status(500).json({ message: 'An internal error occurred during the administrative operation' });
@@ -822,35 +877,50 @@ export const reviewCashbackPost = async (req, res) => {
 export const addComplaintChatMessage = async (req, res) => {
   try {
     const { id } = req.params;
-    const { text, senderName, role } = req.body;
+    const { text } = req.body;
+
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ message: 'Invalid complaint ID format' });
+    }
 
     if (!text || !text.trim()) {
       return res.status(400).json({ message: 'Message text is required' });
     }
 
+    const complaint = await Complaint.findById(id);
+    if (!complaint) {
+      return res.status(404).json({ message: 'Complaint ticket not found' });
+    }
+
+    const actorRole = req.user?.role || 'User';
+    const actorName = req.user?.name || 'User';
+    const actorId = req.user?._id?.toString();
+    const isStaff = ['superadmin', 'admin', 'complaintmoderator'].includes(actorRole.toLowerCase());
+    const isOwner =
+      (complaint.reporterId && actorId && String(complaint.reporterId) === actorId) ||
+      (complaint.reporterName && complaint.reporterName === actorName);
+
+    if (!isStaff && !isOwner) {
+      return res.status(403).json({ message: 'You are not authorized to reply to this complaint thread.' });
+    }
+
     const messageObj = {
-      senderName: senderName || req.user?.name || 'User',
-      role: role || req.user?.role || 'User',
+      senderName: actorName,
+      role: actorRole,
       text: text.trim(),
       timestamp: new Date()
     };
 
-    try {
-      const complaint = await Complaint.findById(id);
-      if (complaint) {
-        if (!complaint.chatMessages) complaint.chatMessages = [];
-        complaint.chatMessages.push(messageObj);
-        if (role && role.toLowerCase().includes('admin')) {
-          complaint.assignedAdminName = senderName || 'Admin';
-        }
-        await complaint.save();
-        return res.status(201).json({ message: 'Message sent', chatMessages: complaint.chatMessages });
-      }
-    } catch (e) {}
+    if (!complaint.chatMessages) complaint.chatMessages = [];
+    complaint.chatMessages.push(messageObj);
+    if (isStaff) {
+      complaint.assignedAdminName = actorName;
+    }
+    await complaint.save();
 
-    res.status(201).json({ message: 'Message sent', messageObj });
+    return res.status(201).json({ message: 'Message sent', chatMessages: complaint.chatMessages });
   } catch (error) {
-    console.error('Admin controller error:', error);
+    console.error('addComplaintChatMessage error:', error);
     res.status(500).json({ message: 'An internal error occurred during the administrative operation' });
   }
 };
@@ -1026,17 +1096,22 @@ export const requestRefundCashback = async (req, res) => {
     const actorName = req.user?.name || 'Admin';
 
     const complaint = await Complaint.findById(id);
-    if (complaint) {
-        complaint.isRefundRequested = true;
-        complaint.refundAmount = Number(refundAmount) || 29.99;
-        complaint.cashbackApprovalStatus = 'pending_higher_admin';
-        await complaint.save();
-
-        logAuditTrail(actorName, 'Admin', 'Requested Refund Cashback Approval', id, `Amount: $${complaint.refundAmount}`, req);
-        return res.json({ message: 'Refund cashback request submitted to Senior Super Admin', complaint });
+    if (!complaint) {
+      return res.status(404).json({ message: 'Complaint ticket not found' });
     }
 
-    res.json({ message: 'Refund cashback request submitted to Senior Super Admin' });
+    const parsedAmount = Number(refundAmount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json({ message: 'Please enter a valid refund amount greater than 0' });
+    }
+
+    complaint.isRefundRequested = true;
+    complaint.refundAmount = Number(parsedAmount.toFixed(2));
+    complaint.cashbackApprovalStatus = 'pending_higher_admin';
+    await complaint.save();
+
+    logAuditTrail(actorName, req.user?.role || 'Admin', 'Requested Refund Cashback Approval', id, `Amount: $${complaint.refundAmount}`, req);
+    return res.json({ message: `Refund request ($${complaint.refundAmount}) submitted to Senior Super Admin`, complaint });
   } catch (error) {
     console.error('Admin controller error:', error);
     res.status(500).json({ message: 'An internal error occurred during the administrative operation' });
@@ -1053,29 +1128,31 @@ export const approveRefundCashback = async (req, res) => {
     const { id } = req.params;
     const actorName = req.user?.name || 'Senior Super Admin';
 
-    try {
-      const complaint = await Complaint.findById(id);
-      if (complaint) {
-        complaint.cashbackApprovalStatus = 'approved';
-        complaint.status = 'Resolved';
-        complaint.approvedBy = actorName;
-        
-        // Add automatic system notification chat message
-        if (!complaint.chatMessages) complaint.chatMessages = [];
-        complaint.chatMessages.push({
-          senderName: actorName,
-          role: 'SuperAdmin',
-          text: 'Your refund will be given shortly.',
-          timestamp: new Date()
-        });
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ message: 'Invalid complaint ID format' });
+    }
 
-        await complaint.save();
-        logAuditTrail(actorName, 'SuperAdmin', 'Approved Subscription Refund Cashback', id, 'Decision: Approved', req);
-        return res.json({ message: 'Refund cashback approved! User notified: Your refund will be given shortly.', complaint });
-      }
-    } catch (e) {}
+    const complaint = await Complaint.findById(id);
+    if (!complaint) {
+      return res.status(404).json({ message: 'Complaint ticket not found' });
+    }
 
-    res.json({ message: 'Refund cashback approved! User notified: Your refund will be given shortly.' });
+    complaint.cashbackApprovalStatus = 'approved';
+    complaint.status = 'Resolved';
+    complaint.approvedBy = actorName;
+    
+    // Add automatic system notification chat message
+    if (!complaint.chatMessages) complaint.chatMessages = [];
+    complaint.chatMessages.push({
+      senderName: actorName,
+      role: 'SuperAdmin',
+      text: `Your refund of $${complaint.refundAmount || 0} has been approved and will be processed shortly.`,
+      timestamp: new Date()
+    });
+
+    await complaint.save();
+    logAuditTrail(actorName, 'SuperAdmin', 'Approved Subscription Refund Cashback', id, `Decision: Approved ($${complaint.refundAmount || 0})`, req);
+    return res.json({ message: 'Refund cashback approved and user notified.', complaint });
   } catch (error) {
     console.error('Admin controller error:', error);
     res.status(500).json({ message: 'An internal error occurred during the administrative operation' });
@@ -1087,13 +1164,23 @@ export const approveRefundCashback = async (req, res) => {
 // @access  Private / SuperAdmin, Admin
 export const sendSubscriberBroadcast = async (req, res) => {
   try {
-    if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin', 'FitnessInstructor'])) return;
+    if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin'])) return;
 
     const { title, message, eventType, targetAudience, link } = req.body;
     const sentBy = req.user?.name || 'Admin';
 
     if (!title || !message) {
       return res.status(400).json({ message: 'Title and message content are required' });
+    }
+
+    let safeLink = '';
+    if (link) {
+      const trimmedLink = String(link).trim();
+      if (/^(https?:\/\/|\/(?!\/))/i.test(trimmedLink)) {
+        safeLink = trimmedLink;
+      } else {
+        return res.status(400).json({ message: 'Broadcast link must be a valid http(s) URL or internal relative path.' });
+      }
     }
 
     // Determine target roles across isolated panel collections
@@ -1124,7 +1211,7 @@ export const sendSubscriberBroadcast = async (req, res) => {
           type: 'system',
           title: `[${eventType || 'Announcement'}] ${title}`,
           message,
-          ...(link ? { link: String(link).trim() } : {}),
+          ...(safeLink ? { link: safeLink } : {}),
           sender: sentBy,
           isRead: false
         }));
@@ -1160,7 +1247,7 @@ export const sendSubscriberBroadcast = async (req, res) => {
 // @access  Private / SuperAdmin, Admin
 export const getBroadcastHistory = async (req, res) => {
   try {
-    if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin', 'FitnessInstructor'])) return;
+    if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin'])) return;
     const broadcasts = await Broadcast.find().sort({ createdAt: -1 }).limit(50);
     res.json(broadcasts);
   } catch (error) {
@@ -1176,10 +1263,45 @@ export const getAuditLogs = async (req, res) => {
   try {
     if (!verifyAdminRole(req, res, ['SuperAdmin'])) return;
 
-    const logs = await AuditLog.find().sort({ timestamp: -1 }).limit(100);
-    return res.json(logs || []);
+    const { search = '', role = 'All', page = 1, limit = 50, paginated } = req.query;
+    const filter = {};
+
+    if (role && role !== 'All') {
+      filter.role = role;
+    }
+    if (search && search.trim()) {
+      const rx = new RegExp(search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [
+        { user: rx },
+        { action: rx },
+        { targetEntity: rx },
+        { details: rx },
+        { ipAddress: rx },
+      ];
+    }
+
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(200, Math.max(1, parseInt(limit, 10) || 50));
+    const skip = (pageNum - 1) * limitNum;
+
+    const [items, total] = await Promise.all([
+      AuditLog.find(filter).sort({ timestamp: -1 }).skip(skip).limit(limitNum).lean(),
+      AuditLog.countDocuments(filter),
+    ]);
+
+    if (paginated === 'true') {
+      return res.json({
+        items,
+        total,
+        page: pageNum,
+        limit: limitNum,
+        totalPages: Math.max(1, Math.ceil(total / limitNum)),
+      });
+    }
+
+    return res.json(items || []);
   } catch (error) {
-    console.error('Admin controller error:', error);
+    console.error('getAuditLogs error:', error);
     res.status(500).json({ message: 'An internal error occurred during the administrative operation' });
   }
 };
@@ -1190,21 +1312,33 @@ export const getAuditLogs = async (req, res) => {
 export const createInstructor = async (req, res) => {
   try {
     const { name, email, password } = req.body;
-    if (!name || !email || !password) {
+    if (!name?.trim() || !email?.trim() || !password) {
       return res.status(400).json({ message: 'Name, email, and password are required' });
+    }
+    if (String(password).length < 8) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters long' });
     }
     const existing = await FitnessInstructor.findOne({ email: email.trim().toLowerCase() });
     if (existing) {
       return res.status(400).json({ message: 'Fitness Instructor with this email already exists' });
     }
     const instructor = await FitnessInstructor.create({
-      name,
+      name: name.trim(),
       email: email.trim().toLowerCase(),
       password,
       role: 'FitnessInstructor',
       isEmailVerified: true
     });
-    res.status(201).json({ message: 'Fitness Instructor account created successfully', instructor });
+    res.status(201).json({
+      message: 'Fitness Instructor account created successfully',
+      instructor: {
+        _id: instructor._id,
+        name: instructor.name,
+        email: instructor.email,
+        role: instructor.role,
+        isEmailVerified: instructor.isEmailVerified
+      }
+    });
   } catch (error) {
     console.error('Admin controller error:', error);
     res.status(500).json({ message: 'An internal error occurred during the administrative operation' });
@@ -1216,9 +1350,19 @@ export const createDiscountCampaign = async (req, res) => {
   if (!verifyAdminRole(req, res, ['SuperAdmin', 'Admin'])) return;
   try {
     const { campaignName, discountType, discountValue, validUntil, usageLimit, targetGymIds } = req.body;
+    if (!campaignName || typeof campaignName !== 'string' || !campaignName.trim()) {
+      return res.status(400).json({ message: 'Campaign name is required' });
+    }
+    const numDiscount = Number(discountValue);
+    if (!Number.isFinite(numDiscount) || numDiscount <= 0) {
+      return res.status(400).json({ message: 'Discount value must be a positive number' });
+    }
+    if (discountType === 'Percentage' && numDiscount > 100) {
+      return res.status(400).json({ message: 'Percentage discount cannot exceed 100%' });
+    }
     
     // Auto-generate a unique code
-    const baseCode = campaignName.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().substring(0, 10);
+    const baseCode = campaignName.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().substring(0, 10) || 'CAMP';
     const campaignId = `CAMP-${Date.now()}`;
     
     // Find target gyms or all gyms

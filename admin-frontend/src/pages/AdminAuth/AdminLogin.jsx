@@ -219,7 +219,7 @@ const AdminLogin = () => {
         <div style={{ marginTop: '24px', paddingTop: '16px', borderTop: '1px solid #1f2937', textAlign: 'center' }}>
           <p style={{ color: '#6b7280', fontSize: '0.75rem', margin: 0 }}>
             Looking for public membership or gym owner portal? Visit{' '}
-            <a href="http://localhost:5173" style={{ color: '#60a5fa', textDecoration: 'none' }}>GymSync Public Website</a>
+            <a href={import.meta.env.VITE_PUBLIC_SITE_URL || 'http://localhost:5173'} style={{ color: '#60a5fa', textDecoration: 'none' }}>GymSync Public Website</a>
           </p>
         </div>
       </div>

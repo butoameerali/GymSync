@@ -56,7 +56,10 @@ export const getTrainers = async (req, res) => {
         { subscribedGymName: gym }
       ];
     }
-    const trainers = await GymTrainer.find(query).select('_id name profilePic role email assignedGym');
+    const canSeeEmail = req.user && ['Admin', 'SuperAdmin', 'GymOwner', 'gym_owner'].includes(req.user.role);
+    const trainers = await GymTrainer.find(query).select(
+      canSeeEmail ? '_id name profilePic role email assignedGym' : '_id name profilePic role assignedGym'
+    );
     res.json(trainers);
   } catch (error) {
     console.error('getTrainers error:', error);
@@ -941,7 +944,7 @@ export const getUserDashboardData = async (req, res) => {
   try {
     const { name } = req.params;
     const user = await findAccountByName(name, {
-      select: '-password -otpCode -otpExpiresAt',
+      select: '-password -otpCode -otpExpires -otpExpiresAt -resetToken -resetTokenExpires',
       includeAdmin: false,
       lean: true,
     });

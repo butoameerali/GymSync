@@ -21,15 +21,20 @@ const paymentSchema = new mongoose.Schema({
   status: { 
     type: String, 
     enum: ['Completed', 'PendingApproval', 'PendingCash', 'Rejected'], 
-    default: 'Completed' 
+    default: 'PendingApproval' 
   },
   screenshotUrl: { type: String, default: '' },
   transactionRef: { type: String, default: undefined },
   methodDetails: { type: String, default: '' },
   startNextMonth: { type: Boolean, default: false },
-  membershipType: { type: String, enum: ['Monthly', 'Yearly'], default: 'Monthly' },
+  membershipType: { type: String, enum: ['Monthly', 'Yearly', 'Hourly'], default: 'Monthly' },
+  bookingDate: { type: Date, default: null },
+  hoursCount: { type: Number, default: 1, min: 1 },
+  cashDueNote: { type: String, default: '' },
   joiningDate: { type: Date, default: null },
   membershipExpiresAt: { type: Date, default: null },
+  timeSlot: { type: String, default: '', trim: true },
+  timeSlotId: { type: mongoose.Schema.Types.ObjectId, default: null },
   approvedBy: { type: String, default: '' },
   trackingCode: { type: String, default: undefined },
   customerEmail: { type: String, default: '' },

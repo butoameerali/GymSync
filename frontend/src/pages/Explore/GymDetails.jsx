@@ -54,7 +54,9 @@ const GymDetails = () => {
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [joinStartDateOption, setJoinStartDateOption] = useState('today'); // 'today' | 'custom'
   const [customJoinDate, setCustomJoinDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [joinPaymentMethod, setJoinPaymentMethod] = useState('Card'); // 'Card' | 'Online' | 'Cash'
+  const [joinPaymentMethod, setJoinPaymentMethod] = useState('Online'); // 'Online' | 'Cash' (Stripe reserved for Store)
+  const [selectedBookingDate, setSelectedBookingDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [selectedTimeSlotIds, setSelectedTimeSlotIds] = useState([]);
   const [onlineTid, setOnlineTid] = useState('');
   const [joinPhone, setJoinPhone] = useState('');
   const [joinCouponCode, setJoinCouponCode] = useState('');
@@ -282,7 +284,10 @@ const GymDetails = () => {
       setLoading(true);
       setFetchError('');
       try {
-        const res = await fetch(`/api/gyms/${id}`);
+        const token = localStorage.getItem('gymsync_token');
+        const res = await fetch(`/api/gyms/${id}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
         if (!res.ok) {
           throw new Error('Gym not found');
         }
@@ -392,26 +397,50 @@ const GymDetails = () => {
   const personalTrainerAvailable = Boolean(trainerPolicy.personalTrainer);
   const personalTrainerFee = Number(trainerPolicy.personalTrainerMonthlyFee || 0);
 
-  const activePlan = offersYearlyPlan ? selectedPlan : 'Monthly';
+  const isHourlyFacility = Boolean(gym?.bookingMode === 'SlotLocked' && Number(gym?.hourlyRate) > 0);
+  const hourlyRate = Number(gym?.hourlyRate || 0);
+  const allFacilitySlots = Array.isArray(gym?.timeSlots) ? gym.timeSlots : [];
+  // Only show available (unlocked & not full) slots configured within the facility's operating hours
+  const availableTimeSlots = allFacilitySlots.filter(s => !s.isLocked && !s.isFull);
+  const selectedTimeSlotObjs = availableTimeSlots.filter(s => selectedTimeSlotIds.includes(String(s._id || s.id)));
+  const selectedHoursCount = selectedTimeSlotObjs.length;
+  const selectedTimeSlotObj = selectedTimeSlotObjs[0] || null;
+
+  const formatSlotSummary = () => {
+    if (selectedTimeSlotObjs.length === 0) return '';
+    if (selectedTimeSlotObjs.length === 1) return selectedTimeSlotObjs[0].label;
+    return `${selectedTimeSlotObjs[0].label} to ${selectedTimeSlotObjs[selectedTimeSlotObjs.length - 1].label} (${selectedTimeSlotObjs.length} hours)`;
+  };
+
+  const activePlan = isHourlyFacility ? 'Hourly' : (offersYearlyPlan ? selectedPlan : 'Monthly');
   const firstTimeMonthlyEstimate = admissionFee + securityDeposit + monthlyFee;
   const firstTimeYearlyEstimate = admissionFee + securityDeposit + yearlyPrice;
 
   // Effective Join Calculations
   const effectiveStartDate = useMemo(() => {
+    if (isHourlyFacility && selectedBookingDate) {
+      return new Date(selectedBookingDate);
+    }
     if (joinStartDateOption === 'custom' && customJoinDate) {
       return new Date(customJoinDate);
     }
     return new Date();
-  }, [joinStartDateOption, customJoinDate]);
+  }, [isHourlyFacility, selectedBookingDate, joinStartDateOption, customJoinDate]);
 
   const effectiveExpiryDate = useMemo(() => {
     const exp = new Date(effectiveStartDate);
+    if (isHourlyFacility) {
+      exp.setHours(exp.getHours() + Math.max(1, selectedHoursCount));
+      return exp;
+    }
     exp.setMonth(exp.getMonth() + (activePlan === 'Yearly' ? 12 : 1));
     return exp;
-  }, [effectiveStartDate, activePlan]);
+  }, [effectiveStartDate, activePlan, isHourlyFacility, selectedHoursCount]);
 
-  const effectivePlanPrice = activePlan === 'Yearly' ? yearlyPrice : monthlyFee;
-  const rawFirstTimeTotal = admissionFee + securityDeposit + effectivePlanPrice;
+  const effectivePlanPrice = isHourlyFacility
+    ? hourlyRate * Math.max(1, selectedHoursCount)
+    : (activePlan === 'Yearly' ? yearlyPrice : monthlyFee);
+  const rawFirstTimeTotal = isHourlyFacility ? effectivePlanPrice : (admissionFee + securityDeposit + effectivePlanPrice);
   const netPayableTotal = Math.max(0, rawFirstTimeTotal - appliedDiscount);
 
   // Equipment calculation & grouping
@@ -504,8 +533,13 @@ const GymDetails = () => {
       return;
     }
 
+    if (isHourlyFacility && selectedTimeSlotObjs.length === 0) {
+      toast.warn('Please select at least one available time slot.');
+      return;
+    }
+
     if (joinPaymentMethod === 'Online' && !onlineTid.trim()) {
-      toast.warn('Please enter the Transaction ID (TID) from your mobile payment receipt.');
+      toast.warn('Please enter the Transaction ID (TID) or payment screenshot reference.');
       return;
     }
 
@@ -520,11 +554,17 @@ const GymDetails = () => {
         paymentMethod: joinPaymentMethod === 'Online' ? 'Easypaisa' : joinPaymentMethod,
         amount: netPayableTotal,
         transactionRef: joinPaymentMethod === 'Online' ? onlineTid.trim() : undefined,
-        membershipType: selectedPlan,
+        membershipType: isHourlyFacility ? 'Hourly' : selectedPlan,
+        bookingDate: isHourlyFacility ? effectiveStartDate.toISOString() : undefined,
+        hoursCount: isHourlyFacility ? Math.max(1, selectedHoursCount) : undefined,
+        timeSlotId: selectedTimeSlotObj ? (selectedTimeSlotObj._id || selectedTimeSlotObj.id) : undefined,
+        timeSlot: isHourlyFacility ? selectedTimeSlotObjs.map(s => s.label).join(', ') : (selectedTimeSlotObj ? selectedTimeSlotObj.label : undefined),
         joiningDate: effectiveStartDate.toISOString(),
         customerPhone: joinPhone || currentUser?.phone || '',
         couponCode: appliedCouponInfo?.code || undefined,
-        methodDetails: `Membership Plan: ${selectedPlan} | Start: ${effectiveStartDate.toLocaleDateString()}`
+        methodDetails: isHourlyFacility
+          ? `Hourly Slots: ${selectedTimeSlotObjs.map(s => s.label).join(', ')} | Date: ${effectiveStartDate.toLocaleDateString()}`
+          : `Membership Plan: ${selectedPlan} | Start: ${effectiveStartDate.toLocaleDateString()}`
       };
 
       const res = await fetch('/api/payments', {
@@ -640,11 +680,7 @@ const GymDetails = () => {
               <div className="fb-profile-title-block">
                 <div className="fb-title-badge-row">
                   <h1 className="fb-gym-title">{gym.name}</h1>
-                  {gym.approvalStatus === 'Approved' ? (
-                    <span className="fb-verified-badge" title="Verified Gym Partner">
-                      <ShieldCheck size={16} color="#10b981" /> Verified Partner
-                    </span>
-                  ) : (
+                  {gym.approvalStatus !== 'Approved' && (
                     <span className="fb-pending-badge" title="Verification Review In Progress">
                       <Clock size={15} /> Verification Pending
                     </span>
@@ -654,22 +690,28 @@ const GymDetails = () => {
                 <div className="fb-meta-tags">
                   <span className="fb-meta-item">
                     <MapPin size={15} color="var(--primary-accent)" /> 
-                    {gym.address || gym.location}{gym.city ? `, ${gym.city}` : ''}
+                    {(() => {
+                      const baseAddr = (gym.address || gym.location || '').trim();
+                      const cityStr = (gym.city || '').trim();
+                      const showCity = cityStr && !baseAddr.toLowerCase().includes(cityStr.toLowerCase());
+                      return showCity ? `${baseAddr}${baseAddr ? ', ' : ''}${cityStr}` : (baseAddr || cityStr);
+                    })()}
                   </span>
-                  {gym.ownerName && (
+                  {gym.ownerName && !/^mock/i.test(String(gym.ownerName).trim()) && (
                     <span className="fb-meta-item">
                       <UserCheck size={15} color="var(--primary-accent)" /> 
-                      Managed by <strong>@{gym.ownerName}</strong>
+                      Managed by <strong>{gym.ownerName}</strong>
                     </span>
                   )}
-                  <span className="fb-meta-item fb-status-active">
-                    <span className="fb-status-dot"></span> Active Facility
-                  </span>
                   <span className="fb-meta-item">
-                    <Star size={15} fill="#f59e0b" color="#f59e0b" />
-                    {Array.isArray(gym.reviews) && gym.reviews.length > 0 
-                      ? `${(gym.reviews.reduce((acc, r) => acc + (Number(r.rating) || 5), 0) / gym.reviews.length).toFixed(1)} (${gym.reviews.length} reviews)`
-                      : '5.0 (New Facility)'}
+                    <Star
+                      size={15}
+                      fill={Array.isArray(gym.reviews) && gym.reviews.length > 0 ? '#f59e0b' : 'none'}
+                      color={Array.isArray(gym.reviews) && gym.reviews.length > 0 ? '#f59e0b' : 'var(--text-secondary)'}
+                    />
+                    {Array.isArray(gym.reviews) && gym.reviews.length > 0
+                      ? `${(gym.reviews.reduce((acc, r) => acc + (Number(r.rating) || 5), 0) / gym.reviews.length).toFixed(1)} (${gym.reviews.length} ${gym.reviews.length === 1 ? 'review' : 'reviews'})`
+                      : 'No reviews yet'}
                   </span>
                 </div>
               </div>
@@ -798,9 +840,6 @@ const GymDetails = () => {
               <h3 style={{ margin: 0, fontSize: '1.15rem', color: 'var(--text-primary)' }}>
                 Facility At A Glance
               </h3>
-              <span style={{ fontSize: '0.75rem', padding: '3px 8px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontWeight: 600 }}>
-                Live Profile
-              </span>
             </div>
 
             <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
@@ -1751,13 +1790,21 @@ const GymDetails = () => {
                   <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <Star size={20} fill="#f59e0b" color="#f59e0b" /> Member Reviews ({Array.isArray(gym.reviews) ? gym.reviews.length : 0})
                   </h3>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.9rem', color: '#f59e0b', fontWeight: 700 }}>
-                    <Star size={16} fill="#f59e0b" color="#f59e0b" />
-                    <span>{gym.rating ? Number(gym.rating).toFixed(1) : '5.0'} / 5.0</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.9rem', color: Array.isArray(gym.reviews) && gym.reviews.length > 0 ? '#f59e0b' : 'var(--text-secondary)', fontWeight: 700 }}>
+                    <Star
+                      size={16}
+                      fill={Array.isArray(gym.reviews) && gym.reviews.length > 0 ? '#f59e0b' : 'none'}
+                      color={Array.isArray(gym.reviews) && gym.reviews.length > 0 ? '#f59e0b' : 'var(--text-secondary)'}
+                    />
+                    <span>
+                      {Array.isArray(gym.reviews) && gym.reviews.length > 0
+                        ? `${Number(gym.rating || 5).toFixed(1)} / 5.0`
+                        : 'No ratings yet'}
+                    </span>
                   </div>
                 </div>
 
-                {!isOwner && localStorage.getItem('gymsync_token') && (
+                {!isOwner && localStorage.getItem('gymsync_token') && gym.canReview && (
                   <form
                     onSubmit={async (e) => {
                       e.preventDefault();
@@ -1973,13 +2020,6 @@ const GymDetails = () => {
               </div>
             </div>
 
-            <div style={{ background: 'rgba(59, 130, 246, 0.08)', border: '1px solid rgba(59, 130, 246, 0.2)', padding: '12px', borderRadius: '8px', marginTop: '12px', fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-              <span style={{ color: 'var(--primary-accent)', fontWeight: 600, display: 'block', marginBottom: '2px' }}>
-                ⚡ 3 Flexible Payment Options
-              </span>
-              Pay via Card, Online Mobile Transfer (TID), or reserve a Cash Pass to pay at the gym reception desk!
-            </div>
-
             <button 
               type="button"
               className="btn btn-primary w-100 mt-20" 
@@ -1989,7 +2029,7 @@ const GymDetails = () => {
               }}
               style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', padding: '14px', fontSize: '1rem', fontWeight: 700 }}
             >
-              <CreditCard size={18} /> Join Gym & Get Pass
+              <CreditCard size={18} /> {isHourlyFacility ? `Book Slot (${formatRs(hourlyRate)}/hr)` : 'Join Facility & Get Pass'}
             </button>
 
             <button 
@@ -2124,7 +2164,7 @@ const GymDetails = () => {
       <Modal
         isOpen={isJoinModalOpen}
         onClose={() => setIsJoinModalOpen(false)}
-        title={joinSuccessData ? 'Digital Gym Membership Pass' : `Join ${gym.name}`}
+        title={joinSuccessData ? 'Digital Facility Booking Pass' : (isHourlyFacility ? `Book ${gym.name}` : `Join ${gym.name}`)}
       >
         {joinSuccessData ? (
           <div style={{ textAlign: 'center', padding: '10px 0' }}>
@@ -2228,7 +2268,88 @@ const GymDetails = () => {
           </div>
         ) : (
           <form onSubmit={handleSubmitJoin} style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-            {/* Step 1: Select Plan & Pricing Summary */}
+            {/* Step 1: Hourly Date & Multi-Select Time Slots (English Only) */}
+            {isHourlyFacility ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '6px' }}>
+                    1. Select Date
+                  </label>
+                  <input
+                    type="date"
+                    className="search-input"
+                    min={new Date().toISOString().slice(0, 10)}
+                    value={selectedBookingDate}
+                    onChange={e => setSelectedBookingDate(e.target.value)}
+                    style={{ width: '100%' }}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, margin: 0 }}>
+                      2. Select Available Time Slots ({formatRs(hourlyRate)}/hr)
+                    </label>
+                    {selectedTimeSlotIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedTimeSlotIds([])}
+                        style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.76rem', fontWeight: 600, cursor: 'pointer', padding: 0 }}
+                      >
+                        Clear Selection
+                      </button>
+                    )}
+                  </div>
+                  <p style={{ margin: '0 0 8px 0', fontSize: '0.76rem', color: 'var(--text-secondary, #64748b)' }}>
+                    Only open &amp; available slots during facility operating hours are shown. Select one or multiple 1-hour slots.
+                  </p>
+                  {availableTimeSlots.length === 0 ? (
+                    <div style={{ padding: '12px', borderRadius: '10px', background: 'rgba(245, 158, 11, 0.1)', color: '#b45309', fontSize: '0.82rem', border: '1px solid rgba(245, 158, 11, 0.3)' }}>
+                      No available slots for this facility right now. Please contact the facility owner.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(175px, 1fr))', gap: '10px' }}>
+                      {availableTimeSlots.map(slot => {
+                        const sId = String(slot._id || slot.id);
+                        const isSelected = selectedTimeSlotIds.includes(sId);
+                        return (
+                          <button
+                            key={sId}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTimeSlotIds(prev =>
+                                prev.includes(sId) ? prev.filter(id => id !== sId) : [...prev, sId]
+                              );
+                            }}
+                            style={{
+                              padding: '11px 13px',
+                              borderRadius: '10px',
+                              border: isSelected ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                              background: isSelected ? 'rgba(37, 99, 235, 0.1)' : '#f8fafc',
+                              color: isSelected ? '#1d4ed8' : '#0f172a',
+                              cursor: 'pointer',
+                              textAlign: 'left',
+                              fontSize: '0.82rem'
+                            }}
+                          >
+                            <div style={{ fontWeight: 700, marginBottom: '2px' }}>{slot.label}</div>
+                            <div style={{ fontSize: '0.72rem', color: isSelected ? '#2563eb' : '#059669', fontWeight: 600 }}>
+                              {isSelected ? 'Selected' : `Available (${slot.availableSpots ?? slot.maxCapacity} left)`}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {selectedTimeSlotObjs.length > 0 && (
+                    <div style={{ marginTop: '8px', padding: '8px 12px', borderRadius: '8px', background: 'rgba(37, 99, 235, 0.08)', color: '#1d4ed8', fontSize: '0.8rem', fontWeight: 600 }}>
+                      Selected: {formatSlotSummary()}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '8px' }}>
                 1. Select Membership Duration
@@ -2310,6 +2431,7 @@ const GymDetails = () => {
                 </div>
               )}
             </div>
+            )}
 
             {/* Fee Breakdown Card */}
             <div style={{
@@ -2322,20 +2444,31 @@ const GymDetails = () => {
               flexDirection: 'column',
               gap: '6px'
             }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>{selectedPlan} Fee:</span>
-                <strong style={{ color: 'var(--text-primary)' }}>{formatRs(effectivePlanPrice)}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>One-time Admission Fee:</span>
-                <strong style={{ color: 'var(--text-primary)' }}>{admissionFee > 0 ? formatRs(admissionFee) : 'Free'}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>Security Deposit:</span>
-                <strong style={{ color: 'var(--text-primary)' }}>
-                  {securityDeposit > 0 ? `${formatRs(securityDeposit)} (${isRefundable ? 'Refundable' : 'Non-refundable'})` : 'No deposit'}
-                </strong>
-              </div>
+              {isHourlyFacility ? (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'var(--text-secondary)' }}>
+                    Hourly Booking ({Math.max(1, selectedHoursCount)} hr × {formatRs(hourlyRate)}):
+                  </span>
+                  <strong style={{ color: 'var(--text-primary)' }}>{formatRs(effectivePlanPrice)}</strong>
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>{selectedPlan} Fee:</span>
+                    <strong style={{ color: 'var(--text-primary)' }}>{formatRs(effectivePlanPrice)}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>One-time Admission Fee:</span>
+                    <strong style={{ color: 'var(--text-primary)' }}>{admissionFee > 0 ? formatRs(admissionFee) : 'Free'}</strong>
+                  </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: 'var(--text-secondary)' }}>Security Deposit:</span>
+                    <strong style={{ color: 'var(--text-primary)' }}>
+                      {securityDeposit > 0 ? `${formatRs(securityDeposit)} (${isRefundable ? 'Refundable' : 'Non-refundable'})` : 'No deposit'}
+                    </strong>
+                  </div>
+                </>
+              )}
 
               {appliedDiscount > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: '#10b981' }}>
@@ -2345,7 +2478,9 @@ const GymDetails = () => {
               )}
 
               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed var(--border-color)', paddingTop: '8px', marginTop: '4px' }}>
-                <strong style={{ color: 'var(--text-primary)', fontSize: '0.95rem' }}>Total First-Time Payable:</strong>
+                <strong style={{ color: 'var(--text-primary)', fontSize: '0.95rem' }}>
+                  {isHourlyFacility ? 'Total Booking Payable:' : 'Total First-Time Payable:'}
+                </strong>
                 <strong style={{ color: '#10b981', fontSize: '1.15rem' }}>{formatRs(netPayableTotal)}</strong>
               </div>
             </div>
@@ -2370,7 +2505,8 @@ const GymDetails = () => {
               </button>
             </div>
 
-            {/* Step 2: Choose Start Date */}
+            {/* Step 2: Choose Start Date (only for Monthly/Yearly passes — Hourly already chose Date & Slot above) */}
+            {!isHourlyFacility && (
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '8px' }}>
                 2. When Do You Want to Start?
@@ -2435,17 +2571,17 @@ const GymDetails = () => {
                 📅 Validity: <strong>{effectiveStartDate.toLocaleDateString()}</strong> till <strong>{effectiveExpiryDate.toLocaleDateString()}</strong> ({selectedPlan === 'Yearly' ? '1 Year' : '1 Month'})
               </div>
             </div>
+            )}
 
-            {/* Step 3: Choose Payment Method (Direct 3 Methods) */}
+            {/* Step 3: Choose Payment Method (Owner Direct Online / Cash — Stripe reserved for Store) */}
             <div>
               <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 600, marginBottom: '8px' }}>
                 3. Choose Payment Method
               </label>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px' }}>
                 {[
-                  { id: 'Card', label: 'Card (Instant)', icon: '💳' },
-                  { id: 'Online', label: 'Online (TID)', icon: '📱' },
-                  { id: 'Cash', label: 'Cash at Gym', icon: '💵' }
+                  { id: 'Online', label: 'Online (Owner Account)', icon: '📱' },
+                  { id: 'Cash', label: 'Cash at Facility', icon: '💵' }
                 ].map(m => (
                   <button
                     key={m.id}
@@ -2475,22 +2611,6 @@ const GymDetails = () => {
             </div>
 
             {/* Payment Method Specific Inputs */}
-            {joinPaymentMethod === 'Card' && (
-              <div style={{
-                background: 'rgba(59, 130, 246, 0.06)',
-                border: '1px solid rgba(59, 130, 246, 0.2)',
-                borderRadius: '10px',
-                padding: '12px 14px',
-                fontSize: '0.82rem',
-                color: 'var(--text-secondary)'
-              }}>
-                <strong style={{ color: 'var(--primary-accent)', display: 'block', marginBottom: '2px' }}>
-                  💳 Instant Direct Card Processing
-                </strong>
-                Your membership pass is generated and activated immediately upon confirmation.
-              </div>
-            )}
-
             {joinPaymentMethod === 'Online' && (
               <div style={{
                 background: 'rgba(59, 130, 246, 0.06)',
@@ -2503,30 +2623,43 @@ const GymDetails = () => {
               }}>
                 <div>
                   <strong style={{ fontSize: '0.86rem', color: 'var(--text-primary)', display: 'block', marginBottom: '4px' }}>
-                    Transfer to {gym.name} Official Account:
+                    Transfer directly to {gym.name} Owner Account:
                   </strong>
-                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                    <div><strong>Bank / Wallet:</strong> JazzCash / Easypaisa / Meezan Bank</div>
-                    <div><strong>Account Number:</strong> <code>0300-1234567</code> / <code>0102938475619</code></div>
-                    <div><strong>Account Title:</strong> {gym.name} / GymSync Billing</div>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                    {gym.ownerPaymentAccounts?.jazzCash?.enabled && gym.ownerPaymentAccounts?.jazzCash?.accountNumber && (
+                      <div><strong>JazzCash:</strong> <code>{gym.ownerPaymentAccounts.jazzCash.accountNumber}</code> {gym.ownerPaymentAccounts.jazzCash.accountTitle ? `(${gym.ownerPaymentAccounts.jazzCash.accountTitle})` : ''}</div>
+                    )}
+                    {gym.ownerPaymentAccounts?.easypaisa?.enabled && gym.ownerPaymentAccounts?.easypaisa?.accountNumber && (
+                      <div><strong>Easypaisa:</strong> <code>{gym.ownerPaymentAccounts.easypaisa.accountNumber}</code> {gym.ownerPaymentAccounts.easypaisa.accountTitle ? `(${gym.ownerPaymentAccounts.easypaisa.accountTitle})` : ''}</div>
+                    )}
+                    {gym.ownerPaymentAccounts?.bankTransfer?.enabled && gym.ownerPaymentAccounts?.bankTransfer?.accountNumber && (
+                      <div><strong>{gym.ownerPaymentAccounts.bankTransfer.bankName || 'Bank Transfer'}:</strong> <code>{gym.ownerPaymentAccounts.bankTransfer.accountNumber}</code> {gym.ownerPaymentAccounts.bankTransfer.accountTitle ? `(${gym.ownerPaymentAccounts.bankTransfer.accountTitle})` : ''}</div>
+                    )}
+                    {!(
+                      (gym.ownerPaymentAccounts?.jazzCash?.enabled && gym.ownerPaymentAccounts?.jazzCash?.accountNumber) ||
+                      (gym.ownerPaymentAccounts?.easypaisa?.enabled && gym.ownerPaymentAccounts?.easypaisa?.accountNumber) ||
+                      (gym.ownerPaymentAccounts?.bankTransfer?.enabled && gym.ownerPaymentAccounts?.bankTransfer?.accountNumber)
+                    ) && (
+                      <div style={{ color: '#f59e0b' }}>Ask the facility owner for their JazzCash / Easypaisa / Bank account before transferring.</div>
+                    )}
                   </div>
                 </div>
 
                 <div>
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 600, marginBottom: '6px' }}>
-                    Enter Transaction ID (TID) from receipt *
+                    Enter Transaction ID (TID) or Payment Screenshot URL *
                   </label>
                   <input
                     type="text"
                     required
                     className="search-input"
-                    placeholder="e.g. TID-98234812 / Ref ID"
+                    placeholder="e.g. TID-98234812 or paste screenshot link"
                     value={onlineTid}
                     onChange={e => setOnlineTid(e.target.value)}
                     style={{ width: '100%' }}
                   />
                   <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)', marginTop: '3px', display: 'block' }}>
-                    The gym owner will cross-check this TID with their bank statement and activate your membership.
+                    Payment goes directly to the facility owner. After they verify your screenshot/TID, your booking{gym.bookingMode === 'SlotLocked' ? ' & slot lock are' : ' is'} confirmed.
                   </span>
                 </div>
               </div>
@@ -2543,9 +2676,14 @@ const GymDetails = () => {
                 lineHeight: 1.5
               }}>
                 <strong style={{ color: '#10b981', display: 'block', marginBottom: '4px' }}>
-                  💵 Pay at Reception Counter
+                  💵 Pay Cash (Owner Confirms Timing)
                 </strong>
-                A digital pass code will be issued. Visit {gym.name} on or before <strong>{effectiveStartDate.toLocaleDateString()}</strong> to pay <strong>{formatRs(netPayableTotal)}</strong> in cash at the counter to activate your workout pass!
+                {gym.ownerPaymentAccounts?.cashPolicyNote || `The facility owner will message you to confirm when to pay ${formatRs(netPayableTotal)} cash before locking your booking.`}
+                {gym.bookingMode === 'SlotLocked' && (
+                  <div style={{ marginTop: '6px', color: '#f59e0b', fontSize: '0.78rem' }}>
+                    🔒 Exclusive slot booking: Once the owner confirms your cash payment, this slot will be locked so nobody else can book it.
+                  </div>
+                )}
               </div>
             )}
 

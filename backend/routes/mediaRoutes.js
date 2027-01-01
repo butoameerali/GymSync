@@ -173,7 +173,14 @@ router.post('/resumable-ticket', protect, async (req, res) => {
     const storagePath = `${validation.cleanFolder}/${Date.now()}_${randomHex}${validation.ext}`;
     const supabaseUrl = process.env.SUPABASE_URL;
     const tusEndpoint = `${supabaseUrl}/storage/v1/upload/resumable`;
-    const token = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const token = process.env.SUPABASE_ANON_KEY;
+    if (!token) {
+      return res.status(200).json({
+        success: false,
+        resumableAvailable: false,
+        message: 'Public Supabase anon key is not configured for direct resumable uploads. Falling back to standard upload.'
+      });
+    }
 
     // Pre-record ownership in MediaItem
     await MediaItem.create({
@@ -219,6 +226,20 @@ router.post('/upload', protect, handleSingleUpload('file'), async (req, res) => 
     const folder = String(rawFolder).toLowerCase().trim();
     const userRole = req.user?.role || 'User';
     const isStaff = ['FitnessInstructor', 'Admin', 'SuperAdmin'].includes(userRole);
+
+    if (folder.includes('..') || folder.includes('/') || folder.includes('\\') || /[\x00-\x1f]/.test(folder)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid folder: path traversal or illegal control characters detected.'
+      });
+    }
+
+    if (!ALLOWED_FOLDERS.includes(folder)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid folder '${folder}'. Permitted folders: ${ALLOWED_FOLDERS.join(', ')}`
+      });
+    }
 
     if (RESTRICTED_STAFF_FOLDERS.includes(folder) && !isStaff) {
       return res.status(403).json({
@@ -326,7 +347,10 @@ router.delete('/delete', protect, async (req, res) => {
       const allowedHost = process.env.SUPABASE_URL ? new URL(process.env.SUPABASE_URL).hostname : null;
       try {
         const parsedUrl = new URL(target);
-        if (allowedHost && !parsedUrl.hostname.includes(allowedHost) && !parsedUrl.hostname.includes('supabase.co')) {
+        const isAllowedHost = allowedHost
+          ? parsedUrl.hostname === allowedHost
+          : parsedUrl.hostname.endsWith('.supabase.co');
+        if (!isAllowedHost) {
           return res.status(400).json({
             success: false,
             message: 'External URLs cannot be deleted from GymSync storage.'

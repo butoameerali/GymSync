@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { Href, useRouter } from 'expo-router';
 import {
   Calendar,
@@ -6,20 +5,22 @@ import {
   Clock,
   Crown,
   Dumbbell,
+  Film,
+  Flag,
   Flame,
-  Heart,
   MapPin,
-  MessageCircle,
-  MoreHorizontal,
   Pencil,
   RotateCcw,
+  Scale,
   Send,
   Share2,
+  ShoppingBag,
+  Sparkles,
   Trash2,
   Trophy,
   X,
 } from 'lucide-react-native';
-import React, { memo, useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -27,15 +28,21 @@ import {
   Modal,
   Pressable,
   RefreshControl,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { CommentsSheet } from '../../components/social/CommentsSheet';
+import { PostCard, PostItem } from '../../components/social/PostCard';
+import { AppButton, FilterChip, FormField, ModalSheet } from '../../components/ui/Primitives';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/use-theme';
-import { API_BASE_URL, apiRequest } from '../../services/api';
+import { API_ORIGIN, apiDelete, apiGet, apiPost, apiPut } from '../../services/api';
+import { asArray, isVideoUrl, stripEventTrigger } from '../../utils/format';
+import { isAdminRole } from '../../utils/roles';
 
 interface UserSummary {
   points?: number;
@@ -48,211 +55,37 @@ interface RankSummary {
   league?: string;
 }
 
-interface PostItem {
-  _id: string;
-  id?: string;
-  authorName: string;
-  postType?: string;
-  content?: string;
-  mediaUrl?: string;
-  eventStart?: string | null;
-  eventEnd?: string | null;
-  eventLocation?: string;
-  eventStatus?: 'active' | 'ended';
-  likes?: string[];
-  comments?: Array<{ _id?: string; author?: string; text?: string; createdAt?: string }>;
-  createdAt?: string;
-}
+type FeedFilter = 'all' | 'events' | 'videos';
 
-const stripEventTrigger = (text = '') =>
-  String(text || '')
-    .replace(/(^|\s)@event\b/gi, '$1')
-    .replace(/[ \t]{2,}/g, ' ')
-    .trim();
-
-const formatEventTime = (val?: string | null) => {
-  if (!val) return '';
-  const d = new Date(val);
-  if (Number.isNaN(d.getTime())) return String(val);
-  return d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-};
-
-const PostCard = memo(function PostCard({
-  item,
-  currentUserName,
-  onLike,
-  onOpenComments,
-  onOpenMenu,
-  cardBg,
-  borderColor,
-  textColor,
-  secondaryColor,
-}: {
-  item: PostItem;
-  currentUserName: string;
-  onLike: (id: string) => void;
-  onOpenComments: (post: PostItem) => void;
-  onOpenMenu: (post: PostItem) => void;
-  cardBg: string;
-  borderColor: string;
-  textColor: string;
-  secondaryColor: string;
-}) {
-  const postId = item._id || item.id || '';
-  const likesCount = item.likes?.length || 0;
-  const isLiked = Boolean(
-    currentUserName && (item.likes || []).some((l) => l.toLowerCase() === currentUserName.toLowerCase())
-  );
-  const isEvent = item.postType === 'event' || /(^|\s)@event\b/i.test(item.content || '');
-  const isEventEnded =
-    isEvent &&
-    (item.eventStatus === 'ended' || (item.eventEnd ? new Date(item.eventEnd) < new Date() : false));
-  const displayContent = isEvent ? stripEventTrigger(item.content || '') : String(item.content || '');
-
-  const startDateObj = item.eventStart ? new Date(item.eventStart) : null;
-  const hasValidStart = Boolean(startDateObj && !Number.isNaN(startDateObj.getTime()));
-  const startMonth = hasValidStart
-    ? startDateObj!.toLocaleString([], { month: 'short' }).toUpperCase()
-    : '';
-  const startDay = hasValidStart ? startDateObj!.getDate() : '';
-
-  return (
-    <View style={[styles.postCard, { backgroundColor: cardBg, borderColor }]}>
-      <View style={styles.postHeader}>
-        <View style={styles.postAvatar}>
-          <Text style={styles.postAvatarText}>
-            {(item.authorName || 'U')[0].toUpperCase()}
-          </Text>
-        </View>
-        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <Text style={[styles.postAuthor, { color: textColor }]} numberOfLines={1}>
-            {item.authorName || 'GymSync Member'}
-          </Text>
-          {isEvent ? (
-            <View
-              style={[
-                styles.eventBadge,
-                {
-                  backgroundColor: isEventEnded ? 'rgba(239, 68, 68, 0.14)' : 'rgba(16, 185, 129, 0.14)',
-                  borderColor: isEventEnded ? 'rgba(239, 68, 68, 0.35)' : 'rgba(16, 185, 129, 0.35)',
-                },
-              ]}
-            >
-              <Calendar size={10} color={isEventEnded ? '#ef4444' : '#10b981'} />
-              <Text style={{ fontSize: 10, fontWeight: '700', color: isEventEnded ? '#ef4444' : '#10b981' }}>
-                {isEventEnded ? 'Event Ended' : 'Event'}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-        <Pressable
-          onPress={() => onOpenMenu(item)}
-          hitSlop={10}
-          style={styles.menuBtn}
-          accessibilityLabel="Post options"
-        >
-          <MoreHorizontal size={18} color={secondaryColor} />
-        </Pressable>
-      </View>
-
-      {isEvent && (item.eventStart || item.eventEnd || item.eventLocation || isEventEnded) ? (
-        <View
-          style={[
-            styles.eventBanner,
-            {
-              backgroundColor: isEventEnded ? 'rgba(239, 68, 68, 0.06)' : 'rgba(16, 185, 129, 0.08)',
-              borderColor: isEventEnded ? 'rgba(239, 68, 68, 0.24)' : 'rgba(16, 185, 129, 0.24)',
-            },
-          ]}
-        >
-          {hasValidStart ? (
-            <View
-              style={[
-                styles.dateTile,
-                {
-                  backgroundColor: cardBg,
-                  borderColor: isEventEnded ? 'rgba(239, 68, 68, 0.3)' : 'rgba(16, 185, 129, 0.3)',
-                },
-              ]}
-            >
-              <View style={{ backgroundColor: isEventEnded ? '#ef4444' : '#10b981', paddingVertical: 2 }}>
-                <Text style={styles.dateTileMonth}>{startMonth}</Text>
-              </View>
-              <Text style={[styles.dateTileDay, { color: textColor }]}>{startDay}</Text>
-            </View>
-          ) : null}
-          <View style={{ flex: 1, gap: 3 }}>
-            {item.eventStart ? (
-              <Text style={[styles.eventMetaLine, { color: textColor }]}>
-                <Text style={{ fontWeight: '700' }}>Starts: </Text>
-                {formatEventTime(item.eventStart)}
-              </Text>
-            ) : null}
-            {item.eventEnd ? (
-              <Text style={[styles.eventMetaLine, { color: textColor }]}>
-                <Text style={{ fontWeight: '700' }}>Ends: </Text>
-                {formatEventTime(item.eventEnd)}
-              </Text>
-            ) : null}
-            {item.eventLocation ? (
-              <Text style={[styles.eventMetaLine, { color: textColor }]}>
-                <Text style={{ fontWeight: '700' }}>Where: </Text>
-                {item.eventLocation}
-              </Text>
-            ) : null}
-          </View>
-        </View>
-      ) : null}
-
-      {displayContent ? (
-        <Text style={[styles.postContent, { color: textColor }]}>{displayContent}</Text>
-      ) : null}
-
-      {item.mediaUrl ? (
-        <Image source={{ uri: item.mediaUrl }} style={styles.postMedia} contentFit="cover" />
-      ) : null}
-
-      <View style={[styles.postActions, { gap: 18 }]}>
-        <Pressable onPress={() => onLike(postId)} style={styles.likeBtn}>
-          <Heart
-            size={16}
-            color={isLiked ? '#ef4444' : secondaryColor}
-            fill={isLiked ? '#ef4444' : 'transparent'}
-          />
-          <Text style={[styles.likeText, { color: isLiked ? '#ef4444' : secondaryColor }]}>
-            {likesCount}
-          </Text>
-        </Pressable>
-        <Pressable onPress={() => onOpenComments(item)} style={styles.likeBtn}>
-          <MessageCircle size={16} color={secondaryColor} />
-          <Text style={[styles.likeText, { color: secondaryColor }]}>
-            {Array.isArray(item.comments) ? item.comments.length : 0}
-          </Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-});
+const REPORT_REASONS = [
+  'Inappropriate Content',
+  'Spam or Scam',
+  'Harassment or Bullying',
+  'Misinformation',
+];
 
 export default function HomeTabScreen() {
   const colors = useTheme();
   const router = useRouter();
-  const { userName, role, isGuest, logout } = useAuth();
+  const { userName, role, isGuest } = useAuth();
 
   const [stats, setStats] = useState<UserSummary>({ points: 0, streak: 0, workoutCount: 0 });
   const [rankInfo, setRankInfo] = useState<RankSummary | null>(null);
   const [posts, setPosts] = useState<PostItem[]>([]);
-  const [commentPost, setCommentPost] = useState<PostItem | null>(null);
-  const [commentText, setCommentText] = useState('');
-  const [submittingComment, setSubmittingComment] = useState(false);
+  const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Composer
   const [newPost, setNewPost] = useState('');
   const [isEventMode, setIsEventMode] = useState(false);
   const [eventStart, setEventStart] = useState('');
   const [eventEnd, setEventEnd] = useState('');
   const [eventLocation, setEventLocation] = useState('');
   const [posting, setPosting] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
+
+  // Modals
+  const [commentPost, setCommentPost] = useState<PostItem | null>(null);
   const [menuPost, setMenuPost] = useState<PostItem | null>(null);
   const [editingPost, setEditingPost] = useState<PostItem | null>(null);
   const [editText, setEditText] = useState('');
@@ -260,8 +93,12 @@ export default function HomeTabScreen() {
   const [editEventEnd, setEditEventEnd] = useState('');
   const [editEventLocation, setEditEventLocation] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const [reportPost, setReportPost] = useState<PostItem | null>(null);
+  const [reportReason, setReportReason] = useState(REPORT_REASONS[0]);
+  const [reportExplanation, setReportExplanation] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
 
-  const isAdmin = ['Admin', 'SuperAdmin', 'ComplaintModerator'].includes(role);
+  const isAdmin = isAdminRole(role);
   const canModifyPost = useCallback(
     (post: PostItem | null) => {
       if (!post || isGuest) return false;
@@ -278,16 +115,13 @@ export default function HomeTabScreen() {
   const loadHomeData = useCallback(async () => {
     try {
       const tasks: Promise<unknown>[] = [
-        apiRequest<PostItem[] | { posts?: PostItem[] }>('/posts')
-          .then((res) => {
-            const list = Array.isArray(res) ? res : res?.posts || [];
-            setPosts(list.slice(0, 25));
-          })
+        apiGet<PostItem[] | { posts?: PostItem[] }>('/posts')
+          .then((res) => setPosts(asArray<PostItem>(res, 'posts')))
           .catch(() => {}),
       ];
       if (!isGuest && userName && userName !== 'Guest User') {
         tasks.push(
-          apiRequest<UserSummary>(`/users/${encodeURIComponent(userName)}`)
+          apiGet<UserSummary>(`/users/${encodeURIComponent(userName)}`)
             .then((u) => {
               setStats({
                 points: Number(u.points) || 0,
@@ -298,7 +132,7 @@ export default function HomeTabScreen() {
             .catch(() => {})
         );
         tasks.push(
-          apiRequest<{ currentUserRank?: RankSummary }>(
+          apiGet<{ currentUserRank?: RankSummary }>(
             `/users/rankings?period=weekly&userName=${encodeURIComponent(userName)}`
           )
             .then((r) => {
@@ -318,11 +152,23 @@ export default function HomeTabScreen() {
     loadHomeData();
   }, [loadHomeData]);
 
+  const filteredPosts = useMemo(() => {
+    if (feedFilter === 'events') {
+      return posts.filter(
+        (p) => p.postType === 'event' || /(^|\s)@event\b/i.test(p.content || '')
+      );
+    }
+    if (feedFilter === 'videos') {
+      return posts.filter(
+        (p) => p.mediaUrl && (p.mediaType === 'video' || isVideoUrl(p.mediaUrl))
+      );
+    }
+    return posts;
+  }, [feedFilter, posts]);
+
   const handlePostTextChange = (val: string) => {
     if (/(^|\s)@event(?:\s|$)/i.test(val)) {
-      const cleaned = val
-        .replace(/(^|\s)@event\b\s*/gi, '$1')
-        .replace(/^\s+/, '');
+      const cleaned = val.replace(/(^|\s)@event\b\s*/gi, '$1').replace(/^\s+/, '');
       setIsEventMode(true);
       setNewPost(cleaned);
       return;
@@ -334,22 +180,25 @@ export default function HomeTabScreen() {
     const cleaned = stripEventTrigger(newPost);
     const isEvent = isEventMode || /(^|\s)@event\b/i.test(newPost);
     if (isGuest || (!cleaned && !(isEvent && eventLocation.trim()))) return;
+
+    const tags = Array.from(
+      new Set((cleaned.match(/#[a-zA-Z0-9_]+/g) || []).map((t) => t.slice(1)))
+    );
+
     setPosting(true);
     try {
       const payload: Record<string, unknown> = {
         content: cleaned,
         authorName: userName,
         postType: isEvent ? 'event' : 'announcement',
+        tags,
       };
       if (isEvent) {
         if (eventStart.trim()) payload.eventStart = eventStart.trim();
         if (eventEnd.trim()) payload.eventEnd = eventEnd.trim();
         if (eventLocation.trim()) payload.eventLocation = eventLocation.trim();
       }
-      const created = await apiRequest<PostItem>('/posts', {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      });
+      const created = await apiPost<PostItem>('/posts', payload);
       if (created?._id) {
         setPosts((prev) => [created, ...prev]);
         setNewPost('');
@@ -358,8 +207,8 @@ export default function HomeTabScreen() {
         setEventEnd('');
         setEventLocation('');
       }
-    } catch {
-      // ignore
+    } catch (err) {
+      Alert.alert('Post Failed', err instanceof Error ? err.message : 'Unable to publish post.');
     } finally {
       setPosting(false);
     }
@@ -367,35 +216,49 @@ export default function HomeTabScreen() {
 
   const handleLike = useCallback(
     async (postId: string) => {
-      if (isGuest) return;
+      if (isGuest) {
+        Alert.alert('Sign In Required', 'Sign in to like posts.');
+        return;
+      }
+      // Optimistic toggle
+      setPosts((prev) =>
+        prev.map((p) => {
+          if ((p._id || p.id) !== postId) return p;
+          const likes = Array.isArray(p.likes) ? p.likes : [];
+          const has = likes.some((l) => l.toLowerCase() === userName.toLowerCase());
+          return {
+            ...p,
+            likes: has
+              ? likes.filter((l) => l.toLowerCase() !== userName.toLowerCase())
+              : [...likes, userName],
+          };
+        })
+      );
       try {
-        const updated = await apiRequest<PostItem>(`/posts/${postId}/like`, {
-          method: 'PUT',
-        });
+        const updated = await apiPut<PostItem>(`/posts/${postId}/like`, {});
         if (updated?._id) {
           setPosts((prev) => prev.map((p) => ((p._id || p.id) === postId ? updated : p)));
         }
       } catch {
-        // ignore
+        loadHomeData();
       }
     },
-    [isGuest]
+    [isGuest, loadHomeData, userName]
   );
 
   const handleSharePost = async (post: PostItem) => {
     setMenuPost(null);
     const postId = post._id || post.id || '';
-    const webOrigin = API_BASE_URL.replace(/\/api$/, '');
-    const postUrl = `${webOrigin}/post/${postId}`;
-    const snippet = (post.content || 'Check out this post on GymSync!').slice(0, 140);
+    const postUrl = `${API_ORIGIN}/post/${postId}`;
+    const snippet = stripEventTrigger(post.content || 'Check out this post on GymSync!').slice(0, 140);
     try {
       await Share.share({
         title: `${post.authorName} on GymSync`,
         message: `${snippet}\n\n${postUrl}`,
         url: postUrl,
       });
-    } catch (err) {
-      Alert.alert('Share Failed', err instanceof Error ? err.message : 'Unable to share post');
+    } catch {
+      // cancelled
     }
   };
 
@@ -413,17 +276,14 @@ export default function HomeTabScreen() {
     const postId = post._id || post.id || '';
     const nextStatus = post.eventStatus === 'ended' ? 'active' : 'ended';
     try {
-      const updated = await apiRequest<PostItem>(`/posts/${postId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ eventStatus: nextStatus }),
-      });
+      const updated = await apiPut<PostItem>(`/posts/${postId}`, { eventStatus: nextStatus });
       setPosts((prev) =>
         prev.map((p) =>
           (p._id || p.id) === postId ? { ...p, ...(updated || {}), eventStatus: nextStatus } : p
         )
       );
     } catch (err) {
-      Alert.alert('Update Failed', err instanceof Error ? err.message : 'Failed to update event status');
+      Alert.alert('Update Failed', err instanceof Error ? err.message : 'Unable to update status');
     }
   };
 
@@ -441,10 +301,7 @@ export default function HomeTabScreen() {
         payload.eventEnd = editEventEnd.trim() || null;
         payload.eventLocation = editEventLocation.trim();
       }
-      const updated = await apiRequest<PostItem>(`/posts/${postId}`, {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
+      const updated = await apiPut<PostItem>(`/posts/${postId}`, payload);
       setPosts((prev) =>
         prev.map((p) =>
           (p._id || p.id) === postId ? { ...p, ...(updated || {}), ...payload } : p
@@ -452,7 +309,7 @@ export default function HomeTabScreen() {
       );
       setEditingPost(null);
     } catch (err) {
-      Alert.alert('Update Failed', err instanceof Error ? err.message : 'Failed to update post');
+      Alert.alert('Update Failed', err instanceof Error ? err.message : 'Unable to save changes');
     } finally {
       setSavingEdit(false);
     }
@@ -468,22 +325,49 @@ export default function HomeTabScreen() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await apiRequest(`/posts/${postId}`, { method: 'DELETE' });
+            await apiDelete(`/posts/${postId}`);
             setPosts((prev) => prev.filter((p) => (p._id || p.id) !== postId));
           } catch (err) {
-            Alert.alert('Delete Failed', err instanceof Error ? err.message : 'Failed to delete post');
+            Alert.alert('Delete Failed', err instanceof Error ? err.message : 'Unable to delete');
           }
         },
       },
     ]);
   };
 
+  const handleSubmitReport = async () => {
+    if (!reportPost || isGuest) return;
+    const postId = reportPost._id || reportPost.id || '';
+    setSubmittingReport(true);
+    try {
+      await apiPost(`/posts/${postId}/report`, {
+        reason: reportReason,
+        explanation: reportExplanation.trim(),
+      });
+      setReportPost(null);
+      setReportExplanation('');
+      Alert.alert('Report Submitted', 'Thank you. Our moderation team will review this post.');
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Could not submit report');
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
+  const quickShortcuts = [
+    { label: 'Reels', href: '/reels', color: '#ec4899', icon: Film },
+    { label: 'Events', href: '/events', color: '#10b981', icon: Calendar },
+    { label: 'AI Coach', href: '/ai-coach', color: '#8b5cf6', icon: Sparkles },
+    { label: 'Weight Loss', href: '/weight-loss', color: '#10b981', icon: Scale },
+    { label: 'Gyms', href: '/gyms', color: '#0ea5e9', icon: MapPin },
+    { label: 'Store', href: '/store', color: '#3b82f6', icon: ShoppingBag },
+  ];
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <FlatList
-        data={posts}
-        keyExtractor={(item) => item._id || item.id || String(Math.random())}
-        contentInsetAdjustmentBehavior="automatic"
+        data={filteredPosts}
+        keyExtractor={(item, idx) => item._id || item.id || `post-${idx}`}
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
@@ -504,7 +388,7 @@ export default function HomeTabScreen() {
               ]}
             >
               <View style={styles.heroTop}>
-                <View style={styles.heroTextWrap}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[styles.eyebrow, { color: colors.primary }]}>WELCOME BACK</Text>
                   <Text style={[styles.heroTitle, { color: colors.text }]} numberOfLines={1}>
                     {userName}
@@ -513,10 +397,10 @@ export default function HomeTabScreen() {
                 {rankInfo?.rank ? (
                   <Pressable
                     onPress={() => router.push('/rankings' as Href)}
-                    style={styles.rankChip}
+                    style={[styles.rankChip, { backgroundColor: colors.warningSoft }]}
                   >
-                    <Crown size={14} color="#f59e0b" />
-                    <Text style={styles.rankChipText}>
+                    <Crown size={14} color={colors.warning} />
+                    <Text style={[styles.rankChipText, { color: colors.warning }]}>
                       #{rankInfo.rank} &bull; {rankInfo.league}
                     </Text>
                   </Pressable>
@@ -525,24 +409,46 @@ export default function HomeTabScreen() {
 
               <View style={styles.metricsRow}>
                 <View style={[styles.metricBox, { backgroundColor: colors.inputBg }]}>
-                  <Flame size={16} color="#f97316" />
+                  <Flame size={15} color="#f97316" />
                   <Text style={[styles.metricVal, { color: colors.text }]}>{stats.streak ?? 0}</Text>
                   <Text style={[styles.metricLbl, { color: colors.textSecondary }]}>STREAK</Text>
                 </View>
                 <View style={[styles.metricBox, { backgroundColor: colors.inputBg }]}>
-                  <Dumbbell size={16} color="#3b82f6" />
+                  <Dumbbell size={15} color={colors.primary} />
                   <Text style={[styles.metricVal, { color: colors.text }]}>
                     {stats.workoutCount ?? 0}
                   </Text>
                   <Text style={[styles.metricLbl, { color: colors.textSecondary }]}>WORKOUTS</Text>
                 </View>
                 <View style={[styles.metricBox, { backgroundColor: colors.inputBg }]}>
-                  <Trophy size={16} color="#10b981" />
+                  <Trophy size={15} color={colors.success} />
                   <Text style={[styles.metricVal, { color: colors.text }]}>{stats.points ?? 0}</Text>
                   <Text style={[styles.metricLbl, { color: colors.textSecondary }]}>XP</Text>
                 </View>
               </View>
             </View>
+
+            {/* Quick Navigation Strip matching Web Sidebar */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.shortcutRow}>
+              {quickShortcuts.map((s) => {
+                const Icon = s.icon;
+                return (
+                  <Pressable
+                    key={s.label}
+                    onPress={() => router.push(s.href as Href)}
+                    style={[
+                      styles.shortcutPill,
+                      { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+                    ]}
+                  >
+                    <View style={[styles.shortcutIcon, { backgroundColor: `${s.color}20` }]}>
+                      <Icon size={14} color={s.color} />
+                    </View>
+                    <Text style={[styles.shortcutLabel, { color: colors.text }]}>{s.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
             {/* Quick Post Composer */}
             {!isGuest ? (
@@ -552,16 +458,12 @@ export default function HomeTabScreen() {
                   { backgroundColor: colors.backgroundElement, borderColor: colors.border },
                 ]}
               >
-                <View style={styles.composerBox}>
+                <View style={styles.composerRow}>
                   <TextInput
                     value={newPost}
                     onChangeText={handlePostTextChange}
-                    placeholder={
-                      isEventMode
-                        ? 'Describe your event...'
-                        : 'Share an update or type @event...'
-                    }
-                    placeholderTextColor={colors.textSecondary}
+                    placeholder={isEventMode ? 'Describe your event...' : 'Share progress or type @event...'}
+                    placeholderTextColor={colors.textMuted}
                     style={[styles.composerInput, { color: colors.text }]}
                   />
                   {isEventMode ? (
@@ -572,13 +474,20 @@ export default function HomeTabScreen() {
                         setEventEnd('');
                         setEventLocation('');
                       }}
-                      style={styles.eventModeChip}
+                      style={[styles.eventChip, { backgroundColor: colors.successSoft }]}
                     >
-                      <Calendar size={12} color="#10b981" />
-                      <Text style={styles.eventModeChipText}>Event</Text>
-                      <X size={12} color="#10b981" />
+                      <Calendar size={12} color={colors.success} />
+                      <X size={12} color={colors.success} />
                     </Pressable>
-                  ) : null}
+                  ) : (
+                    <Pressable
+                      onPress={() => setIsEventMode(true)}
+                      hitSlop={6}
+                      style={[styles.eventToggleBtn, { backgroundColor: colors.cardLight }]}
+                    >
+                      <Calendar size={15} color={colors.success} />
+                    </Pressable>
+                  )}
                   <Pressable
                     onPress={handleCreatePost}
                     disabled={posting || (!newPost.trim() && !(isEventMode && eventLocation.trim()))}
@@ -587,41 +496,41 @@ export default function HomeTabScreen() {
                     {posting ? (
                       <ActivityIndicator size="small" color="#ffffff" />
                     ) : (
-                      <Send size={16} color="#ffffff" />
+                      <Send size={15} color="#ffffff" />
                     )}
                   </Pressable>
                 </View>
 
                 {isEventMode ? (
-                  <View style={styles.eventFieldsRow}>
-                    <View style={[styles.eventFieldPill, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                      <Calendar size={12} color="#10b981" />
+                  <View style={styles.eventFields}>
+                    <View style={[styles.eventInputBox, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                      <Calendar size={12} color={colors.success} />
                       <TextInput
                         value={eventStart}
                         onChangeText={setEventStart}
                         placeholder="Start (YYYY-MM-DD HH:MM)"
-                        placeholderTextColor={colors.textSecondary}
-                        style={[styles.eventFieldInput, { color: colors.text }]}
+                        placeholderTextColor={colors.textMuted}
+                        style={[styles.eventInput, { color: colors.text }]}
                       />
                     </View>
-                    <View style={[styles.eventFieldPill, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                      <Clock size={12} color="#10b981" />
+                    <View style={[styles.eventInputBox, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+                      <Clock size={12} color={colors.success} />
                       <TextInput
                         value={eventEnd}
                         onChangeText={setEventEnd}
                         placeholder="End (YYYY-MM-DD HH:MM)"
-                        placeholderTextColor={colors.textSecondary}
-                        style={[styles.eventFieldInput, { color: colors.text }]}
+                        placeholderTextColor={colors.textMuted}
+                        style={[styles.eventInput, { color: colors.text }]}
                       />
                     </View>
-                    <View style={[styles.eventFieldPill, { backgroundColor: colors.inputBg, borderColor: colors.border, minWidth: '100%' }]}>
-                      <MapPin size={12} color="#10b981" />
+                    <View style={[styles.eventInputBox, { backgroundColor: colors.inputBg, borderColor: colors.border, width: '100%' }]}>
+                      <MapPin size={12} color={colors.success} />
                       <TextInput
                         value={eventLocation}
                         onChangeText={setEventLocation}
-                        placeholder="Where (Park, Gym, or Online)"
-                        placeholderTextColor={colors.textSecondary}
-                        style={[styles.eventFieldInput, { color: colors.text }]}
+                        placeholder="Location (Park, Gym, or Online)"
+                        placeholderTextColor={colors.textMuted}
+                        style={[styles.eventInput, { color: colors.text }]}
                       />
                     </View>
                   </View>
@@ -630,24 +539,25 @@ export default function HomeTabScreen() {
             ) : (
               <View
                 style={[
-                  styles.guestPostCard,
+                  styles.guestCard,
                   { backgroundColor: colors.backgroundElement, borderColor: colors.border },
                 ]}
               >
-                <Text style={[styles.guestPostText, { color: colors.textSecondary }]}>
-                  Sign in required to create posts.
+                <Text style={{ color: colors.textSecondary, fontSize: 13, flex: 1 }}>
+                  Sign in to share posts, join events, and like updates.
                 </Text>
-                <Pressable
-                  onPress={() => router.push('/(auth)/login' as Href)}
-                  style={[styles.guestSignInBtn, { backgroundColor: colors.primary }]}
-                >
-                  <Text style={styles.guestSignInText}>Sign In</Text>
-                </Pressable>
+                <AppButton label="Sign In" size="sm" onPress={() => router.push('/(auth)/login' as Href)} />
               </View>
             )}
 
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Community Feed</Text>
-            {loading ? <ActivityIndicator color={colors.primary} /> : null}
+            {/* Feed Filter Chips */}
+            <View style={styles.filterRow}>
+              <FilterChip label="All Feed" active={feedFilter === 'all'} onPress={() => setFeedFilter('all')} />
+              <FilterChip label="Events" active={feedFilter === 'events'} onPress={() => setFeedFilter('events')} />
+              <FilterChip label="Videos" active={feedFilter === 'videos'} onPress={() => setFeedFilter('videos')} />
+            </View>
+
+            {loading ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 10 }} /> : null}
           </View>
         }
         renderItem={({ item }) => (
@@ -657,554 +567,213 @@ export default function HomeTabScreen() {
             onLike={handleLike}
             onOpenComments={setCommentPost}
             onOpenMenu={setMenuPost}
-            cardBg={colors.backgroundElement}
-            borderColor={colors.border}
-            textColor={colors.text}
-            secondaryColor={colors.textSecondary}
+            onShare={handleSharePost}
           />
         )}
+        ListEmptyComponent={
+          loading ? undefined : (
+            <Text style={{ color: colors.textSecondary, textAlign: 'center', padding: 28, fontSize: 13 }}>
+              No posts in this view yet.
+            </Text>
+          )
+        }
       />
 
-      {/* Post Action Menu Modal */}
-      <Modal
-        visible={Boolean(menuPost)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setMenuPost(null)}
-      >
-        <Pressable style={styles.modalBackdrop} onPress={() => setMenuPost(null)}>
+      {/* Post Actions Menu */}
+      <Modal visible={Boolean(menuPost)} transparent animationType="fade" onRequestClose={() => setMenuPost(null)}>
+        <Pressable style={[styles.backdrop, { backgroundColor: colors.overlay }]} onPress={() => setMenuPost(null)}>
           <Pressable
-            style={[
-              styles.menuSheet,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
+            style={[styles.menuSheet, { backgroundColor: colors.backgroundElement, borderColor: colors.border }]}
             onPress={(e) => e.stopPropagation()}
           >
-            <Pressable
-              onPress={() => menuPost && handleSharePost(menuPost)}
-              style={styles.menuItem}
-            >
-              <Share2 size={18} color="#3b82f6" />
+            <Pressable onPress={() => menuPost && handleSharePost(menuPost)} style={styles.menuItem}>
+              <Share2 size={18} color={colors.primary} />
               <Text style={[styles.menuItemText, { color: colors.text }]}>Share Post</Text>
             </Pressable>
 
             {canModifyPost(menuPost) ? (
               <>
-                <Pressable
-                  onPress={() => menuPost && handleStartEdit(menuPost)}
-                  style={styles.menuItem}
-                >
-                  <Pencil size={18} color="#38bdf8" />
+                <Pressable onPress={() => menuPost && handleStartEdit(menuPost)} style={styles.menuItem}>
+                  <Pencil size={18} color={colors.secondary} />
                   <Text style={[styles.menuItemText, { color: colors.text }]}>
                     {menuPost?.postType === 'event' ? 'Edit Event' : 'Edit Post'}
                   </Text>
                 </Pressable>
-
                 {menuPost?.postType === 'event' ? (
-                  <Pressable
-                    onPress={() => menuPost && handleToggleEventEnded(menuPost)}
-                    style={styles.menuItem}
-                  >
+                  <Pressable onPress={() => menuPost && handleToggleEventEnded(menuPost)} style={styles.menuItem}>
                     {menuPost.eventStatus === 'ended' ? (
-                      <RotateCcw size={18} color="#10b981" />
+                      <RotateCcw size={18} color={colors.success} />
                     ) : (
-                      <CheckCircle2 size={18} color="#f59e0b" />
+                      <CheckCircle2 size={18} color={colors.warning} />
                     )}
                     <Text
                       style={[
                         styles.menuItemText,
-                        { color: menuPost.eventStatus === 'ended' ? '#10b981' : '#f59e0b' },
+                        { color: menuPost.eventStatus === 'ended' ? colors.success : colors.warning },
                       ]}
                     >
                       {menuPost.eventStatus === 'ended' ? 'Reopen Event' : 'Mark Event Ended'}
                     </Text>
                   </Pressable>
                 ) : null}
-
-                <Pressable
-                  onPress={() => menuPost && handleDeletePost(menuPost)}
-                  style={styles.menuItem}
-                >
-                  <Trash2 size={18} color="#ef4444" />
-                  <Text style={[styles.menuItemText, { color: '#ef4444' }]}>
-                    {menuPost?.postType === 'event' ? 'Delete Event' : 'Delete Post'}
-                  </Text>
+                <Pressable onPress={() => menuPost && handleDeletePost(menuPost)} style={styles.menuItem}>
+                  <Trash2 size={18} color={colors.danger} />
+                  <Text style={[styles.menuItemText, { color: colors.danger }]}>Delete Post</Text>
                 </Pressable>
               </>
+            ) : !isGuest ? (
+              <Pressable
+                onPress={() => {
+                  const p = menuPost;
+                  setMenuPost(null);
+                  setReportPost(p);
+                }}
+                style={styles.menuItem}
+              >
+                <Flag size={18} color={colors.warning} />
+                <Text style={[styles.menuItemText, { color: colors.warning }]}>Report Post</Text>
+              </Pressable>
             ) : null}
-
-            <Pressable
-              onPress={() => setMenuPost(null)}
-              style={[styles.menuCancelBtn, { borderTopColor: colors.border }]}
-            >
-              <Text style={[styles.menuCancelText, { color: colors.textSecondary }]}>Cancel</Text>
-            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
 
       {/* Edit Post Modal */}
-      <Modal
+      <ModalSheet
         visible={Boolean(editingPost)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          if (!savingEdit) setEditingPost(null);
-        }}
+        title={editingPost?.postType === 'event' ? 'Edit Event' : 'Edit Post'}
+        onClose={() => !savingEdit && setEditingPost(null)}
+        footer={
+          <AppButton label="Save Changes" onPress={handleSaveEdit} loading={savingEdit} />
+        }
       >
-        <Pressable
-          style={styles.modalBackdrop}
-          onPress={() => {
-            if (!savingEdit) setEditingPost(null);
+        <FormField
+          label="Content"
+          inputProps={{
+            value: editText,
+            onChangeText: setEditText,
+            multiline: true,
+            placeholder: 'Update your post...',
           }}
-        >
-          <Pressable
-            style={[
-              styles.editModalCard,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-            onPress={(e) => e.stopPropagation()}
-          >
-            <View style={styles.editModalHeader}>
-              <Text style={[styles.editModalTitle, { color: colors.text }]}>Edit Post</Text>
-              <Pressable
-                onPress={() => !savingEdit && setEditingPost(null)}
-                hitSlop={8}
-              >
-                <X size={18} color={colors.textSecondary} />
-              </Pressable>
-            </View>
-
-            <TextInput
-              value={editText}
-              onChangeText={setEditText}
-              multiline
-              placeholder="Update your post..."
-              placeholderTextColor={colors.textSecondary}
-              style={[
-                styles.editInput,
-                {
-                  color: colors.text,
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                },
-              ]}
+        />
+        {editingPost?.postType === 'event' ? (
+          <>
+            <FormField
+              label="Event Start"
+              inputProps={{ value: editEventStart, onChangeText: setEditEventStart, placeholder: 'YYYY-MM-DD HH:MM' }}
             />
+            <FormField
+              label="Event End"
+              inputProps={{ value: editEventEnd, onChangeText: setEditEventEnd, placeholder: 'YYYY-MM-DD HH:MM' }}
+            />
+            <FormField
+              label="Location"
+              inputProps={{ value: editEventLocation, onChangeText: setEditEventLocation, placeholder: 'Venue or Online' }}
+            />
+          </>
+        ) : null}
+      </ModalSheet>
 
-            {editingPost?.postType === 'event' ? (
-              <View style={styles.eventFieldsRow}>
-                <View style={[styles.eventFieldPill, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                  <Calendar size={12} color="#10b981" />
-                  <TextInput
-                    value={editEventStart}
-                    onChangeText={setEditEventStart}
-                    placeholder="Start (YYYY-MM-DD HH:MM)"
-                    placeholderTextColor={colors.textSecondary}
-                    style={[styles.eventFieldInput, { color: colors.text }]}
-                  />
-                </View>
-                <View style={[styles.eventFieldPill, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
-                  <Clock size={12} color="#10b981" />
-                  <TextInput
-                    value={editEventEnd}
-                    onChangeText={setEditEventEnd}
-                    placeholder="End (YYYY-MM-DD HH:MM)"
-                    placeholderTextColor={colors.textSecondary}
-                    style={[styles.eventFieldInput, { color: colors.text }]}
-                  />
-                </View>
-                <View style={[styles.eventFieldPill, { backgroundColor: colors.inputBg, borderColor: colors.border, minWidth: '100%' }]}>
-                  <MapPin size={12} color="#10b981" />
-                  <TextInput
-                    value={editEventLocation}
-                    onChangeText={setEditEventLocation}
-                    placeholder="Where (Location)"
-                    placeholderTextColor={colors.textSecondary}
-                    style={[styles.eventFieldInput, { color: colors.text }]}
-                  />
-                </View>
-              </View>
-            ) : null}
-
-            <View style={styles.editModalActions}>
-              <Pressable
-                onPress={() => setEditingPost(null)}
-                disabled={savingEdit}
-                style={[styles.editCancelBtn, { borderColor: colors.border }]}
-              >
-                <Text style={[styles.editCancelText, { color: colors.textSecondary }]}>Cancel</Text>
-              </Pressable>
-              <Pressable
-                onPress={handleSaveEdit}
-                disabled={savingEdit || !editText.trim()}
-                style={[
-                  styles.editSaveBtn,
-                  {
-                    backgroundColor: colors.primary,
-                    opacity: savingEdit || !editText.trim() ? 0.6 : 1,
-                  },
-                ]}
-              >
-                {savingEdit ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <Text style={styles.editSaveText}>Save</Text>
-                )}
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      {/* Post Comments Modal */}
-      <Modal
-        visible={Boolean(commentPost)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setCommentPost(null)}
+      {/* Report Post Modal */}
+      <ModalSheet
+        visible={Boolean(reportPost)}
+        title="Report Post"
+        onClose={() => setReportPost(null)}
+        footer={
+          <AppButton label="Submit Report" variant="danger" onPress={handleSubmitReport} loading={submittingReport} />
+        }
       >
-        <Pressable style={styles.modalBackdrop} onPress={() => setCommentPost(null)}>
-          <Pressable
-            onPress={() => {}}
-            style={[
-              styles.editModalCard,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.editModalHeader}>
-              <Text style={[styles.editModalTitle, { color: colors.text }]}>Comments</Text>
-              <Pressable onPress={() => setCommentPost(null)} hitSlop={8}>
-                <X size={18} color={colors.textSecondary} />
-              </Pressable>
-            </View>
-            <View style={{ maxHeight: 240, gap: 8 }}>
-              {(commentPost?.comments || []).length === 0 ? (
-                <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
-                  No comments yet. Be the first to comment!
-                </Text>
-              ) : (
-                (commentPost?.comments || []).map((c, idx) => (
-                  <View
-                    key={c._id || idx}
-                    style={{
-                      padding: 8,
-                      borderRadius: 10,
-                      backgroundColor: colors.inputBg,
-                      borderWidth: 1,
-                      borderColor: colors.border,
-                    }}
-                  >
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: colors.text }}>
-                      {c.author || 'Member'}
-                    </Text>
-                    <Text style={{ fontSize: 13, color: colors.textSecondary, marginTop: 2 }}>
-                      {c.text}
-                    </Text>
-                  </View>
-                ))
-              )}
-            </View>
-            {!isGuest ? (
-              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 6 }}>
-                <TextInput
-                  style={[
-                    styles.editInput,
-                    {
-                      flex: 1,
-                      minHeight: 40,
-                      backgroundColor: colors.inputBg,
-                      borderColor: colors.border,
-                      color: colors.text,
-                    },
-                  ]}
-                  placeholder="Write a comment..."
-                  placeholderTextColor={colors.textSecondary}
-                  value={commentText}
-                  onChangeText={setCommentText}
-                />
-                <Pressable
-                  disabled={submittingComment || !commentText.trim()}
-                  onPress={async () => {
-                    if (!commentPost || !commentText.trim()) return;
-                    const pid = commentPost._id || commentPost.id || '';
-                    setSubmittingComment(true);
-                    try {
-                      const updated = await apiRequest<PostItem>(`/posts/${pid}/comment`, {
-                        method: 'POST',
-                        body: JSON.stringify({ text: commentText.trim(), author: userName }),
-                      });
-                      setPosts((prev) =>
-                        prev.map((p) => ((p._id || p.id) === pid ? { ...p, comments: updated.comments || [...(p.comments || []), { author: userName, text: commentText.trim() }] } : p))
-                      );
-                      setCommentPost((prev) =>
-                        prev ? { ...prev, comments: updated.comments || [...(prev.comments || []), { author: userName, text: commentText.trim() }] } : null
-                      );
-                      setCommentText('');
-                    } catch {
-                      Alert.alert('Error', 'Could not post comment.');
-                    } finally {
-                      setSubmittingComment(false);
-                    }
-                  }}
-                  style={[
-                    styles.editSaveBtn,
-                    { backgroundColor: colors.primary, opacity: submittingComment || !commentText.trim() ? 0.6 : 1 },
-                  ]}
-                >
-                  <Text style={styles.editSaveText}>Send</Text>
-                </Pressable>
-              </View>
-            ) : null}
-          </Pressable>
-        </Pressable>
-      </Modal>
+        <Text style={{ color: colors.textSecondary, fontSize: 12.5, fontWeight: '700' }}>Select reason</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {REPORT_REASONS.map((r) => (
+            <FilterChip key={r} label={r} active={reportReason === r} onPress={() => setReportReason(r)} />
+          ))}
+        </View>
+        <FormField
+          label="Additional details (optional)"
+          inputProps={{
+            value: reportExplanation,
+            onChangeText: setReportExplanation,
+            multiline: true,
+            placeholder: 'Explain why this post violates guidelines...',
+          }}
+        />
+      </ModalSheet>
+
+      {/* Comments & Nested Replies Sheet */}
+      <CommentsSheet
+        post={commentPost}
+        currentUserName={userName}
+        currentRole={role}
+        isGuest={isGuest}
+        onClose={() => setCommentPost(null)}
+        onPostUpdated={(updated) => {
+          setCommentPost(updated);
+          setPosts((prev) =>
+            prev.map((p) => ((p._id || p.id) === (updated._id || updated.id) ? updated : p))
+          );
+        }}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 14, gap: 10 },
-  headerBlock: { gap: 10 },
-  heroCard: {
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 14,
-    gap: 12,
-  },
-  heroTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  heroTextWrap: { flex: 1, minWidth: 0, gap: 2 },
-  eyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  content: { padding: 14, gap: 12 },
+  headerBlock: { gap: 11, marginBottom: 2 },
+  heroCard: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 12 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  eyebrow: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.8 },
   heroTitle: { fontSize: 20, fontWeight: '900' },
-  rankChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 99,
-    backgroundColor: 'rgba(245, 158, 11, 0.14)',
-  },
-  rankChipText: { color: '#f59e0b', fontSize: 12, fontWeight: '800' },
+  rankChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99 },
+  rankChipText: { fontSize: 11.5, fontWeight: '800' },
   metricsRow: { flexDirection: 'row', gap: 8 },
-  metricBox: {
-    flex: 1,
-    borderRadius: 12,
-    borderCurve: 'continuous',
-    paddingVertical: 10,
-    alignItems: 'center',
-    gap: 3,
-  },
-  metricVal: { fontSize: 17, fontWeight: '900' },
-  metricLbl: { fontSize: 10, fontWeight: '700' },
-  composerWrap: {
-    borderWidth: 1,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  composerBox: {
+  metricBox: { flex: 1, borderRadius: 12, paddingVertical: 9, alignItems: 'center', gap: 2 },
+  metricVal: { fontSize: 16, fontWeight: '900' },
+  metricLbl: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.5 },
+  shortcutRow: { gap: 8, paddingVertical: 2 },
+  shortcutPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-  },
-  composerInput: { flex: 1, fontSize: 14, height: 38 },
-  eventModeChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    gap: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: 99,
-    backgroundColor: 'rgba(16, 185, 129, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.35)',
   },
-  eventModeChipText: { color: '#10b981', fontSize: 11, fontWeight: '700' },
-  eventFieldsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  eventFieldPill: {
+  shortcutIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  shortcutLabel: { fontSize: 12.5, fontWeight: '700' },
+  composerWrap: { borderRadius: 16, borderWidth: 1, padding: 10, gap: 8 },
+  composerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  composerInput: { flex: 1, fontSize: 14, paddingHorizontal: 6, height: 40 },
+  eventChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, height: 34, borderRadius: 9 },
+  eventToggleBtn: { width: 34, height: 34, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  sendBtn: { width: 38, height: 38, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  eventFields: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  eventInputBox: {
     flex: 1,
-    minWidth: 140,
+    minWidth: '46%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    borderRadius: 9,
     borderWidth: 1,
-    borderRadius: 10,
     paddingHorizontal: 9,
-    paddingVertical: 6,
-  },
-  eventFieldInput: { flex: 1, fontSize: 12, padding: 0 },
-  eventBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 99,
-    borderWidth: 1,
-  },
-  eventBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 9,
-  },
-  dateTile: {
-    width: 42,
-    height: 44,
-    borderRadius: 9,
-    borderWidth: 1,
-    overflow: 'hidden',
-    alignItems: 'center',
-  },
-  dateTileMonth: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '800',
-    textAlign: 'center',
-    paddingHorizontal: 6,
-  },
-  dateTileDay: {
-    fontSize: 16,
-    fontWeight: '800',
-    lineHeight: 26,
-  },
-  eventMetaLine: { fontSize: 12 },
-  sendBtn: {
-    width: 36,
     height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
-  sectionTitle: { fontSize: 15, fontWeight: '800', marginTop: 2 },
-  postCard: {
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 13,
-    gap: 8,
-  },
-  postHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  postAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    backgroundColor: 'rgba(59, 130, 246, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  postAvatarText: { color: '#3b82f6', fontSize: 14, fontWeight: '800' },
-  postAuthor: { fontSize: 14, fontWeight: '700', flexShrink: 1 },
-  menuBtn: { padding: 4, borderRadius: 8 },
-  postContent: { fontSize: 14, lineHeight: 20 },
-  postMedia: { width: '100%', height: 210, borderRadius: 12 },
-  postActions: { flexDirection: 'row', alignItems: 'center', paddingTop: 2 },
-  likeBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 4 },
-  likeText: { fontSize: 13, fontWeight: '700' },
-  guestPostCard: {
+  eventInput: { flex: 1, fontSize: 12 },
+  guestCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: 10,
-    borderWidth: 1,
     borderRadius: 14,
-    borderCurve: 'continuous',
+    borderWidth: 1,
     padding: 12,
   },
-  guestPostText: { flex: 1, fontSize: 13, fontWeight: '600' },
-  guestSignInBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 9,
-    borderCurve: 'continuous',
-  },
-  guestSignInText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  menuSheet: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    overflow: 'hidden',
-    paddingTop: 6,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-  },
-  menuItemText: { fontSize: 15, fontWeight: '600' },
-  menuCancelBtn: {
-    borderTopWidth: 1,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  menuCancelText: { fontSize: 14, fontWeight: '700' },
-  editModalCard: {
-    width: '100%',
-    maxWidth: 400,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    padding: 16,
-    gap: 12,
-  },
-  editModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  editModalTitle: { fontSize: 16, fontWeight: '800' },
-  editInput: {
-    minHeight: 96,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 12,
-    fontSize: 14,
-    textAlignVertical: 'top',
-  },
-  editModalActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 10,
-  },
-  editCancelBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  editCancelText: { fontSize: 13, fontWeight: '700' },
-  editSaveBtn: {
-    paddingHorizontal: 18,
-    paddingVertical: 9,
-    borderRadius: 10,
-    minWidth: 72,
-    alignItems: 'center',
-  },
-  editSaveText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
+  filterRow: { flexDirection: 'row', gap: 8 },
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
+  menuSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, paddingVertical: 8, paddingHorizontal: 14 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  menuItemText: { fontSize: 15, fontWeight: '700' },
 });

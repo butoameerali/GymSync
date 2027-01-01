@@ -1,19 +1,24 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
 import {
+  CheckCircle2,
+  ClipboardList,
+  Heart,
   Minus,
+  Package,
   Plus,
   Search,
   ShoppingBag,
   ShoppingCart,
+  SlidersHorizontal,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   FlatList,
-  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -22,9 +27,20 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {
+  AppButton,
+  EmptyState,
+  FilterChip,
+  FormField,
+  LoadingView,
+  ModalSheet,
+  SegmentedTabs,
+  StatusBadge,
+} from '../components/ui/Primitives';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../hooks/use-theme';
-import { apiRequest } from '../services/api';
+import { apiGet, apiPost, apiPut, getSafeImageUrl } from '../services/api';
+import { asArray, formatCurrency, formatShortDate } from '../utils/format';
 
 interface ProductItem {
   _id: string;
@@ -32,8 +48,35 @@ interface ProductItem {
   price: number;
   category?: string;
   description?: string;
+  image?: string;
   imageUrl?: string;
+  badge?: string;
   stock?: number;
+  status?: string;
+  createdAt?: string;
+}
+
+interface OrderItem {
+  _id: string;
+  orderId?: string;
+  trackingCode?: string;
+  orderStatus?: string;
+  refundStatus?: string;
+  totalAmount?: number;
+  shippingAddress?: string;
+  courierName?: string;
+  trackingNumber?: string;
+  estimatedDeliveryDate?: string;
+  createdAt?: string;
+  items?: Array<{ name?: string; quantity?: number; price?: number }>;
+}
+
+interface PaymentCfg {
+  method: string;
+  isEnabled?: boolean;
+  accountNumber?: string;
+  bankDetails?: string;
+  notes?: string;
 }
 
 interface CartEntry {
@@ -41,49 +84,138 @@ interface CartEntry {
   quantity: number;
 }
 
+const WISHLIST_KEY = 'gymsync_store_wishlist';
+const ORDER_STATUS_TABS = ['All', 'Pending', 'Processing', 'Shipped', 'Delivered', 'Cancelled'] as const;
+const SUGGESTED_FILTERS = ['In Stock', 'Featured', 'Under Rs. 3,000'] as const;
+type SortKey = 'newest' | 'price_asc' | 'price_desc' | 'name';
+
+function statusTone(status?: string): 'warning' | 'primary' | 'cyan' | 'success' | 'danger' | 'muted' {
+  switch (status) {
+    case 'Pending':
+      return 'warning';
+    case 'Processing':
+      return 'primary';
+    case 'Shipped':
+      return 'cyan';
+    case 'Delivered':
+      return 'success';
+    case 'Cancelled':
+      return 'danger';
+    default:
+      return 'muted';
+  }
+}
+
 export default function StoreScreen() {
   const colors = useTheme();
-  const { userName, isGuest } = useAuth();
+  const { user, userName, isGuest } = useAuth();
+
+  const [activeView, setActiveView] = useState<'shop' | 'orders' | 'wishlist'>('shop');
   const [products, setProducts] = useState<ProductItem[]>([]);
+  const [categories, setCategories] = useState<Array<{ name: string; count: number }>>([]);
+  const [myOrders, setMyOrders] = useState<OrderItem[]>([]);
+  const [paymentConfigs, setPaymentConfigs] = useState<PaymentCfg[]>([]);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [query, setQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('All');
-  const [selectedProduct, setSelectedProduct] = useState<ProductItem | null>(null);
-  const [cart, setCart] = useState<CartEntry[]>([]);
-  const [cartOpen, setCartOpen] = useState(false);
-  const [shippingAddress, setShippingAddress] = useState('');
-  const [placingOrder, setPlacingOrder] = useState(false);
 
-  const loadProducts = useCallback(async () => {
+  // Filters
+  const [query, setQuery] = useState('');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [selectedSuggested, setSelectedSuggested] = useState<string[]>([]);
+  const [sortBy, setSortBy] = useState<SortKey>('newest');
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<string>('All');
+
+  // Cart & Modals
+  const [cart, setCart] = useState<CartEntry[]>([]);
+  const [quickProduct, setQuickProduct] = useState<ProductItem | null>(null);
+  const [quickQty, setQuickQty] = useState(1);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [shippingAddress, setShippingAddress] = useState('');
+  const [guestName, setGuestName] = useState('');
+  const [guestEmail, setGuestEmail] = useState('');
+  const [guestPhone, setGuestPhone] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('Cash');
+  const [txRef, setTxRef] = useState('');
+  const [placingOrder, setPlacingOrder] = useState(false);
+  const [confirmedOrder, setConfirmedOrder] = useState<OrderItem | null>(null);
+
+  // Tracking
+  const [trackOpen, setTrackOpen] = useState(false);
+  const [trackCode, setTrackCode] = useState('');
+  const [trackedOrder, setTrackedOrder] = useState<OrderItem | null>(null);
+  const [trackingLoading, setTrackingLoading] = useState(false);
+
+  // Refund
+  const [refundOrderId, setRefundOrderId] = useState<string | null>(null);
+  const [refundReason, setRefundReason] = useState('');
+
+  const loadStore = useCallback(async () => {
     try {
-      const data = await apiRequest<ProductItem[] | { products?: ProductItem[] }>(
-        '/store/products'
+      const [prodRes, catRes, cfgRes, wlRaw] = await Promise.all([
+        apiGet<ProductItem[] | { products?: ProductItem[] }>('/store/products').catch(() => []),
+        apiGet<{ categories?: Array<{ name: string; count: number }> }>('/store/categories').catch(() => ({ categories: [] })),
+        apiGet<PaymentCfg[] | { configs?: PaymentCfg[] }>('/payments/config').catch(() => []),
+        AsyncStorage.getItem(WISHLIST_KEY).catch(() => null),
+      ]);
+      const pList = asArray<ProductItem>(prodRes, 'products').filter(
+        (p) => !p.status || p.status === 'Approved'
       );
-      setProducts(Array.isArray(data) ? data : data?.products || []);
-    } catch {
-      setProducts([]);
+      setProducts(pList);
+      setCategories(Array.isArray(catRes?.categories) ? catRes.categories : []);
+      setPaymentConfigs(asArray<PaymentCfg>(cfgRes, 'configs'));
+      if (wlRaw) {
+        try {
+          const parsed = JSON.parse(wlRaw);
+          if (Array.isArray(parsed)) setWishlistIds(parsed);
+        } catch {
+          // ignore
+        }
+      }
+      if (!isGuest) {
+        apiGet<OrderItem[] | { orders?: OrderItem[] }>('/store/orders/mine')
+          .then((o) => setMyOrders(asArray<OrderItem>(o, 'orders')))
+          .catch(() => {});
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [isGuest]);
 
   useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
+    loadStore();
+  }, [loadStore]);
 
-  const categories = useMemo(() => {
-    const set = new Set<string>(['All']);
-    for (const p of products) {
-      if (p.category) set.add(p.category);
-    }
-    return Array.from(set);
-  }, [products]);
+  const toggleWishlist = async (productId: string) => {
+    setWishlistIds((prev) => {
+      const next = prev.includes(productId)
+        ? prev.filter((id) => id !== productId)
+        : [...prev, productId];
+      AsyncStorage.setItem(WISHLIST_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  };
+
+  const categoryNames = useMemo(() => {
+    const s = new Set<string>();
+    for (const c of categories) if (c.name) s.add(c.name);
+    for (const p of products) if (p.category) s.add(p.category);
+    return Array.from(s);
+  }, [categories, products]);
 
   const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
-      if (selectedCategory !== 'All' && p.category !== selectedCategory) return false;
+    const base = activeView === 'wishlist'
+      ? products.filter((p) => wishlistIds.includes(p._id))
+      : products;
+
+    const list = base.filter((p) => {
+      if (selectedCategories.length > 0 && !selectedCategories.includes(p.category || '')) return false;
+      if (selectedSuggested.includes('In Stock') && typeof p.stock === 'number' && p.stock <= 0) return false;
+      if (selectedSuggested.includes('Featured') && !p.badge) return false;
+      if (selectedSuggested.includes('Under Rs. 3,000') && Number(p.price || 0) > 3000) return false;
       if (query.trim()) {
         const q = query.trim().toLowerCase();
         const hit =
@@ -94,338 +226,714 @@ export default function StoreScreen() {
       }
       return true;
     });
-  }, [products, selectedCategory, query]);
 
-  const addToCart = (product: ProductItem) => {
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      if (sortBy === 'price_asc') return Number(a.price || 0) - Number(b.price || 0);
+      if (sortBy === 'price_desc') return Number(b.price || 0) - Number(a.price || 0);
+      if (sortBy === 'name') return (a.name || '').localeCompare(b.name || '');
+      return 0;
+    });
+    return sorted;
+  }, [activeView, products, query, selectedCategories, selectedSuggested, sortBy, wishlistIds]);
+
+  const filteredOrders = useMemo(() => {
+    if (orderStatusFilter === 'All') return myOrders;
+    return myOrders.filter((o) => o.orderStatus === orderStatusFilter);
+  }, [myOrders, orderStatusFilter]);
+
+  const addToCart = (product: ProductItem, qty = 1) => {
+    if (typeof product.stock === 'number' && product.stock <= 0) {
+      Alert.alert('Out of Stock', 'This item is currently out of stock.');
+      return;
+    }
     setCart((prev) => {
       const idx = prev.findIndex((c) => c.product._id === product._id);
       if (idx >= 0) {
         const copy = [...prev];
-        copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + 1 };
+        copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + qty };
         return copy;
       }
-      return [...prev, { product, quantity: 1 }];
+      return [...prev, { product, quantity: qty }];
     });
   };
 
   const updateQty = (productId: string, delta: number) => {
     setCart((prev) =>
       prev
-        .map((c) =>
-          c.product._id === productId ? { ...c, quantity: c.quantity + delta } : c
-        )
+        .map((c) => (c.product._id === productId ? { ...c, quantity: c.quantity + delta } : c))
         .filter((c) => c.quantity > 0)
     );
   };
 
   const totalCount = cart.reduce((s, c) => s + c.quantity, 0);
-  const totalAmount = cart.reduce((s, c) => s + (c.product.price || 0) * c.quantity, 0);
+  const totalAmount = cart.reduce((s, c) => s + Number(c.product.price || 0) * c.quantity, 0);
 
-  const handlePlaceOrder = async () => {
+  const availableMethods = useMemo(() => {
+    const enabled = paymentConfigs
+      .filter((c) => c.isEnabled !== false && ['Cash', 'JazzCash', 'Easypaisa', 'BankTransfer'].includes(c.method))
+      .map((c) => c.method);
+    return enabled.length > 0 ? enabled : ['Cash', 'JazzCash', 'Easypaisa', 'BankTransfer'];
+  }, [paymentConfigs]);
+
+  const selectedPayCfg = paymentConfigs.find((c) => c.method === paymentMethod);
+
+  const handleCheckoutSubmit = async () => {
     if (cart.length === 0) return;
-    if (isGuest) {
-      Alert.alert('Sign In Required', 'Please sign in to place a store order.');
-      return;
-    }
     if (!shippingAddress.trim()) {
-      Alert.alert('Address Required', 'Please enter a delivery address.');
+      Alert.alert('Address Required', 'Enter your delivery address.');
       return;
     }
+    if (isGuest && (!guestName.trim() || !guestPhone.trim())) {
+      Alert.alert('Contact Info Required', 'Please provide your name and phone number.');
+      return;
+    }
+    if (paymentMethod !== 'Cash' && !txRef.trim()) {
+      Alert.alert('Transaction Reference', 'Enter the payment TID / reference number.');
+      return;
+    }
+
     setPlacingOrder(true);
     try {
-      await apiRequest('/store/orders', {
-        method: 'POST',
-        body: JSON.stringify({
-          customerName: userName || 'Member',
-          shippingAddress: shippingAddress.trim(),
-          items: cart.map((c) => ({
-            productId: c.product._id,
-            name: c.product.name,
-            price: c.product.price,
-            quantity: c.quantity,
-          })),
-          totalAmount,
-        }),
+      const paymentId = `STORE-${Date.now()}`;
+      // Backend requires a valid Payment record before POST /store/orders
+      if (!isGuest) {
+        await apiPost('/payments', {
+          paymentId,
+          paymentType: 'StoreOrder',
+          paymentMethod,
+          amount: totalAmount,
+          transactionRef: txRef.trim(),
+          customerEmail: user?.email || '',
+          customerPhone: guestPhone.trim(),
+        });
+      }
+
+      const order = await apiPost<OrderItem>('/store/orders', {
+        items: cart.map((c) => ({
+          productId: c.product._id,
+          name: c.product.name,
+          price: c.product.price,
+          quantity: c.quantity,
+        })),
+        totalAmount,
+        shippingAddress: shippingAddress.trim(),
+        paymentId,
+        ...(isGuest
+          ? { guestName: guestName.trim(), guestEmail: guestEmail.trim(), guestPhone: guestPhone.trim() }
+          : { userName }),
       });
+
       setCart([]);
+      setTxRef('');
       setShippingAddress('');
+      setCheckoutOpen(false);
       setCartOpen(false);
-      Alert.alert('Order Placed', 'Your GymSync Store order has been submitted!');
+      setConfirmedOrder(order);
+      if (!isGuest) loadStore();
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to place order');
+      Alert.alert(
+        'Checkout Notice',
+        err instanceof Error
+          ? err.message
+          : 'Could not complete order. Guest checkout may require signing in for payment verification.'
+      );
     } finally {
       setPlacingOrder(false);
     }
   };
 
-  if (loading) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
+  const handleTrackOrder = async () => {
+    const code = trackCode.trim();
+    if (!code) return;
+    setTrackingLoading(true);
+    try {
+      const res = await apiGet<OrderItem>(`/store/track/${encodeURIComponent(code)}`);
+      setTrackedOrder(res);
+    } catch (err) {
+      setTrackedOrder(null);
+      Alert.alert('Not Found', err instanceof Error ? err.message : 'No order found for that code.');
+    } finally {
+      setTrackingLoading(false);
+    }
+  };
+
+  const handleCancelOrder = (orderId: string) => {
+    Alert.alert('Cancel Order', 'Are you sure you want to cancel this order?', [
+      { text: 'Keep', style: 'cancel' },
+      {
+        text: 'Cancel Order',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiPut(`/store/orders/${orderId}/cancel`, {});
+            loadStore();
+          } catch (err) {
+            Alert.alert('Error', err instanceof Error ? err.message : 'Could not cancel order');
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleSubmitRefund = async () => {
+    if (!refundOrderId) return;
+    try {
+      await apiPut(`/store/orders/${refundOrderId}/refund`, { reason: refundReason.trim() });
+      setRefundOrderId(null);
+      setRefundReason('');
+      Alert.alert('Refund Requested', 'Our team will review your refund request shortly.');
+      loadStore();
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Could not request refund');
+    }
+  };
+
+  const activeFilterCount = selectedCategories.length + selectedSuggested.length;
+
+  if (loading) return <LoadingView message="Loading GymSync Store..." />;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={styles.controlsWrap}>
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+      <View style={styles.headerControls}>
+        <SegmentedTabs
+          tabs={[
+            { key: 'shop', label: 'Shop' },
+            { key: 'orders', label: 'Orders', badge: myOrders.length },
+            { key: 'wishlist', label: 'Saved', badge: wishlistIds.length },
           ]}
-        >
-          <Search size={16} color={colors.textSecondary} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search supplements, gear, apparel..."
-            placeholderTextColor={colors.textSecondary}
-            style={[styles.searchInput, { color: colors.text }]}
-          />
-          {query ? (
-            <Pressable onPress={() => setQuery('')}>
-              <X size={16} color={colors.textSecondary} />
-            </Pressable>
-          ) : null}
-        </View>
+          value={activeView}
+          onChange={setActiveView}
+        />
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
-          {categories.map((cat) => {
-            const active = selectedCategory === cat;
-            return (
-              <Pressable
-                key={cat}
-                onPress={() => setSelectedCategory(cat)}
-                style={[
-                  styles.catPill,
-                  {
-                    backgroundColor: active ? colors.primary : colors.backgroundElement,
-                    borderColor: active ? colors.primary : colors.border,
-                  },
-                ]}
-              >
-                <Text style={[styles.catText, { color: active ? '#ffffff' : colors.textSecondary }]}>
-                  {cat}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      <FlatList
-        data={filteredProducts}
-        keyExtractor={(item) => item._id}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.list, totalCount > 0 && { paddingBottom: 90 }]}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => {
-              setRefreshing(true);
-              loadProducts();
-            }}
-          />
-        }
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => setSelectedProduct(item)}
-            style={({ pressed }) => [
-              styles.card,
-              {
-                backgroundColor: colors.backgroundElement,
-                borderColor: colors.border,
-                opacity: pressed ? 0.88 : 1,
-              },
-            ]}
-          >
-            {item.imageUrl ? (
-              <Image source={{ uri: item.imageUrl }} style={styles.thumb} contentFit="cover" />
-            ) : (
-              <View style={styles.iconBox}>
-                <ShoppingBag size={22} color="#a855f7" />
-              </View>
-            )}
-            <View style={styles.meta}>
-              <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                {item.name}
-              </Text>
-              <Text style={[styles.cat, { color: colors.textSecondary }]} numberOfLines={1}>
-                {item.category || 'Fitness Gear'}
-              </Text>
-              <Text style={styles.price}>${Number(item.price || 0).toFixed(2)}</Text>
+        {activeView === 'orders' ? (
+          <View style={styles.trackBar}>
+            <AppButton
+              label="Track by Code"
+              variant="outline"
+              size="sm"
+              icon={<Truck size={15} color={colors.text} />}
+              onPress={() => {
+                setTrackedOrder(null);
+                setTrackOpen(true);
+              }}
+              style={{ alignSelf: 'flex-start' }}
+            />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {ORDER_STATUS_TABS.map((st) => (
+                <FilterChip
+                  key={st}
+                  label={st}
+                  active={orderStatusFilter === st}
+                  onPress={() => setOrderStatusFilter(st)}
+                />
+              ))}
+            </ScrollView>
+          </View>
+        ) : (
+          <View style={styles.searchRow}>
+            <View
+              style={[
+                styles.searchBox,
+                { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+              ]}
+            >
+              <Search size={16} color={colors.textSecondary} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search supplements, gear, apparel..."
+                placeholderTextColor={colors.textMuted}
+                style={[styles.searchInput, { color: colors.text }]}
+              />
+              {query ? (
+                <Pressable onPress={() => setQuery('')}>
+                  <X size={16} color={colors.textSecondary} />
+                </Pressable>
+              ) : null}
             </View>
             <Pressable
-              onPress={() => addToCart(item)}
-              style={[styles.addBtn, { backgroundColor: colors.primary }]}
+              onPress={() => setFilterOpen(true)}
+              style={[
+                styles.filterBtn,
+                {
+                  backgroundColor: activeFilterCount > 0 ? colors.primarySoft : colors.backgroundElement,
+                  borderColor: activeFilterCount > 0 ? colors.primary : colors.border,
+                },
+              ]}
             >
-              <Plus size={16} color="#ffffff" />
+              <SlidersHorizontal size={17} color={activeFilterCount > 0 ? colors.primary : colors.text} />
             </Pressable>
-          </Pressable>
+          </View>
         )}
-        ListEmptyComponent={
-          <Text style={[styles.empty, { color: colors.textSecondary }]}>
-            No store products match your filter.
-          </Text>
-        }
-      />
+      </View>
 
+      {activeView === 'orders' ? (
+        <FlatList
+          data={filteredOrders}
+          keyExtractor={(item) => item._id}
+          contentContainerStyle={styles.list}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadStore(); }} />}
+          renderItem={({ item }) => (
+            <View
+              style={[
+                styles.orderCard,
+                { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+              ]}
+            >
+              <View style={styles.rowBetween}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.orderCode, { color: colors.text }]}>
+                    {item.trackingCode || item.orderId || `#${item._id.slice(-6)}`}
+                  </Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>
+                    {formatShortDate(item.createdAt)}
+                  </Text>
+                </View>
+                <StatusBadge label={item.orderStatus || 'Pending'} tone={statusTone(item.orderStatus)} />
+              </View>
+              {(item.items || []).map((line, i) => (
+                <Text key={i} style={{ color: colors.textSecondary, fontSize: 12.5 }}>
+                  {line.quantity || 1}× {line.name || 'Item'} — {formatCurrency((line.price || 0) * (line.quantity || 1))}
+                </Text>
+              ))}
+              <View style={[styles.rowBetween, { marginTop: 4 }]}>
+                <Text style={{ color: colors.success, fontWeight: '900', fontSize: 15 }}>
+                  Total: {formatCurrency(item.totalAmount)}
+                </Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {item.trackingCode ? (
+                    <AppButton
+                      label="Track"
+                      size="sm"
+                      variant="outline"
+                      onPress={() => {
+                        setTrackCode(item.trackingCode!);
+                        setTrackedOrder(item);
+                        setTrackOpen(true);
+                      }}
+                    />
+                  ) : null}
+                  {['Pending', 'Processing'].includes(item.orderStatus || '') ? (
+                    <AppButton
+                      label="Cancel"
+                      size="sm"
+                      variant="danger"
+                      onPress={() => handleCancelOrder(item._id)}
+                    />
+                  ) : item.orderStatus === 'Delivered' && item.refundStatus !== 'Requested' && item.refundStatus !== 'Approved' ? (
+                    <AppButton
+                      label="Refund"
+                      size="sm"
+                      variant="secondary"
+                      onPress={() => setRefundOrderId(item._id)}
+                    />
+                  ) : null}
+                </View>
+              </View>
+            </View>
+          )}
+          ListEmptyComponent={
+            <EmptyState
+              icon={<ClipboardList size={24} color={colors.primary} />}
+              title={isGuest ? 'Track Your Guest Order' : 'No Orders Yet'}
+              message={isGuest ? 'Use Track by Code above or sign in to view your history.' : 'Your placed store orders will appear here.'}
+            />
+          }
+        />
+      ) : (
+        <FlatList
+          data={filteredProducts}
+          keyExtractor={(item) => item._id}
+          numColumns={2}
+          columnWrapperStyle={{ gap: 10 }}
+          contentContainerStyle={[styles.gridList, totalCount > 0 && { paddingBottom: 92 }]}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadStore(); }} />}
+          renderItem={({ item }) => {
+            const wished = wishlistIds.includes(item._id);
+            const outOfStock = typeof item.stock === 'number' && item.stock <= 0;
+            const img = getSafeImageUrl(item.image || item.imageUrl);
+            return (
+              <Pressable
+                onPress={() => {
+                  setQuickProduct(item);
+                  setQuickQty(1);
+                }}
+                style={[
+                  styles.prodCard,
+                  { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.imgWrap}>
+                  <Image source={{ uri: img }} style={styles.prodImg} contentFit="cover" />
+                  <Pressable
+                    onPress={() => toggleWishlist(item._id)}
+                    hitSlop={8}
+                    style={[styles.wishBtn, { backgroundColor: colors.glassBg }]}
+                  >
+                    <Heart
+                      size={15}
+                      color={wished ? colors.danger : colors.textSecondary}
+                      fill={wished ? colors.danger : 'transparent'}
+                    />
+                  </Pressable>
+                  {item.badge ? (
+                    <View style={[styles.badgeOverlay, { backgroundColor: colors.primary }]}>
+                      <Text style={styles.badgeOverlayText}>{item.badge}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <View style={styles.prodBody}>
+                  <Text style={[styles.prodCat, { color: colors.textMuted }]} numberOfLines={1}>
+                    {item.category || 'Gear'}
+                  </Text>
+                  <Text style={[styles.prodName, { color: colors.text }]} numberOfLines={2}>
+                    {item.name}
+                  </Text>
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.prodPrice, { color: colors.success }]}>
+                      {formatCurrency(item.price)}
+                    </Text>
+                    <Pressable
+                      onPress={() => addToCart(item, 1)}
+                      disabled={outOfStock}
+                      style={[
+                        styles.addCircle,
+                        { backgroundColor: outOfStock ? colors.cardLight : colors.primary },
+                      ]}
+                    >
+                      <Plus size={15} color={outOfStock ? colors.textMuted : '#fff'} />
+                    </Pressable>
+                  </View>
+                </View>
+              </Pressable>
+            );
+          }}
+          ListEmptyComponent={
+            <EmptyState
+              icon={<ShoppingBag size={24} color={colors.purple} />}
+              title={activeView === 'wishlist' ? 'No Saved Items' : 'No Products Found'}
+              message="Try clearing filters or browsing all categories."
+            />
+          }
+        />
+      )}
+
+      {/* Floating Cart Bar */}
       {totalCount > 0 ? (
         <Pressable
           onPress={() => setCartOpen(true)}
           style={[styles.cartBar, { backgroundColor: colors.primary }]}
         >
-          <View style={styles.cartBarLeft}>
-            <ShoppingCart size={18} color="#ffffff" />
-            <Text style={styles.cartBarText}>
-              {totalCount} {totalCount === 1 ? 'item' : 'items'} in cart
-            </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <ShoppingCart size={18} color="#fff" />
+            <Text style={styles.cartBarText}>{totalCount} item{totalCount === 1 ? '' : 's'}</Text>
           </View>
-          <Text style={styles.cartBarTotal}>${totalAmount.toFixed(2)} • Checkout</Text>
+          <Text style={styles.cartBarTotal}>{formatCurrency(totalAmount)} • Checkout</Text>
         </Pressable>
       ) : null}
 
-      {/* Product Detail Modal */}
-      <Modal visible={Boolean(selectedProduct)} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]} numberOfLines={2}>
-                {selectedProduct?.name}
-              </Text>
-              <Pressable onPress={() => setSelectedProduct(null)}>
-                <X size={20} color={colors.textSecondary} />
-              </Pressable>
-            </View>
-            {selectedProduct?.imageUrl ? (
-              <Image
-                source={{ uri: selectedProduct.imageUrl }}
-                style={styles.modalImg}
-                contentFit="cover"
+      {/* Filter Modal */}
+      <ModalSheet
+        visible={filterOpen}
+        title="Filter & Sort Store"
+        onClose={() => setFilterOpen(false)}
+        footer={
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <AppButton
+              label="Clear"
+              variant="outline"
+              onPress={() => {
+                setSelectedCategories([]);
+                setSelectedSuggested([]);
+                setSortBy('newest');
+              }}
+              style={{ flex: 1 }}
+            />
+            <AppButton label="Apply" onPress={() => setFilterOpen(false)} style={{ flex: 2 }} />
+          </View>
+        }
+      >
+        <Text style={[styles.secLbl, { color: colors.textSecondary }]}>SORT BY</Text>
+        <View style={styles.chipWrap}>
+          {([
+            { k: 'newest', l: 'Newest' },
+            { k: 'price_asc', l: 'Price: Low → High' },
+            { k: 'price_desc', l: 'Price: High → Low' },
+            { k: 'name', l: 'Name A–Z' },
+          ] as Array<{ k: SortKey; l: string }>).map((s) => (
+            <FilterChip key={s.k} label={s.l} active={sortBy === s.k} onPress={() => setSortBy(s.k)} />
+          ))}
+        </View>
+        <Text style={[styles.secLbl, { color: colors.textSecondary }]}>CATEGORIES</Text>
+        <View style={styles.chipWrap}>
+          {categoryNames.map((cat) => {
+            const active = selectedCategories.includes(cat);
+            return (
+              <FilterChip
+                key={cat}
+                label={cat}
+                active={active}
+                onPress={() =>
+                  setSelectedCategories((prev) =>
+                    active ? prev.filter((c) => c !== cat) : [...prev, cat]
+                  )
+                }
               />
-            ) : null}
-            <Text style={[styles.cat, { color: colors.secondary, marginBottom: 6 }]}>
-              {selectedProduct?.category || 'Fitness Gear'}
-            </Text>
-            <Text style={[styles.detailDesc, { color: colors.textSecondary }]}>
-              {selectedProduct?.description || 'Official GymSync Store merchandise.'}
-            </Text>
-            <View style={styles.modalFooter}>
-              <Text style={styles.modalPrice}>
-                ${Number(selectedProduct?.price || 0).toFixed(2)}
+            );
+          })}
+        </View>
+        <Text style={[styles.secLbl, { color: colors.textSecondary }]}>SUGGESTED</Text>
+        <View style={styles.chipWrap}>
+          {SUGGESTED_FILTERS.map((s) => {
+            const active = selectedSuggested.includes(s);
+            return (
+              <FilterChip
+                key={s}
+                label={s}
+                active={active}
+                onPress={() =>
+                  setSelectedSuggested((prev) =>
+                    active ? prev.filter((x) => x !== s) : [...prev, s]
+                  )
+                }
+              />
+            );
+          })}
+        </View>
+      </ModalSheet>
+
+      {/* Quick View Product Modal */}
+      <ModalSheet
+        visible={Boolean(quickProduct)}
+        title={quickProduct?.name || ''}
+        subtitle={quickProduct?.category}
+        onClose={() => setQuickProduct(null)}
+        footer={
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={styles.qtyRow}>
+              <Pressable
+                onPress={() => setQuickQty((q) => Math.max(1, q - 1))}
+                style={[styles.qtyBtn, { borderColor: colors.border }]}
+              >
+                <Minus size={14} color={colors.text} />
+              </Pressable>
+              <Text style={{ color: colors.text, fontWeight: '800', minWidth: 20, textAlign: 'center' }}>
+                {quickQty}
               </Text>
               <Pressable
-                onPress={() => {
-                  if (selectedProduct) addToCart(selectedProduct);
-                  setSelectedProduct(null);
-                }}
-                style={[styles.checkoutBtn, { backgroundColor: colors.primary, flex: 1 }]}
+                onPress={() => setQuickQty((q) => q + 1)}
+                style={[styles.qtyBtn, { borderColor: colors.border }]}
               >
-                <Text style={styles.checkoutText}>Add to Cart</Text>
+                <Plus size={14} color={colors.text} />
               </Pressable>
             </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Cart & Checkout Modal */}
-      <Modal visible={cartOpen} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalCard,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.text }]}>Your Cart</Text>
-              <Pressable onPress={() => setCartOpen(false)}>
-                <X size={20} color={colors.textSecondary} />
-              </Pressable>
-            </View>
-
-            <ScrollView style={{ maxHeight: 280 }} contentContainerStyle={{ gap: 10 }}>
-              {cart.map((entry) => (
-                <View
-                  key={entry.product._id}
-                  style={[
-                    styles.cartRow,
-                    { backgroundColor: colors.inputBg, borderColor: colors.border },
-                  ]}
-                >
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                      {entry.product.name}
-                    </Text>
-                    <Text style={styles.price}>
-                      ${(entry.product.price * entry.quantity).toFixed(2)}
-                    </Text>
-                  </View>
-                  <View style={styles.qtyRow}>
-                    <Pressable
-                      onPress={() => updateQty(entry.product._id, -1)}
-                      style={[styles.qtyBtn, { borderColor: colors.border }]}
-                    >
-                      {entry.quantity === 1 ? (
-                        <Trash2 size={14} color="#ef4444" />
-                      ) : (
-                        <Minus size={14} color={colors.text} />
-                      )}
-                    </Pressable>
-                    <Text style={[styles.qtyText, { color: colors.text }]}>{entry.quantity}</Text>
-                    <Pressable
-                      onPress={() => updateQty(entry.product._id, 1)}
-                      style={[styles.qtyBtn, { borderColor: colors.border }]}
-                    >
-                      <Plus size={14} color={colors.text} />
-                    </Pressable>
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-
-            <TextInput
-              value={shippingAddress}
-              onChangeText={setShippingAddress}
-              placeholder="Delivery address..."
-              placeholderTextColor={colors.textSecondary}
-              style={[
-                styles.addrInput,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.border,
-                  color: colors.text,
-                },
-              ]}
+            <AppButton
+              label={`Add • ${formatCurrency((quickProduct?.price || 0) * quickQty)}`}
+              onPress={() => {
+                if (quickProduct) addToCart(quickProduct, quickQty);
+                setQuickProduct(null);
+              }}
+              style={{ flex: 1 }}
             />
-
-            <Pressable
-              onPress={handlePlaceOrder}
-              disabled={placingOrder}
-              style={[styles.checkoutBtn, { backgroundColor: colors.primary }]}
-            >
-              <Text style={styles.checkoutText}>
-                {placingOrder ? 'Placing Order...' : `Place Order ($${totalAmount.toFixed(2)})`}
-              </Text>
-            </Pressable>
           </View>
+        }
+      >
+        {quickProduct ? (
+          <>
+            <Image
+              source={{ uri: getSafeImageUrl(quickProduct.image || quickProduct.imageUrl) }}
+              style={{ width: '100%', height: 210, borderRadius: 14 }}
+              contentFit="cover"
+            />
+            <View style={styles.rowBetween}>
+              <Text style={{ color: colors.success, fontSize: 22, fontWeight: '900' }}>
+                {formatCurrency(quickProduct.price)}
+              </Text>
+              <StatusBadge
+                label={typeof quickProduct.stock === 'number' ? `${quickProduct.stock} in stock` : 'In Stock'}
+                tone={typeof quickProduct.stock === 'number' && quickProduct.stock <= 0 ? 'danger' : 'success'}
+              />
+            </View>
+            <Text style={{ color: colors.textSecondary, fontSize: 13.5, lineHeight: 20 }}>
+              {quickProduct.description || 'Official GymSync Store product backed by quality guarantee.'}
+            </Text>
+          </>
+        ) : null}
+      </ModalSheet>
+
+      {/* Cart Sheet */}
+      <ModalSheet
+        visible={cartOpen && !checkoutOpen}
+        title="Your Cart"
+        subtitle={`${totalCount} items`}
+        onClose={() => setCartOpen(false)}
+        footer={
+          <AppButton
+            label={`Proceed to Checkout • ${formatCurrency(totalAmount)}`}
+            onPress={() => setCheckoutOpen(true)}
+          />
+        }
+      >
+        {cart.map((entry) => (
+          <View
+            key={entry.product._id}
+            style={[styles.cartRow, { backgroundColor: colors.inputBg, borderColor: colors.border }]}
+          >
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }} numberOfLines={1}>
+                {entry.product.name}
+              </Text>
+              <Text style={{ color: colors.success, fontWeight: '800', fontSize: 13 }}>
+                {formatCurrency(entry.product.price * entry.quantity)}
+              </Text>
+            </View>
+            <View style={styles.qtyRow}>
+              <Pressable onPress={() => updateQty(entry.product._id, -1)} style={[styles.qtyBtn, { borderColor: colors.border }]}>
+                {entry.quantity === 1 ? <Trash2 size={14} color={colors.danger} /> : <Minus size={14} color={colors.text} />}
+              </Pressable>
+              <Text style={{ color: colors.text, fontWeight: '800', minWidth: 18, textAlign: 'center' }}>
+                {entry.quantity}
+              </Text>
+              <Pressable onPress={() => updateQty(entry.product._id, 1)} style={[styles.qtyBtn, { borderColor: colors.border }]}>
+                <Plus size={14} color={colors.text} />
+              </Pressable>
+            </View>
+          </View>
+        ))}
+      </ModalSheet>
+
+      {/* Checkout & Payment Sheet */}
+      <ModalSheet
+        visible={checkoutOpen}
+        title="Checkout & Payment"
+        subtitle={`Total: ${formatCurrency(totalAmount)}`}
+        onClose={() => setCheckoutOpen(false)}
+        footer={
+          <AppButton
+            label={`Place Order • ${formatCurrency(totalAmount)}`}
+            onPress={handleCheckoutSubmit}
+            loading={placingOrder}
+          />
+        }
+      >
+        {isGuest ? (
+          <>
+            <FormField label="Full Name" inputProps={{ value: guestName, onChangeText: setGuestName, placeholder: 'Your name' }} />
+            <FormField label="Email" inputProps={{ value: guestEmail, onChangeText: setGuestEmail, placeholder: 'email@example.com', keyboardType: 'email-address' }} />
+            <FormField label="Phone" inputProps={{ value: guestPhone, onChangeText: setGuestPhone, placeholder: '03XX-XXXXXXX', keyboardType: 'phone-pad' }} />
+          </>
+        ) : null}
+        <FormField
+          label="Delivery Address"
+          inputProps={{ value: shippingAddress, onChangeText: setShippingAddress, multiline: true, placeholder: 'House, Street, Area, City' }}
+        />
+        <Text style={[styles.secLbl, { color: colors.textSecondary }]}>PAYMENT METHOD</Text>
+        <View style={styles.chipWrap}>
+          {availableMethods.map((m) => (
+            <FilterChip key={m} label={m} active={paymentMethod === m} onPress={() => setPaymentMethod(m)} />
+          ))}
         </View>
-      </Modal>
+        {selectedPayCfg?.accountNumber ? (
+          <View style={[styles.payInfoBox, { backgroundColor: colors.primarySoft }]}>
+            <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 12.5 }}>
+              Account: {selectedPayCfg.accountNumber}
+            </Text>
+            {selectedPayCfg.notes ? (
+              <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{selectedPayCfg.notes}</Text>
+            ) : null}
+          </View>
+        ) : null}
+        {paymentMethod !== 'Cash' ? (
+          <FormField
+            label="Transaction Reference / TID"
+            inputProps={{ value: txRef, onChangeText: setTxRef, placeholder: 'Enter payment reference ID' }}
+          />
+        ) : null}
+      </ModalSheet>
+
+      {/* Order Confirmed Modal */}
+      <ModalSheet
+        visible={Boolean(confirmedOrder)}
+        title="Order Confirmed!"
+        onClose={() => setConfirmedOrder(null)}
+        footer={<AppButton label="Done" onPress={() => setConfirmedOrder(null)} />}
+      >
+        <View style={{ alignItems: 'center', gap: 10, paddingVertical: 10 }}>
+          <CheckCircle2 size={44} color={colors.success} />
+          <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800', textAlign: 'center' }}>
+            Thank you for ordering from GymSync Store
+          </Text>
+          {confirmedOrder?.trackingCode ? (
+            <View style={[styles.codeBox, { backgroundColor: colors.inputBg, borderColor: colors.border }]}>
+              <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '700' }}>
+                TRACKING CODE
+              </Text>
+              <Text style={{ color: colors.primary, fontSize: 20, fontWeight: '900' }}>
+                {confirmedOrder.trackingCode}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </ModalSheet>
+
+      {/* Order Tracking Modal */}
+      <ModalSheet
+        visible={trackOpen}
+        title="Track Order"
+        onClose={() => setTrackOpen(false)}
+        footer={<AppButton label="Look Up Order" onPress={handleTrackOrder} loading={trackingLoading} />}
+      >
+        <FormField
+          label="Tracking Code or Order ID"
+          inputProps={{ value: trackCode, onChangeText: setTrackCode, placeholder: 'GS-ORD-XXXXXX', autoCapitalize: 'characters' }}
+        />
+        {trackedOrder ? (
+          <View style={[styles.payInfoBox, { backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border }]}>
+            <View style={styles.rowBetween}>
+              <Package size={18} color={colors.primary} />
+              <StatusBadge label={trackedOrder.orderStatus || 'Pending'} tone={statusTone(trackedOrder.orderStatus)} />
+            </View>
+            <Text style={{ color: colors.text, fontWeight: '800' }}>
+              {trackedOrder.trackingCode || trackedOrder.orderId}
+            </Text>
+            {trackedOrder.courierName ? (
+              <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>
+                Courier: {trackedOrder.courierName} {trackedOrder.trackingNumber || ''}
+              </Text>
+            ) : null}
+            {trackedOrder.estimatedDeliveryDate ? (
+              <Text style={{ color: colors.textSecondary, fontSize: 12.5 }}>
+                ETA: {formatShortDate(trackedOrder.estimatedDeliveryDate)}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </ModalSheet>
+
+      {/* Refund Modal */}
+      <ModalSheet
+        visible={Boolean(refundOrderId)}
+        title="Request Refund"
+        onClose={() => setRefundOrderId(null)}
+        footer={<AppButton label="Submit Request" onPress={handleSubmitRefund} />}
+      >
+        <FormField
+          label="Reason for Refund"
+          inputProps={{ value: refundReason, onChangeText: setRefundReason, multiline: true, placeholder: 'Describe the issue with your order...' }}
+        />
+      </ModalSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  controlsWrap: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6, gap: 10 },
+  headerControls: { padding: 14, paddingBottom: 8, gap: 10 },
+  trackBar: { gap: 8 },
+  searchRow: { flexDirection: 'row', gap: 8 },
   searchBox: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -435,45 +943,23 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   searchInput: { flex: 1, fontSize: 14 },
-  catRow: { gap: 8 },
-  catPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  catText: { fontSize: 12, fontWeight: '700' },
+  filterBtn: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   list: { padding: 14, gap: 10 },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 16,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-  },
-  thumb: { width: 56, height: 56, borderRadius: 12 },
-  iconBox: {
-    width: 56,
-    height: 56,
-    borderRadius: 12,
-    backgroundColor: 'rgba(168, 85, 247, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  meta: { flex: 1, minWidth: 0, gap: 3 },
-  name: { fontSize: 14, fontWeight: '700' },
-  cat: { fontSize: 12, fontWeight: '600' },
-  price: { color: '#10b981', fontSize: 14, fontWeight: '800' },
-  addBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  empty: { textAlign: 'center', padding: 28, fontSize: 13 },
+  gridList: { padding: 14, gap: 10 },
+  prodCard: { flex: 1, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  imgWrap: { position: 'relative' },
+  prodImg: { width: '100%', height: 136 },
+  wishBtn: { position: 'absolute', top: 8, right: 8, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  badgeOverlay: { position: 'absolute', top: 8, left: 8, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6 },
+  badgeOverlayText: { color: '#fff', fontSize: 9.5, fontWeight: '800' },
+  prodBody: { padding: 10, gap: 4 },
+  prodCat: { fontSize: 10.5, fontWeight: '700', textTransform: 'uppercase' },
+  prodName: { fontSize: 13.5, fontWeight: '800', minHeight: 35 },
+  prodPrice: { fontSize: 14, fontWeight: '900' },
+  addCircle: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  orderCard: { borderRadius: 14, borderWidth: 1, padding: 13, gap: 6 },
+  orderCode: { fontSize: 15, fontWeight: '900' },
   cartBar: {
     position: 'absolute',
     left: 14,
@@ -485,67 +971,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    shadowColor: '#000',
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 6,
   },
-  cartBarLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cartBarText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  cartBarTotal: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    justifyContent: 'flex-end',
-  },
-  modalCard: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 1,
-    padding: 18,
-    gap: 12,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  modalTitle: { fontSize: 18, fontWeight: '800', flex: 1 },
-  modalImg: { width: '100%', height: 180, borderRadius: 14 },
-  detailDesc: { fontSize: 13, lineHeight: 20 },
-  modalFooter: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 4 },
-  modalPrice: { color: '#10b981', fontSize: 20, fontWeight: '800' },
-  checkoutBtn: {
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkoutText: { color: '#ffffff', fontSize: 14, fontWeight: '800' },
-  cartRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
+  cartBarText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  cartBarTotal: { color: '#fff', fontSize: 14, fontWeight: '900' },
+  secLbl: { fontSize: 11, fontWeight: '800', letterSpacing: 0.7 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  cartRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1 },
   qtyRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  qtyBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qtyText: { fontSize: 14, fontWeight: '800', minWidth: 18, textAlign: 'center' },
-  addrInput: {
-    borderRadius: 12,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
+  qtyBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  payInfoBox: { borderRadius: 12, padding: 12, gap: 4 },
+  codeBox: { paddingHorizontal: 22, paddingVertical: 12, borderRadius: 12, borderWidth: 1, alignItems: 'center', gap: 3 },
 });

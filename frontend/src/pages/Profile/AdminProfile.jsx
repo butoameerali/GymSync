@@ -308,7 +308,7 @@ const AdminProfile = () => {
             {/* Launch Admin Portal (Port 5174) — Only shown to actual authorized admins */}
             <div className="admin-hero-actions">
               <a
-                href="http://localhost:5174/login"
+                href={import.meta.env.VITE_ADMIN_PORTAL_URL || 'http://localhost:5174/login'}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn btn-primary admin-panel-cta"
@@ -392,7 +392,7 @@ const AdminProfile = () => {
             </div>
 
             <div className="admin-modules-grid">
-              <a href="http://localhost:5174/login" target="_blank" rel="noopener noreferrer" className="admin-module-card">
+              <a href={import.meta.env.VITE_ADMIN_PORTAL_URL || 'http://localhost:5174/login'} target="_blank" rel="noopener noreferrer" className="admin-module-card">
                 <div className="module-icon-box blue">
                   <Users size={24} />
                 </div>
@@ -401,7 +401,7 @@ const AdminProfile = () => {
                 <span className="module-launch-link">Open on Port 5174 <ExternalLink size={14} /></span>
               </a>
 
-              <a href="http://localhost:5174/login" target="_blank" rel="noopener noreferrer" className="admin-module-card">
+              <a href={import.meta.env.VITE_ADMIN_PORTAL_URL || 'http://localhost:5174/login'} target="_blank" rel="noopener noreferrer" className="admin-module-card">
                 <div className="module-icon-box purple">
                   <Building2 size={24} />
                 </div>
@@ -410,7 +410,7 @@ const AdminProfile = () => {
                 <span className="module-launch-link">Open on Port 5174 <ExternalLink size={14} /></span>
               </a>
 
-              <a href="http://localhost:5174/login" target="_blank" rel="noopener noreferrer" className="admin-module-card">
+              <a href={import.meta.env.VITE_ADMIN_PORTAL_URL || 'http://localhost:5174/login'} target="_blank" rel="noopener noreferrer" className="admin-module-card">
                 <div className="module-icon-box amber">
                   <ShoppingBag size={24} />
                 </div>
@@ -419,7 +419,7 @@ const AdminProfile = () => {
                 <span className="module-launch-link">Open on Port 5174 <ExternalLink size={14} /></span>
               </a>
 
-              <a href="http://localhost:5174/login" target="_blank" rel="noopener noreferrer" className="admin-module-card">
+              <a href={import.meta.env.VITE_ADMIN_PORTAL_URL || 'http://localhost:5174/login'} target="_blank" rel="noopener noreferrer" className="admin-module-card">
                 <div className="module-icon-box red">
                   <ShieldAlert size={24} />
                 </div>

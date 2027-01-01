@@ -15,7 +15,7 @@ export default function AdminPortalRedirectNotice({ targetRole = 'Operational St
     return <Navigate to={getRoleRedirectPath(userRole)} replace />;
   }
 
-  const adminPortalUrl = 'http://localhost:5174/login';
+  const adminPortalUrl = import.meta.env.VITE_ADMIN_PORTAL_URL || 'http://localhost:5174/login';
   const returnPath = getRoleRedirectPath(userRole);
 
   return (

@@ -1,6 +1,6 @@
 import { Href, useRouter } from 'expo-router';
-import { ChevronRight, MessageSquare } from 'lucide-react-native';
-import React, { useCallback, useEffect, useState } from 'react';
+import { ChevronRight, MessageSquare, Plus, Search, Sparkles } from 'lucide-react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -8,40 +8,44 @@ import {
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
+import { AppButton, EmptyState, ModalSheet, UserAvatar } from '../../components/ui/Primitives';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../hooks/use-theme';
-import { apiRequest } from '../../services/api';
+import { apiGet } from '../../services/api';
+import { asArray, formatRelativeTime, stripMarkdown } from '../../utils/format';
 
 interface ConversationItem {
   id?: string;
   name?: string;
-  contactName?: string;
+  role?: string;
   lastMessage?: string;
+  lastMessageTime?: string;
   unreadCount?: number;
 }
 
-function getContactDisplayName(item: ConversationItem): string {
-  return (item.contactName || item.name || item.id || 'GymSync Member').trim();
-}
-
-function stripMarkdownPreview(text?: string): string {
-  if (!text) return 'Tap to open chat';
-  return text
-    .replace(/[#*_`~>-]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+interface DirectoryUser {
+  _id?: string;
+  name: string;
+  role?: string;
+  profilePic?: string;
 }
 
 export default function MessagesTabScreen() {
   const colors = useTheme();
   const router = useRouter();
-  const { isGuest } = useAuth();
+  const { userName, isGuest } = useAuth();
 
   const [conversations, setConversations] = useState<ConversationItem[]>([]);
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
+  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [users, setUsers] = useState<DirectoryUser[]>([]);
+  const [userSearch, setUserSearch] = useState('');
 
   const loadConversations = useCallback(async () => {
     if (isGuest) {
@@ -50,22 +54,47 @@ export default function MessagesTabScreen() {
       return;
     }
     try {
-      const data = await apiRequest<ConversationItem[] | { conversations?: ConversationItem[] }>(
-        '/chat/conversations'
+      const data = await apiGet<ConversationItem[] | { conversations?: ConversationItem[] }>(
+        `/chat/conversations/${encodeURIComponent(userName)}`
       );
-      const list = Array.isArray(data) ? data : data?.conversations || [];
-      setConversations(list);
+      setConversations(asArray<ConversationItem>(data, 'conversations'));
     } catch {
       setConversations([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [isGuest]);
+  }, [isGuest, userName]);
 
   useEffect(() => {
     loadConversations();
   }, [loadConversations]);
+
+  const openNewChat = async () => {
+    setNewChatOpen(true);
+    try {
+      const data = await apiGet<DirectoryUser[] | { users?: DirectoryUser[] }>('/users');
+      setUsers(
+        asArray<DirectoryUser>(data, 'users').filter(
+          (u) => u.name && u.name.toLowerCase() !== userName.toLowerCase()
+        )
+      );
+    } catch {
+      setUsers([]);
+    }
+  };
+
+  const filteredConvos = useMemo(() => {
+    if (!query.trim()) return conversations;
+    const q = query.trim().toLowerCase();
+    return conversations.filter((c) => (c.name || c.id || '').toLowerCase().includes(q));
+  }, [conversations, query]);
+
+  const filteredUsers = useMemo(() => {
+    if (!userSearch.trim()) return users.slice(0, 30);
+    const q = userSearch.trim().toLowerCase();
+    return users.filter((u) => u.name.toLowerCase().includes(q)).slice(0, 30);
+  }, [userSearch, users]);
 
   if (loading) {
     return (
@@ -77,9 +106,35 @@ export default function MessagesTabScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      {!isGuest ? (
+        <View style={styles.topRow}>
+          <View
+            style={[
+              styles.searchBox,
+              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
+            ]}
+          >
+            <Search size={16} color={colors.textSecondary} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search conversations..."
+              placeholderTextColor={colors.textMuted}
+              style={[styles.searchInput, { color: colors.text }]}
+            />
+          </View>
+          <Pressable
+            onPress={openNewChat}
+            style={[styles.newBtn, { backgroundColor: colors.primary }]}
+          >
+            <Plus size={20} color="#fff" />
+          </Pressable>
+        </View>
+      ) : null}
+
       <FlatList
-        data={conversations}
-        keyExtractor={(item, idx) => `${getContactDisplayName(item)}-${idx}`}
+        data={filteredConvos}
+        keyExtractor={(item, idx) => `${item.name || item.id || 'chat'}-${idx}`}
         contentContainerStyle={styles.listContent}
         refreshControl={
           <RefreshControl
@@ -91,51 +146,112 @@ export default function MessagesTabScreen() {
           />
         }
         renderItem={({ item }) => {
-          const contact = getContactDisplayName(item);
+          const contact = (item.name || item.id || 'Member').trim();
+          const isAI = contact === 'GymSync AI';
           return (
-          <Pressable
-            onPress={() =>
-              router.push(`/chat/${encodeURIComponent(contact)}` as Href)
-            }
-            style={[
-              styles.row,
-              { backgroundColor: colors.backgroundElement, borderColor: colors.border },
-            ]}
-          >
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {(contact[0] || 'U').toUpperCase()}
-              </Text>
-            </View>
-            <View style={styles.meta}>
-              <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                {contact}
-              </Text>
-              <Text style={[styles.lastMsg, { color: colors.textSecondary }]} numberOfLines={1}>
-                {stripMarkdownPreview(item.lastMessage)}
-              </Text>
-            </View>
-            {item.unreadCount && item.unreadCount > 0 ? (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{item.unreadCount}</Text>
+            <Pressable
+              onPress={() => router.push(`/chat/${encodeURIComponent(contact)}` as Href)}
+              style={[
+                styles.row,
+                {
+                  backgroundColor: colors.backgroundElement,
+                  borderColor: isAI ? 'rgba(139,92,246,0.35)' : colors.border,
+                },
+              ]}
+            >
+              {isAI ? (
+                <View style={[styles.aiAvatar, { backgroundColor: colors.purpleSoft }]}>
+                  <Sparkles size={19} color={colors.purple} />
+                </View>
+              ) : (
+                <UserAvatar name={contact} size={42} />
+              )}
+              <View style={styles.meta}>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+                    {contact}
+                  </Text>
+                  {item.lastMessageTime ? (
+                    <Text style={{ color: colors.textMuted, fontSize: 11 }}>
+                      {formatRelativeTime(item.lastMessageTime)}
+                    </Text>
+                  ) : null}
+                </View>
+                <Text style={[styles.lastMsg, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {stripMarkdown(item.lastMessage || 'Tap to open chat')}
+                </Text>
               </View>
-            ) : (
-              <ChevronRight size={16} color={colors.textSecondary} />
-            )}
-          </Pressable>
+              {item.unreadCount && item.unreadCount > 0 ? (
+                <View style={[styles.badge, { backgroundColor: colors.primary }]}>
+                  <Text style={styles.badgeText}>{item.unreadCount}</Text>
+                </View>
+              ) : (
+                <ChevronRight size={16} color={colors.textSecondary} />
+              )}
+            </Pressable>
           );
         }}
         ListEmptyComponent={
-          <View style={styles.emptyBox}>
-            <MessageSquare size={28} color={colors.textSecondary} />
-            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-              {isGuest
-                ? 'Sign in to message trainers and friends.'
-                : 'No conversations yet.'}
-            </Text>
-          </View>
+          <EmptyState
+            icon={<MessageSquare size={26} color={colors.primary} />}
+            title={isGuest ? 'Sign In to Message' : 'No Conversations Yet'}
+            message={
+              isGuest
+                ? 'Chat with GymSync AI, trainers, and friends once signed in.'
+                : 'Tap the + button to start a conversation.'
+            }
+            actionLabel={isGuest ? 'Sign In' : 'New Chat'}
+            onAction={() => (isGuest ? router.push('/(auth)/login' as Href) : openNewChat())}
+          />
         }
       />
+
+      <ModalSheet
+        visible={newChatOpen}
+        title="Start New Chat"
+        onClose={() => setNewChatOpen(false)}
+      >
+        <View
+          style={[
+            styles.searchBox,
+            { backgroundColor: colors.inputBg, borderColor: colors.border, marginBottom: 4 },
+          ]}
+        >
+          <Search size={16} color={colors.textSecondary} />
+          <TextInput
+            value={userSearch}
+            onChangeText={setUserSearch}
+            placeholder="Find an athlete or trainer..."
+            placeholderTextColor={colors.textMuted}
+            style={[styles.searchInput, { color: colors.text }]}
+          />
+        </View>
+        {filteredUsers.map((u, i) => (
+          <Pressable
+            key={u._id || `u-${i}`}
+            onPress={() => {
+              setNewChatOpen(false);
+              router.push(`/chat/${encodeURIComponent(u.name)}` as Href);
+            }}
+            style={[styles.userPickRow, { borderBottomColor: colors.border }]}
+          >
+            <UserAvatar name={u.name} uri={u.profilePic} size={36} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: '700', fontSize: 14 }}>{u.name}</Text>
+              <Text style={{ color: colors.textMuted, fontSize: 11.5 }}>{u.role || 'Member'}</Text>
+            </View>
+          </Pressable>
+        ))}
+        <AppButton
+          label="Chat with GymSync AI"
+          variant="secondary"
+          icon={<Sparkles size={15} color={colors.purple} />}
+          onPress={() => {
+            setNewChatOpen(false);
+            router.push(`/chat/${encodeURIComponent('GymSync AI')}` as Href);
+          }}
+        />
+      </ModalSheet>
     </View>
   );
 }
@@ -143,38 +259,27 @@ export default function MessagesTabScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  listContent: { padding: 14, gap: 8 },
-  row: {
+  topRow: { flexDirection: 'row', gap: 8, padding: 14, paddingBottom: 6 },
+  searchBox: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: 14,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-  },
-  avatar: {
-    width: 42,
+    gap: 8,
+    paddingHorizontal: 12,
     height: 42,
     borderRadius: 12,
-    backgroundColor: 'rgba(59, 130, 246, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderWidth: 1,
   },
-  avatarText: { color: '#3b82f6', fontSize: 16, fontWeight: '800' },
+  searchInput: { flex: 1, fontSize: 14 },
+  newBtn: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  listContent: { padding: 14, gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 14, borderWidth: 1 },
+  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  aiAvatar: { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   meta: { flex: 1, minWidth: 0, gap: 2 },
-  name: { fontSize: 15, fontWeight: '700' },
-  lastMsg: { fontSize: 12 },
-  badge: {
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: '#2563eb',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 6,
-  },
+  name: { fontSize: 15, fontWeight: '700', flex: 1 },
+  lastMsg: { fontSize: 12.5 },
+  badge: { minWidth: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   badgeText: { color: '#ffffff', fontSize: 11, fontWeight: '800' },
-  emptyBox: { alignItems: 'center', padding: 36, gap: 10 },
-  emptyText: { fontSize: 13, textAlign: 'center' },
+  userPickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
 });

@@ -20,6 +20,7 @@ import SecurityPage from './pages/Security/SecurityPage';
 import AppConfigPage from './pages/AppConfig/AppConfigPage';
 import TrainerChatPage from './pages/Chat/TrainerChatPage';
 import StoreManagerPage from './pages/StoreManager/StoreManagerPage';
+import DiscountCampaignsPage from './pages/DiscountCampaigns/DiscountCampaignsPage';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import './styles/admin.css';
@@ -50,6 +51,19 @@ const ProtectedAdminRoute = ({ children, allowedRoles }) => {
   return children;
 };
 
+const AdminHomeRoute = () => {
+  const { role } = useAdminAuth();
+  const roleNormalized = (role || '').toLowerCase().replace(/_/g, '');
+  if (roleNormalized === 'storemanager') return <Navigate to="/store-inventory" replace />;
+  if (roleNormalized === 'fitnessinstructor') return <Navigate to="/programs" replace />;
+  if (roleNormalized === 'complaintmoderator') return <Navigate to="/complaints" replace />;
+  return (
+    <AdminLayout>
+      <AdminOverviewPage />
+    </AdminLayout>
+  );
+};
+
 const AdminApp = () => {
   const { isLoggedIn } = useAdminAuth();
 
@@ -65,9 +79,7 @@ const AdminApp = () => {
           path="/"
           element={
             <ProtectedAdminRoute>
-              <AdminLayout>
-                <AdminOverviewPage />
-              </AdminLayout>
+              <AdminHomeRoute />
             </ProtectedAdminRoute>
           }
         />
@@ -147,6 +159,16 @@ const AdminApp = () => {
             <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin']}>
               <AdminLayout>
                 <PaymentsPage />
+              </AdminLayout>
+            </ProtectedAdminRoute>
+          }
+        />
+        <Route
+          path="/discount-campaigns"
+          element={
+            <ProtectedAdminRoute allowedRoles={['SuperAdmin', 'Admin']}>
+              <AdminLayout>
+                <DiscountCampaignsPage />
               </AdminLayout>
             </ProtectedAdminRoute>
           }

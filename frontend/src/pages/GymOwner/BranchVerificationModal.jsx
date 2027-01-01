@@ -22,15 +22,23 @@ import {
 import { toast } from 'react-toastify';
 import useMasterOptions from '../../hooks/useMasterOptions';
 
-const GYM_TYPES = [
+const FACILITY_TYPES = [
   'Unisex Fitness Center',
   'Men-Only Gym',
   'Women-Only Gym',
   '24/7 Access Club',
-  'CrossFit Box & Functional Fitness',
-  'Powerlifting & Heavy Strength Club',
-  'Mixed Martial Arts & Combat Center',
-  'Boutique Yoga & Pilates Studio'
+  'Yoga & Pilates Studio',
+  'Futsal & Indoor Football Turf',
+  'Badminton / Tennis / Padel Court',
+  'Swimming Pool & Aquatics Center',
+  'CrossFit & Functional Fitness Box',
+  'Powerlifting & Strength Club',
+  'Martial Arts & Combat Center',
+  'Cricket Net & Sports Complex',
+  'Cycling & Spin Studio',
+  'Dance & Aerobics Studio',
+  'Physiotherapy & Recovery Center',
+  'Multi-Sport Facility'
 ];
 
 const PAKISTANI_CITIES = [
@@ -118,7 +126,7 @@ function parseLocationInput(input) {
 }
 
 export default function BranchVerificationModal({ branch, onClose, onBranchUpdated }) {
-  const gymTypes = useMasterOptions('gymTypes', GYM_TYPES);
+  const gymTypes = useMasterOptions('gymTypes', FACILITY_TYPES);
   const cities = useMasterOptions('cities', PAKISTANI_CITIES);
   const [branchId, setBranchId] = useState(branch?._id || null);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -471,7 +479,8 @@ export default function BranchVerificationModal({ branch, onClose, onBranchUpdat
       if (!res.ok) throw new Error('Failed to retrieve document');
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
-      window.open(url, '_blank');
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setTimeout(() => window.URL.revokeObjectURL(url), 60000);
     } catch (err) {
       toast.error(err.message);
     }
@@ -584,16 +593,16 @@ export default function BranchVerificationModal({ branch, onClose, onBranchUpdat
               1. Facility Identity &amp; Physical Location
             </h3>
             <p className="branch-step-desc">
-              Enter official gym brand name, location address, and contact details.
+              Enter official facility brand name, category (gym, yoga, futsal, etc.), location address, and contact details.
             </p>
 
             <div className="branch-grid-2col">
               <div className="branch-form-group">
-                <label className="branch-form-label">Brand / Branch Name *</label>
+                <label className="branch-form-label">Facility / Branch Name *</label>
                 <input
                   type="text"
                   className="branch-input"
-                  placeholder="e.g. Iron Gym Gulberg Branch"
+                  placeholder="e.g. Clifton Wellness & Yoga Studio"
                   value={profile.branchName}
                   onChange={e => setProfile({ ...profile, branchName: e.target.value })}
                   required
@@ -601,7 +610,7 @@ export default function BranchVerificationModal({ branch, onClose, onBranchUpdat
               </div>
 
               <div className="branch-form-group">
-                <label className="branch-form-label">Gym Facility Type *</label>
+                <label className="branch-form-label">Facility Type *</label>
                 <select
                   className="branch-select"
                   value={profile.gymType}
@@ -660,8 +669,8 @@ export default function BranchVerificationModal({ branch, onClose, onBranchUpdat
                 </button>
               </div>
 
-              <p style={{ margin: '0 0 10px 0', fontSize: '0.82rem', color: 'var(--text-secondary, #94a3b8)' }}>
-                Paste your Google Maps link or coordinates (lat, lng) to fix your gym pin on member search:
+              <p style={{ margin: '0 0 10px 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                Paste your Google Maps link or coordinates (lat, lng) to fix your facility pin on member search:
               </p>
 
               <div style={{ display: 'flex', gap: '8px' }}>
@@ -834,7 +843,7 @@ export default function BranchVerificationModal({ branch, onClose, onBranchUpdat
                 maxLength={600}
                 required
               />
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '0.78rem', color: 'var(--text-secondary, #94a3b8)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                 <span>Minimum 15 characters required for administrative review.</span>
                 <span>{statementOfPurpose.length} / 600 characters</span>
               </div>
@@ -1058,7 +1067,7 @@ export default function BranchVerificationModal({ branch, onClose, onBranchUpdat
                 onChange={e => setTruthDeclaration(e.target.checked)}
                 style={{ marginTop: '3px' }}
               />
-              <span>I hereby declare that all submitted physical address data, location coordinates, ownership profile, and documents are genuine and accurate representations of active gym operations.</span>
+              <span>I hereby declare that all submitted physical address data, location coordinates, ownership profile, and documents are genuine and accurate representations of active facility operations.</span>
             </label>
 
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', cursor: 'pointer', fontSize: '0.85rem', color: 'var(--text-primary, #cbd5e1)' }}>
@@ -1081,7 +1090,7 @@ export default function BranchVerificationModal({ branch, onClose, onBranchUpdat
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          background: 'var(--panel-bg, #0f172a)',
+          background: 'var(--panel-bg)',
           flexShrink: 0
         }}>
           <div>

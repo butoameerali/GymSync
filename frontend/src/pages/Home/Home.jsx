@@ -61,16 +61,18 @@ const Home = () => {
       .finally(() => setLoading(false));
       
     const token = localStorage.getItem('gymsync_token');
-    fetch('/api/users', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-      .then(res => res.ok ? res.json() : [])
-      .then(users => {
-        const userMap = {};
-        if (Array.isArray(users)) {
-          users.forEach(u => { if (u && u.name) userMap[u.name] = u.profilePic; });
-        }
-        setGlobalUsers(userMap);
-      })
-      .catch(err => console.error(err));
+    if (token && !isGuest) {
+      fetch('/api/users', { headers: { Authorization: `Bearer ${token}` } })
+        .then(res => res.ok ? res.json() : [])
+        .then(users => {
+          const userMap = {};
+          if (Array.isArray(users)) {
+            users.forEach(u => { if (u && u.name) userMap[u.name] = u.profilePic; });
+          }
+          setGlobalUsers(userMap);
+        })
+        .catch(err => console.error(err));
+    }
   }, [userName, isGuest]);
 
   const handleFileSelect = (e) => {

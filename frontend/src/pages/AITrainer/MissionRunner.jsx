@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { 
   Target, Zap, Activity, CheckCircle, CameraOff, Play, 
   RotateCcw, Plus, SkipForward, ArrowRight, Video, Sparkles, 
-  ChevronRight, Dumbbell, Clock, ThumbsUp, Flame, Award, X, RefreshCw
+  ChevronRight, Dumbbell, Clock, ThumbsUp, Flame, Award, X, RefreshCw, Info
 } from 'lucide-react';
 import AIDetectorContainer from '../../ai-detectors/AIDetectorContainer';
 
@@ -75,6 +75,7 @@ export const MissionRunner = ({
   const [repsDone, setRepsDone] = useState(10);
   const [aiModeChoice, setAiModeChoice] = useState(null); // null | 'with_ai' | 'without_ai'
   const [mediaLoadError, setMediaLoadError] = useState(false);
+  const [showExerciseInfo, setShowExerciseInfo] = useState(false);
 
   useEffect(() => {
     if (typeof initialExerciseIndex === 'number' && initialExerciseIndex >= 0) {
@@ -84,6 +85,7 @@ export const MissionRunner = ({
 
   useEffect(() => {
     setMediaLoadError(false);
+    setShowExerciseInfo(false);
   }, [currentExIndex]);
   
   // Rest Timer State
@@ -560,9 +562,31 @@ export const MissionRunner = ({
   if (phase === 'active') {
     const progressPercent = Math.round(((currentExIndex) / totalExercises) * 100);
 
+    // Full-screen AI Camera mode — clean camera viewport with only a Back button
+    if (isCurrentExAiSupported && aiModeChoice === 'with_ai') {
+      return renderOverlay(
+        <div className="mission-camera-fullscreen">
+          <AIDetectorContainer
+            fullScreen
+            detectorId={currentEx.aiDetection?.detectorId || 'pushup_v1'}
+            exerciseName={currentEx.name || currentEx.exerciseName || currentEx.title || 'Exercise'}
+            onCompleteSession={(result) => {
+              const detectedCount = typeof result?.reps === 'number'
+                ? result.reps
+                : typeof result?.count === 'number'
+                  ? result.count
+                  : (result?.repCount || targetRepsForCurrent);
+              handleCompleteSet('ai', detectedCount);
+            }}
+            onFallbackToManual={() => setAiModeChoice(null)}
+          />
+        </div>
+      );
+    }
+
     return renderOverlay(
       <div className="mission-runner-overlay">
-        <div className="mission-runner-content active-exercise-card">
+        <div className={`mission-runner-content active-exercise-card${aiModeChoice === null ? ' no-scroll' : ''}`}>
           
           {/* Top Header Bar */}
           <div className="mission-active-header">
@@ -613,99 +637,117 @@ export const MissionRunner = ({
 
           {/* Exercise Heading */}
           <div className="mission-active-title-block">
-            <h2 className="mission-exercise-name">
-              {currentEx.name || currentEx.exerciseName || currentEx.title || 'Exercise'}
-            </h2>
+            <div className="mission-exercise-title-row">
+              <h2 className="mission-exercise-name">
+                {currentEx.name || currentEx.exerciseName || currentEx.title || 'Exercise'}
+              </h2>
+              <button
+                type="button"
+                className="mission-info-btn"
+                onClick={() => setShowExerciseInfo(true)}
+                title="Exercise Info, Form Cue & Alternatives"
+                aria-label="Exercise Info"
+              >
+                <Info size={16} />
+                <span>Info</span>
+              </button>
+            </div>
             <div className="mission-active-tags">
-              {currentEx.isWarmup ? (
-                <span className="mission-tag-badge" style={{ background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.3)' }}>
-                  <Flame size={14} /> Dynamic Warm-Up (#1)
-                </span>
-              ) : currentEx.isCardio ? (
-                <span className="mission-tag-badge" style={{ background: 'rgba(59, 130, 246, 0.15)', color: '#3b82f6', borderColor: 'rgba(59, 130, 246, 0.3)' }}>
-                  <Activity size={14} /> Cardio & Endurance
-                </span>
-              ) : currentEx.isCooldown ? (
-                <span className="mission-tag-badge" style={{ background: 'rgba(139, 92, 246, 0.15)', color: '#8b5cf6', borderColor: 'rgba(139, 92, 246, 0.3)' }}>
-                  <Award size={14} /> Cool-Down & Stretch
-                </span>
-              ) : (
-                <span className="mission-tag-badge">
-                  <Dumbbell size={14} /> {currentEx.targetMuscle || currentEx.target || currentEx.muscle || 'Target Muscle'}
-                </span>
-              )}
               <span className="mission-tag-badge highlight">
                 Set {currentSet} of {totalSetsForCurrent}
               </span>
-              {isCurrentExAiSupported && (
-                <span className="mission-tag-badge ai-badge">
-                  <Sparkles size={14} /> AI Trackable
-                </span>
-              )}
             </div>
+          </div>
 
-            {/* Form Cue & Movement Alternatives from Section 6 & 8 */}
-            {(currentEx.keyCue || currentEx.easierOption || currentEx.harderOption) && (
-              <div style={{
-                marginTop: '10px',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                background: 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255, 255, 255, 0.08)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px',
-                fontSize: '0.82rem'
-              }}>
-                {currentEx.keyCue && (
-                  <div style={{ color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <strong>💡 Form Cue:</strong> {currentEx.keyCue}
-                  </div>
-                )}
-                <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap', color: 'var(--text-secondary)' }}>
-                  {currentEx.easierOption && (
-                    <div>
-                      <span style={{ color: '#10b981', fontWeight: 600 }}>Easier:</span> {currentEx.easierOption}
+          {/* Exercise Info Modal (Target Muscle, Form Cue, Alternatives & Swap) */}
+          {showExerciseInfo && (
+            <div className="mission-exit-confirm-overlay" onClick={() => setShowExerciseInfo(false)}>
+              <div
+                className="mission-exit-confirm-card mission-info-popup"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mission-info-popup-header">
+                  <h3>{currentEx.name || currentEx.exerciseName || currentEx.title || 'Exercise Info'}</h3>
+                  <button
+                    type="button"
+                    className="mission-exit-btn"
+                    onClick={() => setShowExerciseInfo(false)}
+                    aria-label="Close Info"
+                    style={{ width: 30, height: 30, minWidth: 30 }}
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+
+                <div className="mission-info-popup-body">
+                  {(currentEx.targetMuscle || currentEx.target || currentEx.muscle) && (
+                    <div className="mission-info-section">
+                      <strong>Target Muscle:</strong> {currentEx.targetMuscle || currentEx.target || currentEx.muscle}
                     </div>
                   )}
-                  {currentEx.harderOption && (
-                    <div>
-                      <span style={{ color: '#f59e0b', fontWeight: 600 }}>Harder:</span> {currentEx.harderOption}
+
+                  {currentEx.keyCue && (
+                    <div className="mission-info-section cue">
+                      <strong>Form Cue:</strong> {currentEx.keyCue}
+                    </div>
+                  )}
+
+                  {(currentEx.easierOption || currentEx.harderOption) && (
+                    <div className="mission-info-section alternatives">
+                      {currentEx.easierOption && (
+                        <div>
+                          <span style={{ color: '#10b981', fontWeight: 700 }}>Easier:</span> {currentEx.easierOption}
+                        </div>
+                      )}
+                      {currentEx.harderOption && (
+                        <div>
+                          <span style={{ color: '#f59e0b', fontWeight: 700 }}>Harder:</span> {currentEx.harderOption}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {currentEx.instructions && currentEx.instructions !== 'Follow AI targets' && (
+                    <div className="mission-info-section">
+                      <strong>Instructions:</strong> {currentEx.instructions}
+                    </div>
+                  )}
+
+                  {!currentEx.keyCue && !currentEx.easierOption && !currentEx.harderOption && (!currentEx.instructions || currentEx.instructions === 'Follow AI targets') && (
+                    <div className="mission-info-section">
+                      Focus on controlled movement and full range of motion.
                     </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={handleOpenSwapModal}
-                  style={{
-                    alignSelf: 'flex-start',
-                    marginTop: '2px',
-                    background: 'rgba(59, 130, 246, 0.14)',
-                    border: '1px solid rgba(59, 130, 246, 0.35)',
-                    color: '#60a5fa',
-                    borderRadius: '8px',
-                    padding: '4px 10px',
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px'
-                  }}
-                >
-                  <RefreshCw size={12} /> Swap Exercise
-                </button>
+
+                <div className="mission-info-popup-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowExerciseInfo(false);
+                      handleOpenSwapModal();
+                    }}
+                    className="mission-info-swap-btn"
+                  >
+                    <RefreshCw size={14} /> Swap Exercise
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => setShowExerciseInfo(false)}
+                  >
+                    Got It
+                  </button>
+                </div>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* ── SCENARIO A: AI Choice Mode for AI-Supported Exercises ── */}
           {isCurrentExAiSupported && aiModeChoice === null && (
             <div className="mission-ai-choice-panel">
               <div className="mission-ai-choice-header">
-                <Sparkles size={28} color="#10b981" />
                 <h3>Choose How to Track Set {currentSet}</h3>
-                <p>This exercise supports automatic real-time camera pose tracking.</p>
               </div>
 
               <div className="mission-ai-choice-cards">
@@ -714,11 +756,11 @@ export const MissionRunner = ({
                   onClick={() => setAiModeChoice('with_ai')}
                 >
                   <div className="choice-icon-wrap">
-                    <Video size={28} color="#10b981" />
+                    <Video size={26} color="#10b981" />
                   </div>
                   <div className="choice-text">
                     <h4>Track with AI Camera</h4>
-                    <p>Automatic rep counting, posture form accuracy & audio cues.</p>
+                    <p>Full-screen camera & auto rep counting</p>
                   </div>
                   <ChevronRight size={20} color="#10b981" />
                 </button>
@@ -728,41 +770,15 @@ export const MissionRunner = ({
                   onClick={() => setAiModeChoice('without_ai')}
                 >
                   <div className="choice-icon-wrap">
-                    <Play size={28} color="#3b82f6" />
+                    <Play size={26} color="#3b82f6" />
                   </div>
                   <div className="choice-text">
-                    <h4>Track Manually (Without AI)</h4>
-                    <p>Standard workout tracker with rep logger & rest timer.</p>
+                    <h4>Track Manually</h4>
+                    <p>Log reps with rest timer</p>
                   </div>
                   <ChevronRight size={20} color="#3b82f6" />
                 </button>
               </div>
-            </div>
-          )}
-
-          {/* ── SCENARIO B: AI Camera Mode Active ── */}
-          {isCurrentExAiSupported && aiModeChoice === 'with_ai' && (
-            <div className="mission-camera-container">
-              <div className="mission-camera-top-action">
-                <button 
-                  className="btn btn-sm btn-secondary"
-                  onClick={() => setAiModeChoice('without_ai')}
-                >
-                  <CameraOff size={14} /> Switch to Manual Mode
-                </button>
-              </div>
-
-              <AIDetectorContainer
-                detectorId={currentEx.aiDetection?.detectorId || 'pushup_v1'}
-                exerciseName={currentEx.name || 'Pushup'}
-                onCompleteSession={(result) => {
-                  const detectedCount = typeof result?.count === 'number' 
-                    ? result.count 
-                    : (result?.repCount || targetRepsForCurrent);
-                  handleCompleteSet('ai', detectedCount);
-                }}
-                onFallbackToManual={() => setAiModeChoice('without_ai')}
-              />
             </div>
           )}
 

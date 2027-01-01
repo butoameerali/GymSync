@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CheckCircle, XCircle, CreditCard, DollarSign, Award, Save, RefreshCw, Shield, Lock, X } from 'lucide-react';
+import { CheckCircle, XCircle, CreditCard, DollarSign, Award, Save, RefreshCw, Shield, Lock, X, Search, Download } from 'lucide-react';
 import { toast } from 'react-toastify';
 
 const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
@@ -24,6 +24,77 @@ const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
   const [cashbackContent, setCashbackContent] = useState('');
   const [cashbackAmount, setCashbackAmount] = useState(15);
   const [isCreatingCashback, setIsCreatingCashback] = useState(false);
+
+  // Full Transaction Ledger State
+  const [historyItems, setHistoryItems] = useState([]);
+  const [historyMeta, setHistoryMeta] = useState({ total: 0, page: 1, totalPages: 1, completedVolume: 0, completedCount: 0 });
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyStatus, setHistoryStatus] = useState('All');
+  const [historyMethod, setHistoryMethod] = useState('All');
+  const [historyPage, setHistoryPage] = useState(1);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const fetchHistory = async (targetPage = historyPage) => {
+    setLoadingHistory(true);
+    try {
+      const headers = { 'Authorization': `Bearer ${(localStorage.getItem('gymsync_admin_token') || localStorage.getItem('gymsync_token')) || ''}` };
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        limit: '15',
+        status: historyStatus,
+        method: historyMethod,
+        ...(historySearch.trim() ? { search: historySearch.trim() } : {})
+      });
+      const res = await fetch(`/api/payments/admin/history?${params.toString()}`, { headers });
+      if (res.ok) {
+        const data = await res.json();
+        setHistoryItems(Array.isArray(data.items) ? data.items : []);
+        setHistoryMeta({
+          total: data.total || 0,
+          page: data.page || 1,
+          totalPages: data.totalPages || 1,
+          completedVolume: data.completedVolume || 0,
+          completedCount: data.completedCount || 0
+        });
+      }
+    } catch (err) {
+      console.error('Failed to load payment history:', err);
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchHistory(historyPage);
+  }, [historyStatus, historyMethod, historyPage]);
+
+  const handleExportHistoryCsv = () => {
+    if (historyItems.length === 0) {
+      toast.info('No transactions to export');
+      return;
+    }
+    const headers = ['Date', 'Payment ID', 'Member', 'Gym', 'Type', 'Method', 'Amount', 'Status', 'Reference'];
+    const escape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = historyItems.map(p => [
+      p.createdAt ? new Date(p.createdAt).toISOString() : '',
+      p.paymentId || '',
+      p.userName || '',
+      p.gymName || '',
+      p.paymentType || '',
+      p.paymentMethod || '',
+      p.amount ?? 0,
+      p.status || '',
+      p.transactionRef || p.trackingCode || ''
+    ].map(escape).join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gymsync-payments-page-${historyMeta.page}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   useEffect(() => {
     fetchPaymentData();
@@ -277,7 +348,7 @@ const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
                     <td>{p.paymentMethod}</td>
                     <td><strong>${p.amount}</strong></td>
                     <td>
-                      {p.screenshotUrl ? (
+                      {p.screenshotUrl && /^(https?:\/\/|data:image\/)/i.test(p.screenshotUrl) ? (
                         <a href={p.screenshotUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary-accent)' }}>
                           View Screenshot Proof
                         </a>
@@ -311,7 +382,117 @@ const PaymentManagement = ({ isSeniorAdmin, onRefresh }) => {
         )}
       </div>
 
-      {/* 2. Payment Configuration Settings */}
+      {/* 2. Full Payment Transaction Ledger & History */}
+      <div className="glass-panel" style={{ padding: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h3 style={{ margin: 0 }}>Transaction Ledger &amp; Payment History</h3>
+            <p style={{ margin: '4px 0 0 0', color: 'var(--text-secondary)', fontSize: '0.86rem' }}>
+              {historyMeta.total} matching records • Completed volume: <strong style={{ color: '#10b981' }}>${historyMeta.completedVolume.toLocaleString()}</strong> ({historyMeta.completedCount} settled)
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <button type="button" className="btn btn-outline btn-sm" onClick={handleExportHistoryCsv}>
+              <Download size={14} /> Export CSV
+            </button>
+            <button type="button" className="btn btn-outline btn-sm" onClick={() => fetchHistory(historyPage)}>
+              <RefreshCw size={14} /> Refresh
+            </button>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '16px' }}>
+          <form
+            onSubmit={(e) => { e.preventDefault(); setHistoryPage(1); fetchHistory(1); }}
+            style={{ display: 'flex', gap: '8px', flex: 1, minWidth: '220px' }}
+          >
+            <input
+              type="text"
+              className="search-input"
+              placeholder="Search member, gym, TID, or payment ID..."
+              value={historySearch}
+              onChange={(e) => setHistorySearch(e.target.value)}
+              style={{ flex: 1 }}
+            />
+            <button type="submit" className="btn btn-primary btn-sm">
+              <Search size={14} />
+            </button>
+          </form>
+          <select className="search-input" style={{ width: 'auto' }} value={historyStatus} onChange={(e) => { setHistoryPage(1); setHistoryStatus(e.target.value); }}>
+            <option value="All">All Statuses</option>
+            <option value="Completed">Completed</option>
+            <option value="PendingApproval">Pending Approval</option>
+            <option value="PendingCash">Pending Cash</option>
+            <option value="Rejected">Rejected</option>
+          </select>
+          <select className="search-input" style={{ width: 'auto' }} value={historyMethod} onChange={(e) => { setHistoryPage(1); setHistoryMethod(e.target.value); }}>
+            <option value="All">All Methods</option>
+            <option value="Easypaisa">Easypaisa</option>
+            <option value="JazzCash">JazzCash</option>
+            <option value="BankTransfer">Bank Transfer</option>
+            <option value="Stripe">Stripe</option>
+            <option value="Cash">Cash</option>
+          </select>
+        </div>
+
+        <div className="table-responsive">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Member</th>
+                <th>Facility / Type</th>
+                <th>Method</th>
+                <th>Amount</th>
+                <th>Reference</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loadingHistory ? (
+                <tr><td colSpan="7" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-secondary)' }}>Loading transaction history...</td></tr>
+              ) : historyItems.length === 0 ? (
+                <tr><td colSpan="7" style={{ textAlign: 'center', padding: '24px', color: 'var(--text-secondary)' }}>No transactions found matching filters.</td></tr>
+              ) : historyItems.map((p) => (
+                <tr key={p._id}>
+                  <td style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                    {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : 'N/A'}
+                  </td>
+                  <td><strong>{p.userName || 'Member'}</strong></td>
+                  <td>
+                    <div>{p.gymName || 'Platform'}</div>
+                    <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>{p.paymentType || 'GymMembership'}</div>
+                  </td>
+                  <td>{p.paymentMethod}</td>
+                  <td><strong>${p.amount}</strong></td>
+                  <td style={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{p.transactionRef || p.trackingCode || p.paymentId || '—'}</td>
+                  <td>
+                    <span className={`status-pill ${p.status === 'Completed' ? 'approved' : p.status === 'Rejected' ? 'rejected' : 'pending'}`}>
+                      {p.status}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {historyMeta.totalPages > 1 && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '14px', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+            <span>Page {historyMeta.page} of {historyMeta.totalPages}</span>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <button type="button" className="btn btn-outline btn-sm" disabled={historyMeta.page <= 1} onClick={() => setHistoryPage(p => Math.max(1, p - 1))}>
+                Previous
+              </button>
+              <button type="button" className="btn btn-outline btn-sm" disabled={historyMeta.page >= historyMeta.totalPages} onClick={() => setHistoryPage(p => Math.min(historyMeta.totalPages, p + 1))}>
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 3. Payment Configuration Settings */}
       {isSeniorAdmin && (
         <div className="glass-panel" style={{ padding: '24px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>

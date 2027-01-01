@@ -9,6 +9,7 @@ export const securityHeaders = (req, res, next) => {
   // res.setHeader('X-Frame-Options', 'DENY'); -- disabled: blocks Google OAuth popup
   res.setHeader('X-XSS-Protection', '1; mode=block');
   res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
 };
 
@@ -16,7 +17,7 @@ export const securityHeaders = (req, res, next) => {
 export const rateLimiter = (options = { windowMs: 15 * 60 * 1000, max: 100, scope: 'global' }) => {
   return async (req, res, next) => {
     try {
-      const ip = req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1';
+      const ip = req.ip || req.socket?.remoteAddress || '127.0.0.1';
       const key = `${options.scope || 'global'}:${ip}`;
       const now = new Date();
       const resetAt = new Date(now.getTime() + options.windowMs);

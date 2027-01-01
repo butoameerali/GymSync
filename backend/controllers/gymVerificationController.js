@@ -18,7 +18,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PRIVATE_DOCS_DIR = process.env.VERCEL
   ? '/tmp/gymsync_private_docs'
-  : path.resolve(__dirname, '..', 'uploads', 'private_docs');
+  : path.resolve(__dirname, '..', 'private_docs');
 try {
   if (!fs.existsSync(PRIVATE_DOCS_DIR)) {
     fs.mkdirSync(PRIVATE_DOCS_DIR, { recursive: true });
@@ -30,7 +30,7 @@ try {
 /**
  * Get or automatically create the organization for the current GymOwner
  */
-const getOrCreateOwnerOrganization = async (user, orgName = 'My Gym Organization') => {
+const getOrCreateOwnerOrganization = async (user, orgName = 'My Facility Organization') => {
   let org = await Organization.findOne({ owner: user._id });
   if (!org) {
     org = await Organization.create({
@@ -90,7 +90,8 @@ export const getOwnerBranches = async (req, res) => {
         address: b.address || b.location || '',
         location: b.location || '',
         coordinates: b.coordinates || null,
-        gymType: b.gymType || 'Commercial Gym',
+        gymType: b.gymType || 'Fitness Facility',
+        facilityType: b.gymType || 'Fitness Facility',
         approvalStatus: b.approvalStatus || 'Draft',
         monthlyFee: b.monthlyFee || 0,
         admissionFee: b.admissionFee || 0,
@@ -143,6 +144,7 @@ export const saveBranchDraft = async (req, res) => {
       placeId,
       googleMapsUrl,
       gymType,
+      facilityType,
       monthlyFee,
       admissionFee,
       securityDeposit,
@@ -189,7 +191,8 @@ export const saveBranchDraft = async (req, res) => {
         branch.name = branchName.trim();
         branch.branchName = branchName.trim();
       }
-      if (gymType !== undefined) branch.gymType = gymType;
+      const resolvedFacilityType = gymType !== undefined ? gymType : facilityType;
+      if (resolvedFacilityType !== undefined) branch.gymType = resolvedFacilityType;
       if (country !== undefined) branch.country = country;
       if (city !== undefined) branch.city = city;
       if (address !== undefined) {
@@ -216,7 +219,6 @@ export const saveBranchDraft = async (req, res) => {
     if (description !== undefined) branch.description = description;
     if (contactPhone !== undefined) branch.contactPhone = contactPhone;
     if (contactEmail !== undefined) branch.contactEmail = contactEmail;
-    if (gymType !== undefined) branch.gymType = gymType;
 
     if (monthlyFee !== undefined) {
       const parsed = Number(monthlyFee);
@@ -520,15 +522,32 @@ export const submitBranchForVerification = async (req, res) => {
       return res.status(400).json({ message: 'Please save branch details and upload verification documents first' });
     }
 
-    // Required documents check: only Business Registration and Owner CNIC are required
+    // Required profile completeness check before submission
+    const missingProfileFields = [];
+    if (!branch.name || !branch.name.trim()) missingProfileFields.push('Facility Name');
+    if (!branch.gymType || !branch.gymType.trim()) missingProfileFields.push('Facility Type (e.g. Gym, Yoga Studio, Futsal Turf)');
+    if (!branch.city || !branch.city.trim()) missingProfileFields.push('City');
+    if (!branch.address || !branch.address.trim()) missingProfileFields.push('Physical Street Address');
+    if (
+      branch.coordinates?.lat == null ||
+      branch.coordinates?.lng == null ||
+      !Number.isFinite(Number(branch.coordinates.lat)) ||
+      !Number.isFinite(Number(branch.coordinates.lng))
+    ) {
+      missingProfileFields.push('Verified GPS / Map Coordinates (lat, lng)');
+    }
+    if (!application.applicantDetails?.legalName?.trim()) missingProfileFields.push('Applicant Legal Name');
+    if (!application.applicantDetails?.phone?.trim()) missingProfileFields.push('Applicant Contact Phone');
+
+    // Required documents check: Business Registration and Owner CNIC
     const docTypesUploaded = application.documents.map(d => d.documentType);
-    const missingDocs = [];
+    const missingDocs = [...missingProfileFields];
     if (!docTypesUploaded.includes('BusinessRegistration')) missingDocs.push('Business Registration / Commercial License / NTN');
     if (!docTypesUploaded.includes('CNIC')) missingDocs.push('Owner CNIC or Identity Document');
 
     if (missingDocs.length > 0) {
       return res.status(400).json({
-        message: 'Missing mandatory verification documents',
+        message: 'Missing mandatory verification details or documents',
         missingRequirements: missingDocs
       });
     }
@@ -633,9 +652,13 @@ export const downloadVerificationDocument = async (req, res) => {
       return res.status(500).json({ message: 'Integrity check failed: document could not be decrypted.' });
     }
 
+    const safeFilename = String(doc.originalFilename || 'document')
+      .replace(/[\r\n"\\]/g, '_')
+      .slice(0, 180);
     res.setHeader('Content-Type', doc.mimeType || 'application/octet-stream');
     res.setHeader('Content-Length', decrypted.length);
-    res.setHeader('Content-Disposition', `inline; filename="${doc.originalFilename}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', `inline; filename="${safeFilename}"`);
     return res.end(decrypted);
   } catch (error) {
     console.error('downloadVerificationDocument error:', error);
@@ -805,7 +828,7 @@ export const getAdminVerificationQueue = async (req, res) => {
 
     const applications = await VerificationApplication.find(filter)
       .populate('organization', 'name legalName businessEmail businessPhone')
-      .populate('branch', 'name branchName city country address location approvalStatus monthlyFee facilities')
+      .populate('branch', 'name branchName gymType city country address location approvalStatus monthlyFee facilities trainerIncluded trainerPolicy coordinates timings')
       .populate('applicant', 'name email phone')
       .populate('documents.document', 'documentType originalFilename mimeType fileSizeBytes createdAt')
       .sort({ updatedAt: -1 });
@@ -820,9 +843,14 @@ export const getAdminVerificationQueue = async (req, res) => {
         _id: app.branch?._id,
         name: app.branch?.name || '',
         branchName: app.branch?.branchName || '',
-        gymType: app.branch?.gymType || '',
+        gymType: app.branch?.gymType || 'Fitness Facility',
+        facilityType: app.branch?.gymType || 'Fitness Facility',
         city: app.branch?.city || '',
         address: app.branch?.address || app.branch?.location || '',
+        monthlyFee: app.branch?.monthlyFee ?? 0,
+        trainerIncluded: Boolean(app.branch?.trainerIncluded),
+        trainerPolicy: app.branch?.trainerPolicy || null,
+        coordinates: app.branch?.coordinates || null,
         approvalStatus: app.branch?.approvalStatus || 'Draft'
       },
       applicant: {
@@ -891,6 +919,25 @@ export const reviewVerificationApplication = async (req, res) => {
     application.reviewedAt = now;
 
     if (action === 'APPROVE') {
+      // Enforce professional verification gates before approval
+      const allowedPreApproval = ['Pending Review', 'Under Review', 'More Information Required'];
+      if (!allowedPreApproval.includes(application.status)) {
+        return res.status(400).json({
+          message: `Cannot approve application in "${application.status}" status. Application must be submitted and pending review first.`
+        });
+      }
+      const docTypes = (application.documents || []).map(d => d.documentType);
+      const missingForApproval = [];
+      if (!docTypes.includes('BusinessRegistration')) missingForApproval.push('BusinessRegistration');
+      if (!docTypes.includes('CNIC')) missingForApproval.push('CNIC');
+      if (!branch.name || !branch.city || !branch.address) missingForApproval.push('Facility Name / City / Address');
+      if (missingForApproval.length > 0) {
+        return res.status(400).json({
+          message: 'Cannot approve facility: mandatory verification requirements are incomplete.',
+          missingRequirements: missingForApproval
+        });
+      }
+
       application.status = 'Approved';
       application.rejectionReason = '';
       application.missingRequirements = [];
@@ -942,7 +989,7 @@ export const reviewVerificationApplication = async (req, res) => {
     await application.save();
     await branch.save();
 
-    logAuditTrail(req.user.name, req.user.role, `Gym Verification: ${action}`, String(branch._id), `Application Ref: ${application.referenceId}. Notes: ${notes || ''}`, req);
+    logAuditTrail(req.user.name, req.user.role, `Facility Verification: ${action}`, String(branch._id), `Application Ref: ${application.referenceId}. Notes: ${notes || ''}`, req);
 
     try {
       let ownerDoc = null;
@@ -964,8 +1011,11 @@ export const reviewVerificationApplication = async (req, res) => {
       let notifMessage = '';
 
       if (action === 'APPROVE') {
-        notifTitle = 'Branch Verification Approved ✅';
-        notifMessage = `Congratulations! Your branch facility "${branchDisplayName}" has been officially verified and approved. Your facility is now LIVE and publicly listed on GymSync!`;
+        const isLiveNow = branch.isOnline && branch.subscriptionPaid;
+        notifTitle = 'Facility Verification Approved ✅';
+        notifMessage = isLiveNow
+          ? `Congratulations! Your facility "${branchDisplayName}" has been officially verified and approved. It is now LIVE and publicly listed on GymSync!`
+          : `Congratulations! Your facility "${branchDisplayName}" has been officially verified and approved. Complete the annual listing subscription fee from your dashboard to make it LIVE on GymSync.`;
       } else if (action === 'REQUEST_INFO') {
         const reqs = Array.isArray(application.missingRequirements) && application.missingRequirements.length > 0
           ? application.missingRequirements.join(', ')
@@ -1019,6 +1069,50 @@ export const reviewVerificationApplication = async (req, res) => {
   }
 };
 
+const ALLOWED_MAP_HOSTS = new Set([
+  'goo.gl',
+  'maps.app.goo.gl',
+  'google.com',
+  'www.google.com',
+  'maps.google.com'
+]);
+
+const isAllowedMapUrl = (rawUrl) => {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!ALLOWED_MAP_HOSTS.has(host)) return false;
+    if ((host === 'google.com' || host === 'www.google.com') && !parsed.pathname.startsWith('/maps')) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const safeFetchMapRedirect = async (initialUrl, maxRedirects = 5) => {
+  let currentUrl = initialUrl;
+  for (let i = 0; i <= maxRedirects; i += 1) {
+    if (!isAllowedMapUrl(currentUrl)) {
+      throw new Error('Disallowed redirect destination host');
+    }
+    const resp = await fetch(currentUrl, {
+      redirect: 'manual',
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+    });
+    if (resp.status >= 300 && resp.status < 400) {
+      const location = resp.headers.get('location');
+      if (!location) return { resp, finalUrl: currentUrl };
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+    return { resp, finalUrl: currentUrl };
+  }
+  throw new Error('Too many redirects while resolving map URL');
+};
+
 /**
  * Resolves coordinates from a Google Maps URL, address, or landmark query.
  * Follows redirects for shortened links (e.g. maps.app.goo.gl) and uses Nominatim for address geocoding.
@@ -1043,14 +1137,11 @@ export const resolveGymLocation = async (req, res) => {
       if (directMatch) {
         lat = parseFloat(directMatch[1]);
         lng = parseFloat(directMatch[2]);
-      } else if (finalUrl.includes('goo.gl') || finalUrl.includes('maps.app') || finalUrl.includes('google.com/maps')) {
-        // Follow redirect
+      } else if (isAllowedMapUrl(finalUrl)) {
+        // Follow redirect safely with strict host validation on every hop
         try {
-          const resp = await fetch(finalUrl, {
-            redirect: 'follow',
-            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
-          });
-          finalUrl = resp.url || finalUrl;
+          const { resp, finalUrl: resolvedFinalUrl } = await safeFetchMapRedirect(finalUrl);
+          finalUrl = resolvedFinalUrl || finalUrl;
           const redirectMatch = finalUrl.match(/@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) ||
             finalUrl.match(/[?&](?:q|ll|query|destination)=(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)/) ||
             finalUrl.match(/!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)/);

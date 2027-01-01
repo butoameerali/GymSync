@@ -81,6 +81,32 @@ const gymSchema = new mongoose.Schema({
     tomorrow: { type: String }
   },
   monthlyFee: { type: Number, default: 0, min: 0 },
+  hourlyRate: { type: Number, default: 0, min: 0 },
+  bookingMode: {
+    type: String,
+    enum: ['OpenAccess', 'SlotLocked'],
+    default: 'OpenAccess'
+  },
+  ownerPaymentAccounts: {
+    jazzCash: {
+      enabled: { type: Boolean, default: false },
+      accountTitle: { type: String, default: '', trim: true },
+      accountNumber: { type: String, default: '', trim: true }
+    },
+    easypaisa: {
+      enabled: { type: Boolean, default: false },
+      accountTitle: { type: String, default: '', trim: true },
+      accountNumber: { type: String, default: '', trim: true }
+    },
+    bankTransfer: {
+      enabled: { type: Boolean, default: false },
+      bankName: { type: String, default: '', trim: true },
+      accountTitle: { type: String, default: '', trim: true },
+      accountNumber: { type: String, default: '', trim: true },
+      iban: { type: String, default: '', trim: true }
+    },
+    cashPolicyNote: { type: String, default: 'Facility owner will message/confirm when cash payment is due before locking your slot.' }
+  },
   admissionFee: { type: Number, default: 0 },
   securityDeposit: { type: Number, default: 0, min: 0 },
   securityDepositRefundable: { type: Boolean, default: true },
@@ -92,6 +118,16 @@ const gymSchema = new mongoose.Schema({
     weekday: { type: String, default: '6:00 AM - 10:00 PM' },
     weekend: { type: String, default: '8:00 AM - 8:00 PM' }
   },
+  timeSlots: [{
+    label: { type: String, required: true, trim: true },       // e.g. "Morning 7:00 AM - 8:00 AM"
+    startTime: { type: String, default: '', trim: true },      // e.g. "07:00"
+    endTime: { type: String, default: '', trim: true },        // e.g. "08:00"
+    maxCapacity: { type: Number, required: true, min: 1, default: 10 },
+    isActive: { type: Boolean, default: true },
+    isLocked: { type: Boolean, default: false },
+    lockedByNote: { type: String, default: '' }
+  }],
+  requireOwnerApproval: { type: Boolean, default: true },
   femaleFriendly: { type: Boolean, default: false },
   femaleTrainerAvailable: { type: Boolean, default: false },
   ladiesHours: { type: String, default: '' },

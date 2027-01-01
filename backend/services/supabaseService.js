@@ -28,10 +28,14 @@ export const fetchAllPosts = async () => {
 
   if (isSupabaseConfigured() && supabase) {
     try {
-      const { data, error } = await supabase
+      const supabaseFetch = supabase
         .from('posts')
         .select('*')
         .order('created_at', { ascending: false });
+      const { data, error } = await Promise.race([
+        supabaseFetch,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Supabase posts timeout (2500ms)')), 2500))
+      ]);
 
       if (!error && Array.isArray(data)) {
         const existingMongoIds = new Set(mongoPosts.map(p => String(p._id)));

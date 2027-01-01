@@ -16,7 +16,7 @@ import { ChevronLeft, ChevronRight, X, Dumbbell, Zap, Clock, CheckCircle, Clipbo
  *  - Click  : opens inline detail panel for the selected date
  */
 const CalendarLegend = () => (
-  <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+  <div style={{ display: 'flex', gap: '18px', flexWrap: 'wrap', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--card-border)' }}>
     {[
       { color: '#10b981', label: 'Completed Workout' },
       { color: '#eab308', label: 'Today' },
@@ -177,20 +177,20 @@ const WorkoutCalendar = ({ history = [], aiPlan = null, workoutProgress = null }
       {/* ── DETAIL PANEL ── */}
       {selectedDate && (
         <div style={{
-          background: 'rgba(255,255,255,0.04)',
-          border: '1px solid rgba(255,255,255,0.1)',
+          background: 'var(--card-bg-light)',
+          border: '1px solid var(--card-border)',
           borderRadius: '16px',
           padding: '22px',
           marginBottom: '18px',
           animation: 'wc-fade-in 0.22s ease',
         }}>
           {/* header row */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', borderBottom: '1px solid rgba(255,255,255,0.07)', paddingBottom: '12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', borderBottom: '1px solid var(--card-border)', paddingBottom: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <button
                 onClick={() => setSelectedDate(null)}
                 aria-label="Back to calendar"
-                style={{ background: 'rgba(255,255,255,0.07)', border: 'none', borderRadius: '50%', width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-primary)' }}
+                style={{ background: 'var(--card-bg-light)', border: 'none', borderRadius: '50%', width: 30, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: 'var(--text-primary)' }}
               >
                 <ChevronLeft size={16} />
               </button>
@@ -211,7 +211,7 @@ const WorkoutCalendar = ({ history = [], aiPlan = null, workoutProgress = null }
               <span style={{ fontSize: '0.72rem', background: 'rgba(239,68,68,0.1)', color: '#ef4444', border: '1px solid rgba(239,68,68,0.35)', borderRadius: 20, padding: '2px 10px', fontWeight: 600 }}>Missed Workout</span>
             )}
             {classifySelected === 'rest' && (
-              <span style={{ fontSize: '0.72rem', background: 'rgba(255,255,255,0.08)', color: 'var(--text-secondary)', border: '1px solid rgba(255,255,255,0.2)', borderRadius: 20, padding: '2px 10px', fontWeight: 600 }}>Rest & Recovery</span>
+              <span style={{ fontSize: '0.72rem', background: 'var(--card-bg-light)', color: 'var(--text-secondary)', border: '1px solid var(--card-border)', borderRadius: 20, padding: '2px 10px', fontWeight: 600 }}>Rest & Recovery</span>
             )}
             {classifySelected === 'completed' && (
               <span style={{ fontSize: '0.72rem', background: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.35)', borderRadius: 20, padding: '2px 10px', fontWeight: 600 }}>
@@ -317,20 +317,20 @@ const WorkoutCalendar = ({ history = [], aiPlan = null, workoutProgress = null }
 
       {/* ── CALENDAR GRID ── */}
       <div style={{
-        background: 'rgba(255,255,255,0.02)',
-        border: '1px solid rgba(255,255,255,0.07)',
+        background: 'var(--card-bg-light)',
+        border: '1px solid var(--card-border)',
         borderRadius: '16px',
         padding: '18px 14px 14px',
       }}>
         {/* Month navigation */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-          <button onClick={prevMonth} aria-label="Previous month" style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 8, width: 32, height: 32, cursor: 'pointer', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <button onClick={prevMonth} aria-label="Previous month" style={{ background: 'var(--card-bg-light)', border: 'none', borderRadius: 8, width: 32, height: 32, cursor: 'pointer', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <ChevronLeft size={16} />
           </button>
           <span style={{ fontWeight: 700, fontSize: '0.97rem', letterSpacing: '0.3px' }}>
             {MONTH_NAMES[viewMonth]} {viewYear}
           </span>
-          <button onClick={nextMonth} aria-label="Next month" style={{ background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 8, width: 32, height: 32, cursor: 'pointer', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <button onClick={nextMonth} aria-label="Next month" style={{ background: 'var(--card-bg-light)', border: 'none', borderRadius: 8, width: 32, height: 32, cursor: 'pointer', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <ChevronRight size={16} />
           </button>
         </div>

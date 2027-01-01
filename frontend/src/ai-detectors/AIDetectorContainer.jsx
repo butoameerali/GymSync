@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getDetectorById } from './registry.js';
-import { Play, Pause, CheckCircle, AlertTriangle, Video, Sparkles, RefreshCw, XCircle, MapPin, Navigation } from 'lucide-react';
+import { Play, Pause, CheckCircle, AlertTriangle, Video, RefreshCw, XCircle, MapPin, ArrowLeft } from 'lucide-react';
 
-const AIDetectorContainer = ({ detectorId, exerciseName, onCompleteSession, onFallbackToManual }) => {
+const AIDetectorContainer = ({ detectorId, exerciseName, onCompleteSession, onFallbackToManual, fullScreen = false }) => {
   const videoRef = useRef(null);
   const detectorInstanceRef = useRef(null);
 
@@ -146,20 +146,24 @@ const AIDetectorContainer = ({ detectorId, exerciseName, onCompleteSession, onFa
   const isGpsDetector = detectorMeta?.type === 'gps' || detectorId === 'running_v1';
 
   return (
-    <div className="ai-detector-container">
-      {/* Header Badge */}
-      <div className="ai-detector-header">
-        <div className="ai-badge">
-          {isGpsDetector ? <Navigation size={16} color="#3b82f6" /> : <Sparkles size={16} />}
-          <span>{isGpsDetector ? 'GPS Running Tracker' : 'AI Detection Mode'} — <strong>{exerciseName}</strong></span>
-          {detectorMeta?.status === 'experimental' && (
-            <span className="beta-tag">BETA / EXPERIMENTAL</span>
-          )}
+    <div className={`ai-detector-container${fullScreen ? ' is-fullscreen' : ''}`}>
+      {/* Header: minimal floating back button in fullscreen, clean header otherwise */}
+      {fullScreen ? (
+        <div className="ai-fullscreen-topbar">
+          <button type="button" className="ai-back-btn" onClick={onFallbackToManual} aria-label="Back">
+            <ArrowLeft size={18} />
+            <span>Back</span>
+          </button>
+          <span className="ai-fullscreen-title">{exerciseName}</span>
         </div>
-        <button className="btn btn-outline btn-sm" onClick={onFallbackToManual}>
-          Switch to Manual Mode
-        </button>
-      </div>
+      ) : (
+        <div className="ai-detector-header">
+          <span className="ai-detector-title">{exerciseName}</span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={onFallbackToManual}>
+            <ArrowLeft size={14} /> Back
+          </button>
+        </div>
+      )}
 
       {/* Camera / GPS Viewport */}
       <div className="ai-video-viewport">
@@ -288,8 +292,8 @@ const AIDetectorContainer = ({ detectorId, exerciseName, onCompleteSession, onFa
             </button>
           )}
 
-          <button className="btn btn-success" onClick={handleFinish}>
-            <CheckCircle size={18} /> Complete & Save Run
+          <button type="button" className="btn btn-success" onClick={handleFinish}>
+            <CheckCircle size={18} /> {isGpsDetector ? 'Complete & Save Run' : 'Complete Set'}
           </button>
         </div>
       )}

@@ -99,9 +99,6 @@ const SecurityPage = () => {
   };
 
   const handleStartDisable2FA = async () => {
-    if (['Admin', 'SuperAdmin'].includes(role)) {
-      return toast.warning('2-Step Verification is mandatory for Admin accounts and cannot be turned off.');
-    }
     try {
       setToggling2FA(true);
       const res = await fetch('/api/auth/two-factor', {
